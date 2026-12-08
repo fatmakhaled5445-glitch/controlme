@@ -1,0 +1,29 @@
+# Secrets & local config — never commit
+.env
+.env.*
+!.env.example
+**/local.properties
+**/appsettings.json
+!**/appsettings.example.json
+**/google-services.json
+*.keystore
+*.jks
+key.properties
+# Supabase CLI local state
+supabase/.temp/
+backend/supabase/.temp/
+# Build outputs
+[Bb]in/
+[Oo]bj/
+build/
+.gradle/
+out/
+publish/
+*.apk
+*.aab
+*.exe
+# IDE / OS
+.idea/
+.vs/
+*.user
+.DS_Store
