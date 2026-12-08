@@ -1,0 +1,425 @@
+// ControlMe — command-engine Edge Function (Deno / Supabase)
+// Routes:
+//   POST /commands                 — controller issues a command
+//   GET  /commands?device_id=...   — agent polls pending commands
+//   POST /commands/:id/ack         — agent reports delivery / execution
+//
+// Auth: Supabase JWT in `Authorization: Bearer <token>`.
+// Env (set in Supabase project secrets, never hardcoded):
+//   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+//   (SUPABASE_ANON_KEY is not needed server-side.)
+
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+// ---------------------------------------------------------------------------
+// Types & constants
+// ---------------------------------------------------------------------------
+
+type CommandStatus =
+  | "pending"
+  | "delivered"
+  | "executing"
+  | "success"
+  | "failed"
+  | "expired";
+
+const TERMINAL: CommandStatus[] = ["success", "failed", "expired"];
+
+// Forward-only transitions. Any state may move to "expired" (via the
+// expiry sweep or when an ack arrives after expires_at).
+const ALLOWED_TRANSITIONS: Record<CommandStatus, CommandStatus[]> = {
+  pending: ["delivered", "executing", "failed", "expired"],
+  delivered: ["executing", "success", "failed", "expired"],
+  executing: ["success", "failed", "expired"],
+  success: [],
+  failed: [],
+  expired: [],
+};
+
+// Command types the engine accepts. Unknown types are rejected.
+const COMMAND_TYPES = new Set([
+  "LOCK_APP",
+  "UNLOCK_APP",
+  "BLOCK_APP",
+  "ALLOW_APP",
+  "TEMP_LOCK",
+  "LOCK_DEVICE",
+  "UNLOCK_DEVICE",
+  "GET_INSTALLED_APPS",
+  "GET_USAGE",
+  "START_SCREEN_SHARE",
+  "STOP_SCREEN_SHARE",
+  "PING",
+]);
+
+// Payload keys required per command type.
+const REQUIRED_PAYLOAD: Record<string, string[]> = {
+  LOCK_APP: ["package_name"],
+  UNLOCK_APP: ["package_name"],
+  BLOCK_APP: ["package_name"],
+  ALLOW_APP: ["package_name"],
+  TEMP_LOCK: ["package_name", "duration_seconds"],
+  GET_USAGE: [],
+  GET_INSTALLED_APPS: [],
+  LOCK_DEVICE: [],
+  UNLOCK_DEVICE: [],
+  START_SCREEN_SHARE: [],
+  STOP_SCREEN_SHARE: [],
+  PING: [],
+};
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+};
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+function serviceClient(): SupabaseClient {
+  const url = Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key) throw new Error("Missing SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY");
+  return createClient(url, key);
+}
+
+/** Verify the caller's JWT and return their user id, or null. */
+async function authenticate(req: Request, client: SupabaseClient): Promise<string | null> {
+  const token = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
+  if (!token) return null;
+  const { data, error } = await client.auth.getUser(token);
+  if (error || !data.user) return null;
+  return data.user.id;
+}
+
+async function logActivity(
+  client: SupabaseClient,
+  row: {
+    user_id: string | null;
+    device_id: string | null;
+    command_id?: string | null;
+    action: string;
+    details?: Record<string, unknown>;
+  },
+): Promise<void> {
+  await client.from("activity_logs").insert({
+    user_id: row.user_id,
+    device_id: row.device_id,
+    command_id: row.command_id ?? null,
+    action: row.action,
+    details: row.details ?? {},
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Route: POST /commands — issue a command
+// ---------------------------------------------------------------------------
+
+async function createCommand(
+  req: Request,
+  client: SupabaseClient,
+  userId: string,
+): Promise<Response> {
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json(400, { error: "Invalid JSON body" });
+  }
+
+  const deviceId = body.device_id as string | undefined;
+  const type = body.type as string | undefined;
+  const payload = (body.payload ?? {}) as Record<string, unknown>;
+  const expiresInSeconds = Number(body.expires_in_seconds ?? 300);
+
+  if (!deviceId || !type) {
+    return json(400, { error: "device_id and type are required" });
+  }
+  if (!COMMAND_TYPES.has(type)) {
+    return json(400, { error: `Unknown command type: ${type}` });
+  }
+  const missing = (REQUIRED_PAYLOAD[type] ?? []).filter((k) => payload[k] == null);
+  if (missing.length > 0) {
+    return json(400, { error: `Missing payload fields: ${missing.join(", ")}` });
+  }
+  if (!Number.isFinite(expiresInSeconds) || expiresInSeconds < 10 || expiresInSeconds > 3600) {
+    return json(400, { error: "expires_in_seconds must be between 10 and 3600" });
+  }
+
+  // 1. Device must exist.
+  const { data: device, error: deviceErr } = await client
+    .from("devices")
+    .select("id, owner_id")
+    .eq("id", deviceId)
+    .single();
+  if (deviceErr || !device) return json(404, { error: "Device not found" });
+
+  // 2. Caller must be the owner, or an approved controller link that
+  //    explicitly grants this command type.
+  let permitted = device.owner_id === userId;
+  if (!permitted) {
+    const { data: link } = await client
+      .from("device_links")
+      .select("permissions")
+      .eq("device_id", deviceId)
+      .eq("user_id", userId)
+      .eq("status", "approved")
+      .single();
+    const permissions = (link?.permissions ?? []) as string[];
+    permitted = permissions.includes(type);
+  }
+  if (!permitted) {
+    return json(403, { error: "Not permitted to issue this command for this device" });
+  }
+
+  // 3. Screen-share commands additionally require an approved session
+  //    record; the agent only starts sharing after on-device consent.
+  //    (The session itself is created/consented via the screen_sessions
+  //    table; here we just refuse to queue a start without one.)
+  if (type === "START_SCREEN_SHARE") {
+    const { data: session } = await client
+      .from("screen_sessions")
+      .select("id")
+      .eq("device_id", deviceId)
+      .eq("status", "active")
+      .not("consent_granted_at", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .single();
+    if (!session) {
+      return json(409, {
+        error: "No active consented screen-share session for this device",
+      });
+    }
+  }
+
+  const expiresAt = new Date(Date.now() + expiresInSeconds * 1000).toISOString();
+  const { data: command, error } = await client
+    .from("commands")
+    .insert({
+      device_id: deviceId,
+      issued_by: userId, // server-set: never trust a client-supplied issued_by
+      type,
+      payload,
+      status: "pending",
+      expires_at: expiresAt,
+    })
+    .select()
+    .single();
+  if (error || !command) {
+    return json(500, { error: "Failed to create command", detail: error?.message });
+  }
+
+  await logActivity(client, {
+    user_id: userId,
+    device_id: deviceId,
+    command_id: command.id,
+    action: "command.issued",
+    details: { type },
+  });
+
+  // The agent is notified via Supabase Realtime (commands table insert)
+  // and, on Android, via an FCM data message (sent by a separate trigger /
+  // function — this function intentionally sends no push itself).
+  return json(201, { command });
+}
+
+// ---------------------------------------------------------------------------
+// Route: GET /commands?device_id=... — agent polling (fallback / catch-up)
+// ---------------------------------------------------------------------------
+
+async function listCommands(
+  req: Request,
+  client: SupabaseClient,
+  userId: string,
+): Promise<Response> {
+  const url = new URL(req.url);
+  const deviceId = url.searchParams.get("device_id");
+  if (!deviceId) return json(400, { error: "device_id query param is required" });
+
+  // The agent authenticates as the device owner (or a device credential
+  // mapped to the owner). Only the owner or an approved link holder may poll.
+  const { data: device } = await client
+    .from("devices")
+    .select("id, owner_id")
+    .eq("id", deviceId)
+    .single();
+  if (!device) return json(404, { error: "Device not found" });
+
+  let permitted = device.owner_id === userId;
+  if (!permitted) {
+    const { count } = await client
+      .from("device_links")
+      .select("id", { count: "exact", head: true })
+      .eq("device_id", deviceId)
+      .eq("user_id", userId)
+      .eq("status", "approved");
+    permitted = (count ?? 0) > 0;
+  }
+  if (!permitted) return json(403, { error: "Not permitted for this device" });
+
+  const status = url.searchParams.get("status") ?? "pending";
+  const { data, error } = await client
+    .from("commands")
+    .select("*")
+    .eq("device_id", deviceId)
+    .eq("status", status)
+    .order("created_at", { ascending: true })
+    .limit(50);
+  if (error) return json(500, { error: error.message });
+  return json(200, { commands: data ?? [] });
+}
+
+// ---------------------------------------------------------------------------
+// Route: POST /commands/:id/ack — agent acknowledges a command
+// ---------------------------------------------------------------------------
+
+async function ackCommand(
+  req: Request,
+  client: SupabaseClient,
+  userId: string,
+  commandId: string,
+): Promise<Response> {
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json(400, { error: "Invalid JSON body" });
+  }
+
+  const status = body.status as CommandStatus | undefined;
+  const result = (body.result ?? null) as Record<string, unknown> | null;
+  const errorMsg = (body.error as string | undefined) ?? null;
+
+  if (!status || !Object.keys(ALLOWED_TRANSITIONS).includes(status)) {
+    return json(400, { error: `Invalid status: ${String(status)}` });
+  }
+
+  const { data: command, error } = await client
+    .from("commands")
+    .select("*")
+    .eq("id", commandId)
+    .single();
+  if (error || !command) return json(404, { error: "Command not found" });
+
+  // Only the device owner (the agent) may ack a command for that device.
+  const { data: device } = await client
+    .from("devices")
+    .select("owner_id")
+    .eq("id", command.device_id)
+    .single();
+  if (!device || device.owner_id !== userId) {
+    return json(403, { error: "Only the device owner may ack this command" });
+  }
+
+  const current = command.status as CommandStatus;
+  if (TERMINAL.includes(current)) {
+    return json(409, { error: `Command is already terminal (${current})` });
+  }
+
+  // Late ack: if the command already expired, record it as expired.
+  const expired = command.expires_at && new Date(command.expires_at) < new Date();
+  const next: CommandStatus = expired ? "expired" : status;
+  if (!ALLOWED_TRANSITIONS[current].includes(next)) {
+    return json(409, {
+      error: `Invalid transition: ${current} -> ${next}`,
+    });
+  }
+
+  const patch: Record<string, unknown> = {
+    status: next,
+    attempts: (command.attempts ?? 0) + 1,
+    updated_at: new Date().toISOString(),
+  };
+  if (next === "delivered") patch.delivered_at = new Date().toISOString();
+  if (next === "executing") patch.executed_at = new Date().toISOString();
+  if (result !== null) patch.result = result;
+  if (errorMsg) patch.error = errorMsg;
+
+  const { data: updated, error: updateErr } = await client
+    .from("commands")
+    .update(patch)
+    .eq("id", commandId)
+    .select()
+    .single();
+  if (updateErr || !updated) {
+    return json(500, { error: "Failed to update command", detail: updateErr?.message });
+  }
+
+  await logActivity(client, {
+    user_id: userId,
+    device_id: command.device_id,
+    command_id: commandId,
+    action: `command.${next}`,
+    details: { type: command.type, ...(errorMsg ? { error: errorMsg } : {}) },
+  });
+
+  return json(200, { command: updated });
+}
+
+// ---------------------------------------------------------------------------
+// Entry point
+// ---------------------------------------------------------------------------
+
+Deno.serve(async (req: Request): Promise<Response> => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
+  let client: SupabaseClient;
+  try {
+    client = serviceClient();
+  } catch (e) {
+    return json(500, { error: (e as Error).message });
+  }
+
+  const userId = await authenticate(req, client);
+  if (!userId) return json(401, { error: "Missing or invalid Authorization token" });
+
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/\/+$/, ""); // strip trailing slash
+  // Function is deployed as `command-engine`; Supabase serves it under
+  // /functions/v1/command-engine[/...]. Normalise both forms.
+  const segments = path.split("/").filter(Boolean);
+  const tail = segments[segments.length - 1] === "command-engine"
+    ? []
+    : segments.slice(segments.indexOf("command-engine") + 1);
+
+  try {
+    if (req.method === "POST" && tail.length === 1 && tail[0] === "commands") {
+      return await createCommand(req, client, userId);
+    }
+    if (req.method === "GET" && tail.length === 1 && tail[0] === "commands") {
+      return await listCommands(req, client, userId);
+    }
+    if (
+      req.method === "POST" &&
+      tail.length === 3 &&
+      tail[0] === "commands" &&
+      tail[2] === "ack"
+    ) {
+      return await ackCommand(req, client, userId, tail[1]);
+    }
+    return json(404, {
+      error: "Unknown route",
+      routes: [
+        "POST /commands",
+        "GET /commands?device_id=...",
+        "POST /commands/:id/ack",
+      ],
+    });
+  } catch (e) {
+    console.error(e);
+    return json(500, { error: "Internal error", detail: (e as Error).message });
+  }
+});

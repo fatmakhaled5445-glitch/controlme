@@ -1,0 +1,208 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.Win32;
+
+namespace ControlMe.Agent.Core;
+
+/// <summary>
+/// Executes one command and returns a result. The caller (AgentService)
+/// owns the status transitions: Delivered → Executing → Success/Failed.
+/// Nothing here claims success without actually doing the work.
+/// </summary>
+public sealed class CommandExecutor
+{
+    private readonly AppBlocker _blocker;
+    private readonly ScreenShareService _screenShare;
+    private readonly AgentLogger _log;
+
+    public CommandExecutor(AppBlocker blocker, ScreenShareService screenShare, AgentLogger log)
+    {
+        _blocker = blocker;
+        _screenShare = screenShare;
+        _log = log;
+    }
+
+    /// <summary>Consent toggles from the UI; revoking ends any active session.</summary>
+    public bool ScreenShareConsentEnabled
+    {
+        get => _screenShare.ScreenShareConsentEnabled;
+        set => _screenShare.ScreenShareConsentEnabled = value;
+    }
+    public bool RemoteInputConsentEnabled
+    {
+        get => _screenShare.RemoteInputConsentEnabled;
+        set => _screenShare.RemoteInputConsentEnabled = value;
+    }
+    public void StopScreenShareIfActive()
+    {
+        if (_screenShare.IsSessionActive) _screenShare.Stop();
+    }
+
+    public async Task<CommandResult> ExecuteAsync(Command cmd)
+    {
+        _log.Info($"Executing {cmd.Type} ({cmd.Id})");
+        try
+        {
+            return cmd.Type switch
+            {
+                CommandType.LockApp or CommandType.BlockApp => BlockApp(cmd),
+                CommandType.UnlockApp or CommandType.AllowApp => AllowApp(cmd),
+                CommandType.GetInstalledApps => GetInstalledAppsResult(),
+                CommandType.GetUsage => GetUsageResult(),
+                CommandType.Ping => CommandResult.Success("pong"),
+                CommandType.StartScreenShare => await StartScreenShareAsync(cmd),
+                CommandType.StopScreenShare => StopScreenShare(),
+                CommandType.LockDevice => LockDevice(),
+                _ => CommandResult.Fail($"Unknown command type: {cmd.TypeRaw}"),
+            };
+        }
+        catch (Exception ex)
+        {
+            _log.Error($"{cmd.Type} failed: {ex.Message}");
+            return CommandResult.Fail(ex.Message);
+        }
+    }
+
+    private CommandResult BlockApp(Command cmd)
+    {
+        var exe = ExeOf(cmd);
+        if (exe is null) return CommandResult.Fail("Missing payload.executable");
+        _blocker.Block(exe);
+        KillRunning(exe);
+        return CommandResult.Success($"Blocked {exe}; running instances terminated.");
+    }
+
+    private CommandResult AllowApp(Command cmd)
+    {
+        var exe = ExeOf(cmd);
+        if (exe is null) return CommandResult.Fail("Missing payload.executable");
+        _blocker.Allow(exe);
+        return CommandResult.Success($"Allowed {exe}.");
+    }
+
+    private static string? ExeOf(Command cmd)
+        => cmd.Payload.TryGetValue("executable", out var e) && e.Length > 0 ? e : null;
+
+    private static void KillRunning(string exe)
+    {
+        var name = exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            ? exe[..^4] : exe;
+        foreach (var p in Process.GetProcessesByName(name))
+        {
+            try { p.Kill(entireProcessTree: true); } catch { /* already gone / access denied */ }
+        }
+    }
+
+    private CommandResult GetInstalledAppsResult()
+    {
+        var apps = GetInstalledApps();
+        return CommandResult.Success($"{apps.Count} installed programs reported.",
+            new Dictionary<string, object> { ["apps"] = apps.Select(a => a.DisplayName).ToList() });
+    }
+
+    private CommandResult GetUsageResult()
+    {
+        var entries = Process.GetProcesses()
+            .Where(p => { try { return p.MainWindowHandle != IntPtr.Zero; } catch { return false; } })
+            .Select(p => new AppUsageEntry
+            {
+                ProcessName = p.ProcessName,
+                WorkingSetBytes = SafeWorkingSet(p),
+            }).ToList();
+        return CommandResult.Success($"{entries.Count} foreground processes sampled.",
+            new Dictionary<string, object>
+            {
+                ["processes"] = entries.Select(e => new { e.ProcessName, e.WorkingSetBytes }).ToList(),
+            });
+    }
+
+    private static long SafeWorkingSet(Process p)
+    {
+        try { return p.WorkingSet64; } catch { return 0; }
+    }
+
+    private async Task<CommandResult> StartScreenShareAsync(Command cmd)
+    {
+        // Consent is enforced inside ScreenShareService: without an explicit
+        // on-device Allow for THIS session, this returns Failed — the remote
+        // admin cannot start capture silently.
+        var ok = await _screenShare.RequestStartAsync(cmd);
+        return ok
+            ? CommandResult.Success("Screen-share session started after on-device consent.")
+            : CommandResult.Fail("Screen share not started: consent was not granted on this device.");
+    }
+
+    private CommandResult StopScreenShare()
+    {
+        _screenShare.Stop();
+        return CommandResult.Success("Screen-share session stopped.");
+    }
+
+    private static CommandResult LockDevice()
+    {
+        // Locks the Windows session (Win+L equivalent). The user unlocks with
+        // their own credentials; the agent never knows or sets a password.
+        if (!NativeMethods.LockWorkStation())
+            return CommandResult.Fail("LockWorkStation failed.");
+        return CommandResult.Success("Workstation locked.");
+    }
+
+    /// <summary>
+    /// Installed programs from the registry Uninstall keys (both 64-bit and
+    /// 32-bit views), plus currently running processes for apps that have no
+    /// uninstall entry (e.g. portable / Store apps). No admin rights needed
+    /// to read.
+    /// </summary>
+    public static List<InstalledApp> GetInstalledApps()
+    {
+        var apps = new Dictionary<string, InstalledApp>(StringComparer.OrdinalIgnoreCase);
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        {
+            using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+            using var key = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+            if (key is null) continue;
+            foreach (var sub in key.GetSubKeyNames())
+            {
+                using var sk = key.OpenSubKey(sub);
+                var name = sk?.GetValue("DisplayName") as string;
+                if (string.IsNullOrWhiteSpace(name)) continue;
+                if (sk?.GetValue("SystemComponent") is int sc && sc == 1) continue;
+                apps[name] = new InstalledApp
+                {
+                    DisplayName = name,
+                    Version = sk?.GetValue("DisplayVersion") as string ?? string.Empty,
+                    UninstallKey = sub,
+                };
+            }
+        }
+        // Also surface running GUI processes so portable apps are visible.
+        foreach (var p in Process.GetProcesses())
+        {
+            try
+            {
+                if (p.MainWindowHandle == IntPtr.Zero) continue;
+                var name = p.MainWindowTitle;
+                if (name.Length == 0) continue;
+                var key = p.ProcessName;
+                if (!apps.ContainsKey(key))
+                    apps[key] = new InstalledApp { DisplayName = key, ExecutablePath = SafePath(p) };
+            }
+            catch { /* process exited mid-enumeration */ }
+        }
+        return apps.Values.OrderBy(a => a.DisplayName).ToList();
+    }
+
+    private static string? SafePath(Process p)
+    {
+        try { return p.MainModule?.FileName; } catch { return null; }
+    }
+}
+
+internal static class NativeMethods
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    public static extern bool LockWorkStation();
+}

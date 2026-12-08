@@ -1,0 +1,72 @@
+<Window x:Class="ControlMe.Agent.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ControlMe Agent" Width="860" Height="620"
+        MinWidth="640" MinHeight="480"
+        Background="{StaticResource SurfaceBrush}">
+  <Grid Margin="20">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="180"/>
+    </Grid.RowDefinitions>
+
+    <!-- Header: status -->
+    <StackPanel Grid.Row="0" Orientation="Horizontal">
+      <TextBlock Text="ControlMe Agent" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
+      <Border x:Name="StatusPill" CornerRadius="12" Padding="10,3" Margin="16,4,0,0"
+              Background="#DCFCE7">
+        <TextBlock x:Name="StatusText" Text="● Connected" Foreground="#16A34A" FontWeight="SemiBold"/>
+      </Border>
+      <TextBlock x:Name="LastSeenText" Margin="12,6,0,0" Foreground="{StaticResource MutedBrush}" Text="Last sync: —"/>
+    </StackPanel>
+    <TextBlock Grid.Row="1" Margin="0,6,0,12" Foreground="{StaticResource MutedBrush}"
+               Text="This device is managed by your ControlMe account. Screen sharing and remote input only start after you click Allow on this device, and you can revoke them at any time." TextWrapping="Wrap"/>
+
+    <!-- Device + consent -->
+    <Grid Grid.Row="2">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+
+      <StackPanel Grid.Column="0" Margin="0,0,12,0">
+        <TextBlock Text="Linked account" FontWeight="SemiBold" Margin="0,0,0,4"/>
+        <TextBlock x:Name="AccountText" Text="Not linked — scan the QR code in the ControlMe dashboard to link this device." TextWrapping="Wrap"/>
+        <TextBlock x:Name="DeviceText" Margin="0,8,0,0" Foreground="{StaticResource MutedBrush}"/>
+        <TextBlock Text="Screen sharing" FontWeight="SemiBold" Margin="0,16,0,4"/>
+        <CheckBox x:Name="ScreenShareToggle" Content="Allow screen-sharing sessions (asks every time)"
+                  Checked="ScreenShareToggle_Changed" Unchecked="ScreenShareToggle_Changed"/>
+        <TextBlock Text="Remote mouse / keyboard" FontWeight="SemiBold" Margin="0,16,0,4"/>
+        <CheckBox x:Name="RemoteInputToggle" Content="Allow remote mouse &amp; keyboard during a session"
+                  Checked="RemoteInputToggle_Changed" Unchecked="RemoteInputToggle_Changed"/>
+        <TextBlock Margin="0,8,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                   Text="Remote input is disabled until you approve a session. Revoking either toggle ends any active session immediately."/>
+        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+          <Button Content="Refresh apps" Click="RefreshApps_Click"/>
+          <Button Content="Sync now" Click="SyncNow_Click"/>
+          <Button Content="Unlink device" Click="Unlink_Click" Background="#DC2626"/>
+        </StackPanel>
+      </StackPanel>
+
+      <StackPanel Grid.Column="1">
+        <TextBlock Text="Installed programs" FontWeight="SemiBold" Margin="0,0,0,4"/>
+        <TextBlock x:Name="AppsCountText" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" Text="—"/>
+        <ListView x:Name="AppsList" Height="260">
+          <ListView.View>
+            <GridView>
+              <GridViewColumn Header="Program" Width="220" DisplayMemberBinding="{Binding DisplayName}"/>
+              <GridViewColumn Header="Version" Width="80" DisplayMemberBinding="{Binding Version}"/>
+              <GridViewColumn Header="Status" Width="90" DisplayMemberBinding="{Binding Status}"/>
+            </GridView>
+          </ListView.View>
+        </ListView>
+      </StackPanel>
+    </Grid>
+
+    <TextBlock Grid.Row="3" Text="Activity log" FontWeight="SemiBold" Margin="0,12,0,4"/>
+    <ListBox Grid.Row="4" x:Name="LogList" FontFamily="Consolas" FontSize="12"/>
+  </Grid>
+</Window>

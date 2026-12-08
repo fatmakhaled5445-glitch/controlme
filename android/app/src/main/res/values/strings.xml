@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">ControlMe watches which app is in the foreground so it can show a block screen for apps your administrator has blocked. It does not read screen content.</string>
+</resources>

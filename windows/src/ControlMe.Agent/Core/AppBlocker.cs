@@ -1,0 +1,224 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using Microsoft.Data.Sqlite;
+
+namespace ControlMe.Agent.Core;
+
+/// <summary>
+/// User-level app blocking (no admin required).
+///
+/// How it works: every 2s the watcher enumerates running processes and
+/// kills any whose executable matches an ACTIVE rule (see AppRule.IsActiveNow
+/// for schedule handling). Rules persist in a local SQLite DB so enforcement
+/// survives reboots and network outages; the backend re-syncs them on connect.
+///
+/// Honest limits (see README):
+///  - A determined user can kill this agent process itself — real tamper-proof
+///    enforcement needs AppLocker / Software Restriction Policies, which are
+///    admin-only and opt-in (ApplyAppLockerPolicy, below, is intentionally
+///    NOT implemented: it writes machine policy and must only run after an
+///    explicit admin opt-in step).
+///  - Killing a process is a race: a blocked app may flash briefly before
+///    it is terminated. This is the documented MVP behaviour.
+/// </summary>
+public sealed class AppBlocker : IDisposable
+{
+    private readonly AgentLogger _log;
+    private readonly Timer _timer;
+    private readonly string _dbPath;
+    private readonly object _lock = new();
+    private List<AppRule> _rules = new();
+
+    public AppBlocker(AgentLogger log)
+    {
+        _log = log;
+        _dbPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ControlMe", "rules.db");
+        Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);
+        EnsureSchema();
+        _rules = LoadRules();
+        _timer = new Timer(_ => EnforceOnce(), null, TimeSpan.Zero, TimeSpan.FromSeconds(2));
+    }
+
+    public IReadOnlyList<AppRule> Rules
+    {
+        get { lock (_lock) return _rules.ToList(); }
+    }
+
+    public void Block(string executable)
+    {
+        Upsert(new AppRule { Executable = Normalise(executable), Blocked = true });
+        _log.Info($"Rule added: block {executable}");
+    }
+
+    public void Allow(string executable)
+    {
+        Upsert(new AppRule { Executable = Normalise(executable), Blocked = false });
+        _log.Info($"Rule added: allow {executable}");
+    }
+
+    public void SyncRules(IEnumerable<AppRule> rules)
+    {
+        lock (_lock)
+        {
+            _rules = rules.Select(r => new AppRule
+            {
+                Executable = Normalise(r.Executable),
+                DisplayName = r.DisplayName,
+                Blocked = r.Blocked,
+                AllowedFrom = r.AllowedFrom,
+                AllowedUntil = r.AllowedUntil,
+            }).ToList();
+            SaveRules();
+        }
+        _log.Info($"Synced {_rules.Count} app rules from backend.");
+    }
+
+    public bool IsBlocked(string executable)
+    {
+        lock (_lock)
+            return _rules.Any(r => r.IsActiveNow &&
+                string.Equals(r.Executable, Normalise(executable), StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void EnforceOnce()
+    {
+        List<AppRule> active;
+        lock (_lock) active = _rules.Where(r => r.IsActiveNow).ToList();
+        if (active.Count == 0) return;
+
+        foreach (var process in Process.GetProcesses())
+        {
+            string name;
+            try { name = process.ProcessName + ".exe"; }
+            catch { continue; }
+            var rule = active.FirstOrDefault(r =>
+                string.Equals(r.Executable, name, StringComparison.OrdinalIgnoreCase));
+            if (rule is null) continue;
+            try
+            {
+                process.Kill(entireProcessTree: true);
+                _log.Warn($"Blocked launch: killed {name} (rule: {rule.DisplayName}).");
+                LogBlockEvent(name);
+            }
+            catch (Exception ex)
+            {
+                _log.Error($"Could not kill {name}: {ex.Message} (may need admin).");
+            }
+        }
+    }
+
+    private static string Normalise(string exe)
+        => exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? exe.ToLowerInvariant()
+                                                                     : exe.ToLowerInvariant() + ".exe";
+
+    // --- Local persistence (SQLite) ---------------------------------------
+    private void EnsureSchema()
+    {
+        using var conn = new SqliteConnection($"Data Source={_dbPath}");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS app_rules (
+                executable TEXT PRIMARY KEY,
+                display_name TEXT NOT NULL DEFAULT '',
+                blocked INTEGER NOT NULL DEFAULT 1,
+                allowed_from TEXT, allowed_until TEXT
+            );
+            CREATE TABLE IF NOT EXISTS block_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                executable TEXT NOT NULL,
+                blocked_at TEXT NOT NULL
+            );
+            """;
+        cmd.ExecuteNonQuery();
+    }
+
+    private List<AppRule> LoadRules()
+    {
+        var list = new List<AppRule>();
+        using var conn = new SqliteConnection($"Data Source={_dbPath}");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT executable, display_name, blocked, allowed_from, allowed_until FROM app_rules";
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+            list.Add(new AppRule
+            {
+                Executable = r.GetString(0),
+                DisplayName = r.GetString(1),
+                Blocked = r.GetInt32(2) == 1,
+                AllowedFrom = ParseTime(r.IsDBNull(3) ? null : r.GetString(3)),
+                AllowedUntil = ParseTime(r.IsDBNull(4) ? null : r.GetString(4)),
+            });
+        return list;
+    }
+
+    private static TimeOnly? ParseTime(string? s)
+        => TimeOnly.TryParse(s, out var t) ? t : null;
+
+    private void Upsert(AppRule rule)
+    {
+        lock (_lock)
+        {
+            _rules.RemoveAll(r => string.Equals(r.Executable, rule.Executable, StringComparison.OrdinalIgnoreCase));
+            _rules.Add(rule);
+            SaveRules();
+        }
+    }
+
+    private void SaveRules()
+    {
+        using var conn = new SqliteConnection($"Data Source={_dbPath}");
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        using var del = conn.CreateCommand();
+        del.CommandText = "DELETE FROM app_rules";
+        del.ExecuteNonQuery();
+        foreach (var r in _rules)
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "INSERT INTO app_rules VALUES ($exe, $name, $blocked, $from, $until)";
+            cmd.Parameters.AddWithValue("$exe", r.Executable);
+            cmd.Parameters.AddWithValue("$name", r.DisplayName);
+            cmd.Parameters.AddWithValue("$blocked", r.Blocked ? 1 : 0);
+            cmd.Parameters.AddWithValue("$from", (object?)r.AllowedFrom?.ToString("HH:mm") ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$until", (object?)r.AllowedUntil?.ToString("HH:mm") ?? DBNull.Value);
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
+    }
+
+    private void LogBlockEvent(string executable)
+    {
+        try
+        {
+            using var conn = new SqliteConnection($"Data Source={_dbPath}");
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "INSERT INTO block_events (executable, blocked_at) VALUES ($exe, $at)";
+            cmd.Parameters.AddWithValue("$exe", executable);
+            cmd.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("o"));
+            cmd.ExecuteNonQuery();
+        }
+        catch (Exception ex) { _log.Error($"Block-event log failed: {ex.Message}"); }
+    }
+
+    /// <summary>
+    /// NOT IMPLEMENTED ON PURPOSE. AppLocker / Software Restriction Policies
+    /// write machine-wide policy and require local admin + an explicit opt-in
+    /// by the device owner. Implement only behind a dedicated admin consent
+    /// flow; until then the user-level watcher above is the enforcement path.
+    /// </summary>
+    public void ApplyAppLockerPolicy(IEnumerable<AppRule> rules)
+        => throw new NotSupportedException(
+            "AppLocker enforcement is admin-only and requires explicit opt-in. " +
+            "Use the user-level process watcher (default) instead.");
+
+    public void Dispose() => _timer.Dispose();
+}

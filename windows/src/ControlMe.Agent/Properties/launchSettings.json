@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "ControlMe.Agent": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "CONTROLME_DEVICE_ID": "",
+        "CONTROLME_SUPABASE_ANON_KEY": "",
+        "CONTROLME_SUPABASE_URL": ""
+      }
+    }
+  }
+}
