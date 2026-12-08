@@ -304,6 +304,21 @@ returns boolean language sql stable security definer as $$
   );
 $$;
 
+-- Helpers (added 2026-12-08): SECURITY DEFINER lookups used by the devices /
+-- device_links policies. The policies must NOT reference each other's tables
+-- directly — that caused "infinite recursion detected in policy for relation
+-- devices" (HTTP 500) on every read of public.devices. These definer
+-- functions bypass RLS for the lookup and break the cycle.
+create or replace function public.is_device_owner(p_device_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.devices d where d.id = p_device_id and d.owner_id = auth.uid());
+$$;
+
+create or replace function public.has_approved_link(p_device_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.device_links l where l.device_id = p_device_id and l.user_id = auth.uid() and l.status = 'approved');
+$$;
+
 -- profiles: a user sees/updates only their own row
 drop policy if exists profiles_self on public.profiles;
 create policy profiles_self on public.profiles
@@ -317,20 +332,13 @@ create policy devices_owner on public.devices
 
 drop policy if exists devices_linked_read on public.devices;
 create policy devices_linked_read on public.devices
-  for select using (
-    exists (select 1 from public.device_links l
-            where l.device_id = devices.id
-              and l.user_id = auth.uid()
-              and l.status = 'approved')
-  );
+  for select using (public.has_approved_link(id));
 
 -- device_links: owner of the device manages links; a user can read their own links
 drop policy if exists device_links_owner on public.device_links;
 create policy device_links_owner on public.device_links
-  for all using (
-    exists (select 1 from public.devices d
-            where d.id = device_links.device_id and d.owner_id = auth.uid())
-  );
+  for all using (public.is_device_owner(device_id))
+  with check (public.is_device_owner(device_id));
 
 drop policy if exists device_links_self_read on public.device_links;
 create policy device_links_self_read on public.device_links
