@@ -69,7 +69,7 @@ public sealed class CommandExecutor
     private CommandResult BlockApp(Command cmd)
     {
         var exe = ExeOf(cmd);
-        if (exe is null) return CommandResult.Fail("Missing payload.executable");
+        if (exe is null) return CommandResult.Fail("Missing payload app identifier (executable/app_id/package_name)");
         _blocker.Block(exe);
         KillRunning(exe);
         return CommandResult.Success($"Blocked {exe}; running instances terminated.");
@@ -78,13 +78,13 @@ public sealed class CommandExecutor
     private CommandResult AllowApp(Command cmd)
     {
         var exe = ExeOf(cmd);
-        if (exe is null) return CommandResult.Fail("Missing payload.executable");
+        if (exe is null) return CommandResult.Fail("Missing payload app identifier (executable/app_id/package_name)");
         _blocker.Allow(exe);
         return CommandResult.Success($"Allowed {exe}.");
     }
 
     private static string? ExeOf(Command cmd)
-        => cmd.Payload.TryGetValue("executable", out var e) && e.Length > 0 ? e : null;
+        => cmd.PayloadString("executable", "app_id", "package_name");
 
     private static void KillRunning(string exe)
     {
