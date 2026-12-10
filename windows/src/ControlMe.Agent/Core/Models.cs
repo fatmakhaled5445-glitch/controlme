@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace ControlMe.Agent.Core;
@@ -37,7 +38,23 @@ public sealed class Command
     [JsonPropertyName("id")] public Guid Id { get; set; }
     [JsonPropertyName("device_id")] public string DeviceId { get; set; } = string.Empty;
     [JsonPropertyName("type")] public string TypeRaw { get; set; } = string.Empty;
-    [JsonPropertyName("payload")] public Dictionary<string, string> Payload { get; set; } = new();
+    // JsonElement values, not string: payloads legitimately contain numbers
+    // (e.g. TEMP_LOCK duration_seconds) and booleans, and a
+    // Dictionary<string,string> makes the whole command fail to parse.
+    [JsonPropertyName("payload")] public Dictionary<string, JsonElement> Payload { get; set; } = new();
+
+    /// <summary>First non-empty string payload value among the given keys.
+    /// App commands have been spelled three ways across the codebase
+    /// (executable / app_id / package_name); accept all of them.</summary>
+    public string? PayloadString(params string[] keys)
+    {
+        foreach (var key in keys)
+            if (Payload.TryGetValue(key, out var v) &&
+                v.ValueKind == JsonValueKind.String &&
+                v.GetString() is { Length: > 0 } s)
+                return s;
+        return null;
+    }
     [JsonPropertyName("status")] public string StatusRaw { get; set; } = "pending";
     [JsonPropertyName("created_at")] public DateTimeOffset CreatedAt { get; set; }
     [JsonPropertyName("expires_at")] public DateTimeOffset? ExpiresAt { get; set; }
@@ -100,11 +117,76 @@ public sealed class Device
 /// </summary>
 public sealed class AppRule
 {
-    public string Executable { get; set; } = string.Empty; // e.g. "chrome.exe"
-    public string DisplayName { get; set; } = string.Empty;
+    // Property names below map to the backend `app_rules` columns
+    // (app_id / app_label / action / schedule). Without these attributes
+    // server rules deserialised to empty executables and never enforced.
+    private string _executable = string.Empty;
+    [JsonPropertyName("app_id")]
+    public string Executable // e.g. "chrome.exe"
+    {
+        get => _executable;
+        // Ignore null/empty so an Android rule (app_id null, package_name
+        // set) cannot wipe the fallback identifier, in any column order.
+        set { if (!string.IsNullOrEmpty(value)) _executable = value; }
+    }
+
+    /// <summary>Android spelling of the same identifier; only used as a
+    /// fallback when app_id is absent.</summary>
+    [JsonPropertyName("package_name")]
+    public string? PackageName
+    {
+        get => null;
+        set { if (Executable.Length == 0 && !string.IsNullOrEmpty(value)) Executable = value; }
+    }
+
+    private string _displayName = string.Empty;
+    [JsonPropertyName("app_label")]
+    public string DisplayName
+    {
+        get => _displayName;
+        set => _displayName = value ?? string.Empty;
+    }
+
+    [JsonIgnore]
     public bool Blocked { get; set; }
+
+    /// <summary>Backend rule_action enum: lock/block enforce, unlock/allow don't.</summary>
+    [JsonPropertyName("action")]
+    public string Action
+    {
+        get => Blocked ? "block" : "allow";
+        set => Blocked = value is "lock" or "block";
+    }
+
+    [JsonIgnore]
     public TimeOnly? AllowedFrom { get; set; } // null = rule applies all day
+    [JsonIgnore]
     public TimeOnly? AllowedUntil { get; set; }
+
+    /// <summary>Backend schedule jsonb, e.g.
+    /// {"type":"daily","start":"22:00","end":"07:00"} — the window in which
+    /// the rule is ACTIVE (null = always active). Converted here to the
+    /// complementary allowed window IsActiveNow evaluates. A "days" array,
+    /// if present, is not yet honoured.</summary>
+    [JsonPropertyName("schedule")]
+    public JsonElement? Schedule
+    {
+        get => null;
+        set
+        {
+            if (value is not { ValueKind: JsonValueKind.Object } s) return;
+            if (s.TryGetProperty("start", out var start) &&
+                s.TryGetProperty("end", out var end) &&
+                start.ValueKind == JsonValueKind.String &&
+                end.ValueKind == JsonValueKind.String &&
+                TimeOnly.TryParse(start.GetString(), out var from) &&
+                TimeOnly.TryParse(end.GetString(), out var until))
+            {
+                AllowedFrom = until;
+                AllowedUntil = from;
+            }
+        }
+    }
     public bool IsActiveNow
     {
         get
