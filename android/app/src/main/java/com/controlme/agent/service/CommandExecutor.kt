@@ -36,12 +36,12 @@ class CommandExecutor(private val context: Context) {
             CommandType.GET_INSTALLED_APPS.name -> json.encodeToString(installedApps())
             CommandType.GET_USAGE.name -> json.encodeToString(usageLast24h())
             CommandType.LOCK_APP.name, CommandType.BLOCK_APP.name -> {
-                val pkg = payload["package"] ?: error("missing payload.package")
+                val pkg = (payload["package_name"] ?: payload["package"] ?: payload["app_id"]) ?: error("missing payload.package_name")
                 setBlocked(pkg, true)
                 """{"package":"$pkg","blocked":true}"""
             }
             CommandType.UNLOCK_APP.name, CommandType.ALLOW_APP.name -> {
-                val pkg = payload["package"] ?: error("missing payload.package")
+                val pkg = (payload["package_name"] ?: payload["package"] ?: payload["app_id"]) ?: error("missing payload.package_name")
                 setBlocked(pkg, false)
                 """{"package":"$pkg","blocked":false}"""
             }
