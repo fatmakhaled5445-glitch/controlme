@@ -70,8 +70,21 @@ public sealed class SupabaseClient : IDisposable
                 ["status"] = status.ToString().ToLowerInvariant(),
                 ["updated_at"] = DateTimeOffset.UtcNow,
             };
-            if (message is not null) body["result_message"] = message;
-            if (result is not null) body["result"] = result;
+            // Schema has `result` (jsonb) and `error` (text) — there is no
+            // result_message column; sending one made every ack fail.
+            if (status is CommandStatus.Failed or CommandStatus.Expired)
+            {
+                if (message is not null) body["error"] = message;
+                if (result is not null) body["result"] = result;
+            }
+            else if (message is not null || result is not null)
+            {
+                var merged = result is null
+                    ? new Dictionary<string, object>()
+                    : new Dictionary<string, object>(result);
+                if (message is not null) merged["message"] = message;
+                body["result"] = merged;
+            }
             var resp = await _http.PatchAsJsonAsync(
                 $"commands?id=eq.{commandId}", body, ct);
             if (!resp.IsSuccessStatusCode)
