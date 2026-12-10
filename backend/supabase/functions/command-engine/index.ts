@@ -52,13 +52,17 @@ const COMMAND_TYPES = new Set([
   "PING",
 ]);
 
-// Payload keys required per command type.
+// Payload keys required per command type. App commands identify the app
+// as package_name (Android), app_id (Windows, per protocol.md) or
+// executable (older Windows agent); any one of the three is accepted and
+// normalised to all three below so every agent finds the key it reads.
+const APP_ID_KEYS = ["package_name", "app_id", "executable"];
 const REQUIRED_PAYLOAD: Record<string, string[]> = {
-  LOCK_APP: ["package_name"],
-  UNLOCK_APP: ["package_name"],
-  BLOCK_APP: ["package_name"],
-  ALLOW_APP: ["package_name"],
-  TEMP_LOCK: ["package_name", "duration_seconds"],
+  LOCK_APP: [],
+  UNLOCK_APP: [],
+  BLOCK_APP: [],
+  ALLOW_APP: [],
+  TEMP_LOCK: ["duration_seconds"],
   GET_USAGE: [],
   GET_INSTALLED_APPS: [],
   LOCK_DEVICE: [],
@@ -149,8 +153,19 @@ async function createCommand(
     return json(400, { error: `Unknown command type: ${type}` });
   }
   const missing = (REQUIRED_PAYLOAD[type] ?? []).filter((k) => payload[k] == null);
+  const needsAppId = ["LOCK_APP", "UNLOCK_APP", "BLOCK_APP", "ALLOW_APP", "TEMP_LOCK"]
+    .includes(type);
+  const appId = APP_ID_KEYS.map((k) => payload[k]).find(
+    (v) => typeof v === "string" && v.length > 0,
+  ) as string | undefined;
+  if (needsAppId && !appId) {
+    missing.push(`one of ${APP_ID_KEYS.join("/")}`);
+  }
   if (missing.length > 0) {
     return json(400, { error: `Missing payload fields: ${missing.join(", ")}` });
+  }
+  if (needsAppId && appId) {
+    for (const k of APP_ID_KEYS) payload[k] ??= appId;
   }
   if (!Number.isFinite(expiresInSeconds) || expiresInSeconds < 10 || expiresInSeconds > 3600) {
     return json(400, { error: "expires_in_seconds must be between 10 and 3600" });
