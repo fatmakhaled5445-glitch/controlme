@@ -8,7 +8,9 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>ControlMe.Agent</AssemblyName>
     <RootNamespace>ControlMe.Agent</RootNamespace>
-    <ApplicationIcon>Resources\app.ico</ApplicationIcon>
+    <!-- Only use the icon when the file actually exists; a missing
+         Resources\app.ico must not break the build. -->
+    <ApplicationIcon Condition="Exists('Resources\app.ico')">Resources\app.ico</ApplicationIcon>
     <!-- Agent runs as a normal user process by default. Admin rights are NOT
          required for the core loop; AppLocker/SRP enforcement is opt-in (see
          Core/AppBlocker.cs and README.md). -->
