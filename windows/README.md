@@ -91,7 +91,7 @@ src/ControlMe.Agent/
   Core/
     Models.cs              Device, Command, CommandStatus, AppRule, InstalledApp
     SupabaseClient.cs      PostgREST poll/ack/heartbeat/rules; no hardcoded secrets
-    CommandExecutor.cs     LOCK/UNLOCK/BLOCK/ALLOW_APP, GET_INSTALLED_APPS, GET_USAGE,
+    CommandExecutor.cs     LOCK/UNLOCK/BLOCK/ALLOW_APP, TEMP_LOCK, GET_INSTALLED_APPS, GET_USAGE,
                            PING, START/STOP_SCREEN_SHARE, LOCK_DEVICE
     AppBlocker.cs          2 s process watcher, SQLite rules, schedule-aware; AppLocker stub
     ScreenShareService.cs  consent state machine; SendInput gated; WebRTC TODO
