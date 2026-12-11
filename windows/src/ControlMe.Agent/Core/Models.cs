@@ -163,11 +163,19 @@ public sealed class AppRule
     [JsonIgnore]
     public TimeOnly? AllowedUntil { get; set; }
 
+    /// <summary>ISO weekdays (Mon=1 .. Sun=7) on which the schedule window
+    /// STARTS; null = every day. An overnight window (e.g. 22:00-07:00)
+    /// listed for Monday is therefore still active Tuesday 06:00.</summary>
+    [JsonIgnore]
+    public HashSet<int>? ActiveDays { get; set; }
+
     /// <summary>Backend schedule jsonb, e.g.
-    /// {"type":"daily","start":"22:00","end":"07:00"} — the window in which
-    /// the rule is ACTIVE (null = always active). Converted here to the
-    /// complementary allowed window IsActiveNow evaluates. A "days" array,
-    /// if present, is not yet honoured.</summary>
+    /// {"type":"daily","start":"22:00","end":"07:00","days":[1,2,3,4,5]} —
+    /// the window in which the rule is ACTIVE (null = always active).
+    /// Converted here to the complementary allowed window IsActiveNow
+    /// evaluates; "days" uses ISO numbering (Mon=1 .. Sun=7), so [1..5]
+    /// is Mon-Fri. A present-but-empty/invalid "days" array means the
+    /// rule is never active, rather than silently applying every day.</summary>
     [JsonPropertyName("schedule")]
     public JsonElement? Schedule
     {
@@ -185,19 +193,47 @@ public sealed class AppRule
                 AllowedFrom = until;
                 AllowedUntil = from;
             }
+            if (s.TryGetProperty("days", out var days) &&
+                days.ValueKind == JsonValueKind.Array)
+            {
+                ActiveDays = new HashSet<int>();
+                foreach (var d in days.EnumerateArray())
+                    if (d.ValueKind == JsonValueKind.Number &&
+                        d.TryGetInt32(out var iso) && iso is >= 1 and <= 7)
+                        ActiveDays.Add(iso);
+            }
         }
     }
-    public bool IsActiveNow
+
+    public bool IsActiveNow => IsActiveAt(DateTime.Now);
+
+    public bool IsActiveAt(DateTime localNow)
     {
-        get
+        if (!Blocked) return false;
+        var now = TimeOnly.FromDateTime(localNow);
+        bool inWindow;
+        // Day the current active window started (for overnight windows
+        // the early-morning part belongs to the previous day's window).
+        var windowStartDay = localNow;
+        if (AllowedFrom is null || AllowedUntil is null)
         {
-            if (!Blocked) return false;
-            if (AllowedFrom is null || AllowedUntil is null) return true;
-            var now = TimeOnly.FromDateTime(DateTime.Now);
-            return AllowedFrom < AllowedUntil
-                ? now < AllowedFrom.Value || now >= AllowedUntil.Value
-                : now < AllowedFrom.Value && now >= AllowedUntil.Value;
+            inWindow = true;
         }
+        else if (AllowedFrom < AllowedUntil)
+        {
+            // Active window wraps midnight (e.g. blocked 22:00-07:00).
+            inWindow = now < AllowedFrom.Value || now >= AllowedUntil.Value;
+            if (now < AllowedFrom.Value) windowStartDay = localNow.AddDays(-1);
+        }
+        else
+        {
+            inWindow = now < AllowedFrom.Value && now >= AllowedUntil.Value;
+        }
+        if (!inWindow) return false;
+        if (ActiveDays is null) return true;
+        // .NET DayOfWeek is Sun=0..Sat=6; convert to ISO Mon=1..Sun=7.
+        var isoDay = ((int)windowStartDay.DayOfWeek + 6) % 7 + 1;
+        return ActiveDays.Contains(isoDay);
     }
 }
 
