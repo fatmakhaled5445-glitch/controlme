@@ -174,6 +174,9 @@ create trigger commands_updated_at
 -- app_id: Windows identifier (executable name or path, e.g. "notepad.exe")
 -- schedule: optional jsonb, e.g.
 --   {"type":"daily","start":"22:00","end":"07:00","days":[1,2,3,4,5]}
+--   days uses ISO numbering (Mon=1 .. Sun=7) and names the day the
+--   window STARTS, so an overnight Mon 22:00-07:00 window covers
+--   Tue 06:00. Omit days for every day.
 -- ---------------------------------------------------------------------------
 create table if not exists public.app_rules (
   id uuid primary key default gen_random_uuid(),
