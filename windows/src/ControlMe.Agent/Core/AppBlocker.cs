@@ -73,6 +73,7 @@ public sealed class AppBlocker : IDisposable
                 Blocked = r.Blocked,
                 AllowedFrom = r.AllowedFrom,
                 AllowedUntil = r.AllowedUntil,
+                ActiveDays = r.ActiveDays is null ? null : new HashSet<int>(r.ActiveDays),
             }).ToList();
             SaveRules();
         }
@@ -128,7 +129,8 @@ public sealed class AppBlocker : IDisposable
                 executable TEXT PRIMARY KEY,
                 display_name TEXT NOT NULL DEFAULT '',
                 blocked INTEGER NOT NULL DEFAULT 1,
-                allowed_from TEXT, allowed_until TEXT
+                allowed_from TEXT, allowed_until TEXT,
+                active_days TEXT
             );
             CREATE TABLE IF NOT EXISTS block_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -137,6 +139,15 @@ public sealed class AppBlocker : IDisposable
             );
             """;
         cmd.ExecuteNonQuery();
+        // Migration for rules.db files created before active_days existed.
+        using var cols = conn.CreateCommand();
+        cols.CommandText = "SELECT COUNT(*) FROM pragma_table_info('app_rules') WHERE name = 'active_days'";
+        if (Convert.ToInt64(cols.ExecuteScalar()) == 0)
+        {
+            using var alter = conn.CreateCommand();
+            alter.CommandText = "ALTER TABLE app_rules ADD COLUMN active_days TEXT";
+            alter.ExecuteNonQuery();
+        }
     }
 
     private List<AppRule> LoadRules()
@@ -145,7 +156,7 @@ public sealed class AppBlocker : IDisposable
         using var conn = new SqliteConnection($"Data Source={_dbPath}");
         conn.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT executable, display_name, blocked, allowed_from, allowed_until FROM app_rules";
+        cmd.CommandText = "SELECT executable, display_name, blocked, allowed_from, allowed_until, active_days FROM app_rules";
         using var r = cmd.ExecuteReader();
         while (r.Read())
             list.Add(new AppRule
@@ -155,12 +166,25 @@ public sealed class AppBlocker : IDisposable
                 Blocked = r.GetInt32(2) == 1,
                 AllowedFrom = ParseTime(r.IsDBNull(3) ? null : r.GetString(3)),
                 AllowedUntil = ParseTime(r.IsDBNull(4) ? null : r.GetString(4)),
+                ActiveDays = ParseDays(r.IsDBNull(5) ? null : r.GetString(5)),
             });
         return list;
     }
 
     private static TimeOnly? ParseTime(string? s)
         => TimeOnly.TryParse(s, out var t) ? t : null;
+
+    // Stored as a comma list of ISO days ("1,2,3,4,5"); null = every day,
+    // empty string = a present-but-empty days array (never active).
+    private static HashSet<int>? ParseDays(string? s)
+    {
+        if (s is null) return null;
+        var days = new HashSet<int>();
+        foreach (var part in s.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            if (int.TryParse(part, out var iso) && iso is >= 1 and <= 7)
+                days.Add(iso);
+        return days;
+    }
 
     private void Upsert(AppRule rule)
     {
@@ -183,12 +207,15 @@ public sealed class AppBlocker : IDisposable
         foreach (var r in _rules)
         {
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "INSERT INTO app_rules VALUES ($exe, $name, $blocked, $from, $until)";
+            cmd.CommandText = "INSERT INTO app_rules VALUES ($exe, $name, $blocked, $from, $until, $days)";
             cmd.Parameters.AddWithValue("$exe", r.Executable);
             cmd.Parameters.AddWithValue("$name", r.DisplayName);
             cmd.Parameters.AddWithValue("$blocked", r.Blocked ? 1 : 0);
             cmd.Parameters.AddWithValue("$from", (object?)r.AllowedFrom?.ToString("HH:mm") ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$until", (object?)r.AllowedUntil?.ToString("HH:mm") ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$days", r.ActiveDays is null
+                ? DBNull.Value
+                : string.Join(",", r.ActiveDays.OrderBy(d => d)));
             cmd.ExecuteNonQuery();
         }
         tx.Commit();
