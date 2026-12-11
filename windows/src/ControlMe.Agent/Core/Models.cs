@@ -24,12 +24,14 @@ public enum CommandType
     UnlockApp,
     BlockApp,
     AllowApp,
+    TempLock,
     GetInstalledApps,
     GetUsage,
     Ping,
     StartScreenShare,
     StopScreenShare,
     LockDevice,
+    UnlockDevice,
     Unknown,
 }
 
@@ -55,6 +57,19 @@ public sealed class Command
                 return s;
         return null;
     }
+
+    /// <summary>Integer payload value (JSON number or numeric string),
+    /// e.g. TEMP_LOCK duration_seconds; null when absent/invalid.</summary>
+    public long? PayloadLong(string key)
+    {
+        if (!Payload.TryGetValue(key, out var v)) return null;
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n)) return n;
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) &&
+            d == Math.Floor(d) && Math.Abs(d) < 9e15) return (long)d;
+        if (v.ValueKind == JsonValueKind.String &&
+            long.TryParse(v.GetString(), out var s)) return s;
+        return null;
+    }
     [JsonPropertyName("status")] public string StatusRaw { get; set; } = "pending";
     [JsonPropertyName("created_at")] public DateTimeOffset CreatedAt { get; set; }
     [JsonPropertyName("expires_at")] public DateTimeOffset? ExpiresAt { get; set; }
@@ -66,12 +81,14 @@ public sealed class Command
         "UNLOCK_APP" => CommandType.UnlockApp,
         "BLOCK_APP" => CommandType.BlockApp,
         "ALLOW_APP" => CommandType.AllowApp,
+        "TEMP_LOCK" => CommandType.TempLock,
         "GET_INSTALLED_APPS" => CommandType.GetInstalledApps,
         "GET_USAGE" => CommandType.GetUsage,
         "PING" => CommandType.Ping,
         "START_SCREEN_SHARE" => CommandType.StartScreenShare,
         "STOP_SCREEN_SHARE" => CommandType.StopScreenShare,
         "LOCK_DEVICE" => CommandType.LockDevice,
+        "UNLOCK_DEVICE" => CommandType.UnlockDevice,
         _ => CommandType.Unknown,
     };
 
@@ -169,6 +186,13 @@ public sealed class AppRule
     [JsonIgnore]
     public HashSet<int>? ActiveDays { get; set; }
 
+    /// <summary>TEMP_LOCK expiry: when set, the rule blocks until this
+    /// instant regardless of any schedule, then stops applying (the
+    /// watcher prunes it). Null = permanent/scheduled rule. Persisted in
+    /// rules.db so a restart neither extends nor drops the lock.</summary>
+    [JsonIgnore]
+    public DateTimeOffset? BlockedUntil { get; set; }
+
     /// <summary>Backend schedule jsonb, e.g.
     /// {"type":"daily","start":"22:00","end":"07:00","days":[1,2,3,4,5]} —
     /// the window in which the rule is ACTIVE (null = always active).
@@ -210,6 +234,9 @@ public sealed class AppRule
     public bool IsActiveAt(DateTime localNow)
     {
         if (!Blocked) return false;
+        if (BlockedUntil.HasValue)
+            return new DateTimeOffset(
+                DateTime.SpecifyKind(localNow, DateTimeKind.Local)) < BlockedUntil.Value;
         var now = TimeOnly.FromDateTime(localNow);
         bool inWindow;
         // Day the current active window started (for overnight windows
