@@ -164,6 +164,15 @@ async function createCommand(
   if (missing.length > 0) {
     return json(400, { error: `Missing payload fields: ${missing.join(", ")}` });
   }
+  if (type === "TEMP_LOCK") {
+    const d = Number(payload.duration_seconds);
+    if (!Number.isFinite(d) || d < 1 || d > 30 * 24 * 3600) {
+      return json(400, {
+        error: "duration_seconds must be between 1 and 2592000 (30 days)",
+      });
+    }
+    payload.duration_seconds = Math.floor(d);
+  }
   if (needsAppId && appId) {
     for (const k of APP_ID_KEYS) payload[k] ??= appId;
   }
