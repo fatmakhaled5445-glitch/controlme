@@ -56,6 +56,35 @@ public sealed class AppBlocker : IDisposable
         _log.Info($"Rule added: block {executable}");
     }
 
+    /// <summary>TEMP_LOCK: block until now+duration. Returns the expiry,
+    /// or null when a permanent/scheduled block already covers the app
+    /// (that rule is left untouched, so the temp lock cannot downgrade it
+    /// to an expiring one). Re-issuing extends, never shortens.</summary>
+    public DateTimeOffset? TempLock(string executable, TimeSpan duration)
+    {
+        var exe = Normalise(executable);
+        lock (_lock)
+        {
+            var existing = _rules.FirstOrDefault(r =>
+                string.Equals(r.Executable, exe, StringComparison.OrdinalIgnoreCase));
+            if (existing is { Blocked: true, BlockedUntil: null }) return null;
+            var until = DateTimeOffset.UtcNow + duration;
+            if (existing?.BlockedUntil is { } prev && prev > until) until = prev;
+            _rules.RemoveAll(r =>
+                string.Equals(r.Executable, exe, StringComparison.OrdinalIgnoreCase));
+            _rules.Add(new AppRule
+            {
+                Executable = exe,
+                DisplayName = existing?.DisplayName ?? string.Empty,
+                Blocked = true,
+                BlockedUntil = until,
+            });
+            SaveRules();
+            _log.Info($"TEMP_LOCK: {exe} blocked until {until:u}");
+            return until;
+        }
+    }
+
     public void Allow(string executable)
     {
         Upsert(new AppRule { Executable = Normalise(executable), Blocked = false });
@@ -66,7 +95,7 @@ public sealed class AppBlocker : IDisposable
     {
         lock (_lock)
         {
-            _rules = rules.Select(r => new AppRule
+            var synced = rules.Select(r => new AppRule
             {
                 Executable = Normalise(r.Executable),
                 DisplayName = r.DisplayName,
@@ -75,6 +104,23 @@ public sealed class AppBlocker : IDisposable
                 AllowedUntil = r.AllowedUntil,
                 ActiveDays = r.ActiveDays is null ? null : new HashSet<int>(r.ActiveDays),
             }).ToList();
+            // TEMP_LOCK is a command, not a backend rule: a rule sync must
+            // not silently cancel an unexpired temp lock. It survives
+            // unless the backend now has a permanent/scheduled block for
+            // the same app, which dominates it anyway.
+            var now = DateTimeOffset.UtcNow;
+            foreach (var temp in _rules.Where(r =>
+                         r.BlockedUntil is { } u && u > now).ToList())
+            {
+                var covered = synced.Any(r => r.Blocked &&
+                    string.Equals(r.Executable, temp.Executable,
+                        StringComparison.OrdinalIgnoreCase));
+                if (covered) continue;
+                synced.RemoveAll(r => string.Equals(r.Executable, temp.Executable,
+                    StringComparison.OrdinalIgnoreCase));
+                synced.Add(temp);
+            }
+            _rules = synced;
             SaveRules();
         }
         _log.Info($"Synced {_rules.Count} app rules from backend.");
@@ -89,6 +135,20 @@ public sealed class AppBlocker : IDisposable
 
     private void EnforceOnce()
     {
+        lock (_lock)
+        {
+            // Auto-unlock expired TEMP_LOCKs (also after a restart that
+            // spanned the expiry: the persisted BlockedUntil is past).
+            var now = DateTimeOffset.UtcNow;
+            var expired = _rules.Where(r => r.BlockedUntil is { } u && u <= now).ToList();
+            if (expired.Count > 0)
+            {
+                foreach (var r in expired)
+                    _log.Info($"TEMP_LOCK expired, auto-unlocked: {r.Executable}");
+                _rules.RemoveAll(r => expired.Contains(r));
+                SaveRules();
+            }
+        }
         List<AppRule> active;
         lock (_lock) active = _rules.Where(r => r.IsActiveNow).ToList();
         if (active.Count == 0) return;
@@ -130,7 +190,7 @@ public sealed class AppBlocker : IDisposable
                 display_name TEXT NOT NULL DEFAULT '',
                 blocked INTEGER NOT NULL DEFAULT 1,
                 allowed_from TEXT, allowed_until TEXT,
-                active_days TEXT
+                active_days TEXT, blocked_until TEXT
             );
             CREATE TABLE IF NOT EXISTS block_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -148,6 +208,15 @@ public sealed class AppBlocker : IDisposable
             alter.CommandText = "ALTER TABLE app_rules ADD COLUMN active_days TEXT";
             alter.ExecuteNonQuery();
         }
+        // Migration for rules.db files created before blocked_until existed.
+        using var cols2 = conn.CreateCommand();
+        cols2.CommandText = "SELECT COUNT(*) FROM pragma_table_info('app_rules') WHERE name = 'blocked_until'";
+        if (Convert.ToInt64(cols2.ExecuteScalar()) == 0)
+        {
+            using var alter = conn.CreateCommand();
+            alter.CommandText = "ALTER TABLE app_rules ADD COLUMN blocked_until TEXT";
+            alter.ExecuteNonQuery();
+        }
     }
 
     private List<AppRule> LoadRules()
@@ -156,7 +225,7 @@ public sealed class AppBlocker : IDisposable
         using var conn = new SqliteConnection($"Data Source={_dbPath}");
         conn.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT executable, display_name, blocked, allowed_from, allowed_until, active_days FROM app_rules";
+        cmd.CommandText = "SELECT executable, display_name, blocked, allowed_from, allowed_until, active_days, blocked_until FROM app_rules";
         using var r = cmd.ExecuteReader();
         while (r.Read())
             list.Add(new AppRule
@@ -167,6 +236,8 @@ public sealed class AppBlocker : IDisposable
                 AllowedFrom = ParseTime(r.IsDBNull(3) ? null : r.GetString(3)),
                 AllowedUntil = ParseTime(r.IsDBNull(4) ? null : r.GetString(4)),
                 ActiveDays = ParseDays(r.IsDBNull(5) ? null : r.GetString(5)),
+                BlockedUntil = r.IsDBNull(6) ? null
+                    : DateTimeOffset.TryParse(r.GetString(6), out var bu) ? bu : null,
             });
         return list;
     }
@@ -207,7 +278,7 @@ public sealed class AppBlocker : IDisposable
         foreach (var r in _rules)
         {
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "INSERT INTO app_rules VALUES ($exe, $name, $blocked, $from, $until, $days)";
+            cmd.CommandText = "INSERT INTO app_rules VALUES ($exe, $name, $blocked, $from, $until, $days, $blocked_until)";
             cmd.Parameters.AddWithValue("$exe", r.Executable);
             cmd.Parameters.AddWithValue("$name", r.DisplayName);
             cmd.Parameters.AddWithValue("$blocked", r.Blocked ? 1 : 0);
@@ -216,6 +287,9 @@ public sealed class AppBlocker : IDisposable
             cmd.Parameters.AddWithValue("$days", r.ActiveDays is null
                 ? DBNull.Value
                 : string.Join(",", r.ActiveDays.OrderBy(d => d)));
+            cmd.Parameters.AddWithValue("$blocked_until", r.BlockedUntil is null
+                ? DBNull.Value
+                : r.BlockedUntil.Value.ToString("o"));
             cmd.ExecuteNonQuery();
         }
         tx.Commit();
