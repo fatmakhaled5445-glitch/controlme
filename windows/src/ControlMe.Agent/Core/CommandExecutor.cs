@@ -50,12 +50,17 @@ public sealed class CommandExecutor
             {
                 CommandType.LockApp or CommandType.BlockApp => BlockApp(cmd),
                 CommandType.UnlockApp or CommandType.AllowApp => AllowApp(cmd),
+                CommandType.TempLock => TempLockApp(cmd),
                 CommandType.GetInstalledApps => GetInstalledAppsResult(),
                 CommandType.GetUsage => GetUsageResult(),
                 CommandType.Ping => CommandResult.Success("pong"),
                 CommandType.StartScreenShare => await StartScreenShareAsync(cmd),
                 CommandType.StopScreenShare => StopScreenShare(),
                 CommandType.LockDevice => LockDevice(),
+                // Protocol: remote unlock of a secured device is not
+                // possible without the user's credentials — fail honestly.
+                CommandType.UnlockDevice => CommandResult.Fail(
+                    "NOT_SUPPORTED: unlocking a secured Windows session remotely is not possible; the user must sign in on the device."),
                 _ => CommandResult.Fail($"Unknown command type: {cmd.TypeRaw}"),
             };
         }
@@ -73,6 +78,28 @@ public sealed class CommandExecutor
         _blocker.Block(exe);
         KillRunning(exe);
         return CommandResult.Success($"Blocked {exe}; running instances terminated.");
+    }
+
+    private CommandResult TempLockApp(Command cmd)
+    {
+        var exe = ExeOf(cmd);
+        if (exe is null) return CommandResult.Fail("Missing payload app identifier (executable/app_id/package_name)");
+        var seconds = cmd.PayloadLong("duration_seconds");
+        if (seconds is null or <= 0 or > 30 * 24 * 3600)
+            return CommandResult.Fail("TEMP_LOCK requires duration_seconds between 1 and 2592000 (30 days).");
+        var until = _blocker.TempLock(exe, TimeSpan.FromSeconds(seconds.Value));
+        KillRunning(exe);
+        if (until is null)
+            return CommandResult.Success(
+                $"{exe} is already permanently blocked; TEMP_LOCK left that rule unchanged.",
+                new Dictionary<string, object> { ["locked"] = true, ["permanent"] = true });
+        return CommandResult.Success(
+            $"Temporarily locked {exe} until {until.Value:u}; running instances terminated.",
+            new Dictionary<string, object>
+            {
+                ["locked"] = true,
+                ["locked_until"] = until.Value.ToString("o"),
+            });
     }
 
     private CommandResult AllowApp(Command cmd)
