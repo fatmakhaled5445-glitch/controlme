@@ -1,11 +1,17 @@
 package com.controlme.agent.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
-/** Must match the backend command_status enum exactly. */
-enum class CommandStatus {
-    Pending, Delivered, Executing, Success, Failed, Expired
+/**
+ * Backend `command_status` enum values are lowercase ('pending', ...).
+ * Sending the Kotlin entry name ("Pending") makes PostgREST reject the
+ * query/ack as an invalid enum value, so always send [wire].
+ */
+enum class CommandStatus(val wire: String) {
+    Pending("pending"), Delivered("delivered"), Executing("executing"),
+    Success("success"), Failed("failed"), Expired("expired")
 }
 
 enum class CommandType {
@@ -30,14 +36,21 @@ data class Device(
 @Serializable
 data class Command(
     val id: String,
-    val deviceId: String,
+    // DB columns are snake_case; without @SerialName the required
+    // deviceId field never matches "device_id" and decoding every
+    // command row throws, so the poll silently returns nothing.
+    @SerialName("device_id") val deviceId: String,
     val type: String,               // CommandType name
     // JsonElement, not String: payloads legitimately contain numbers
-    // (TEMP_LOCK duration_seconds); Map<String,String> fails to parse them.
+    // (TEMP_LOCK duration_seconds) and booleans, and a
+    // Map<String,String> fails to parse them.
     val payload: Map<String, JsonElement> = emptyMap(),
-    val status: String = "Pending", // CommandStatus name
-    val createdAt: String? = null,
-    val result: String? = null,
+    val status: String = "pending", // backend command_status value
+    @SerialName("created_at") val createdAt: String? = null,
+    // Protocol: after expires_at the command must not be executed.
+    @SerialName("expires_at") val expiresAt: String? = null,
+    // result is jsonb (an object), not a string.
+    val result: JsonElement? = null,
     val error: String? = null
 )
 
