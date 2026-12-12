@@ -36,7 +36,7 @@ It never reports success before execution, and never spies silently.
 ## What the agent does
 
 - `CommandService` (foreground service): polls
-  `GET /rest/v1/commands?device_id=eq.<id>&status=eq.Pending` every 15 s;
+  `GET /rest/v1/commands?device_id=eq.<id>&status=eq.pending` every 15 s;
   FCM (`FcmService`) wakes it sooner. Each command is acked
   Delivered → Executing → Success/Failed with the real result/error.
 - `CommandExecutor`: `PING`, `GET_INSTALLED_APPS`, `GET_USAGE`,
