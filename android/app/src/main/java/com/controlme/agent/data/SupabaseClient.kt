@@ -41,15 +41,23 @@ class SupabaseClient(
             .header("Authorization", "Bearer ${accessTokenProvider() ?: anonKey}")
             .header("Content-Type", "application/json")
 
-    /** Fetch commands for this device that are still pending. */
-    fun fetchPendingCommands(deviceId: String): List<Command> {
+    /**
+     * Fetch commands this device still has to act on: pending, plus
+     * delivered/executing left behind by a run that stopped before the
+     * terminal ack (fetching only pending stranded those rows
+     * non-terminal forever, and the stored outcome could never be
+     * re-acked).
+     */
+    fun fetchActionableCommands(deviceId: String): List<Command> {
         val req = request(
             // command_status enum is lowercase; eq.Pending is rejected.
-            "commands?device_id=eq.$deviceId&status=eq.pending&order=created_at.asc&limit=20"
+            "commands?device_id=eq.$deviceId&status=in.(pending,delivered,executing)&order=created_at.asc&limit=20"
         ).get().build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return emptyList()
-            return json.decodeFromString(resp.body?.string().orEmpty())
+            val body = resp.body?.string().orEmpty()
+            if (body.isBlank()) return emptyList()
+            return json.decodeFromString(body)
         }
     }
 
@@ -67,9 +75,17 @@ class SupabaseClient(
         }
         val body = obj.toString()
             .toRequestBody("application/json".toMediaType())
+        // Ask PostgREST to return the updated row: a PATCH that RLS
+        // filters to zero rows still returns a success status, so the
+        // status code alone would claim an ack that never landed.
         val req = request("commands?id=eq.$commandId")
+            .header("Prefer", "return=representation")
             .patch(body).build()
-        http.newCall(req).execute().use { return it.isSuccessful }
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return false
+            val rows = resp.body?.string()?.trim().orEmpty()
+            return rows.startsWith("[") && rows != "[]"
+        }
     }
 
     /** Heartbeat: update last_seen_at so the dashboard shows the device online. */
@@ -81,8 +97,16 @@ class SupabaseClient(
             put("status", "online")
             put("last_seen_at", Instant.now().toString())
         }.toString().toRequestBody("application/json".toMediaType())
+        // Same zero-row trap as the ack PATCH: a heartbeat RLS filters
+        // out still returns a success status, so require the updated
+        // row back before calling the device online.
         val req = request("devices?id=eq.$deviceId")
+            .header("Prefer", "return=representation")
             .patch(body).build()
-        http.newCall(req).execute().use { return it.isSuccessful }
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return false
+            val rows = resp.body?.string()?.trim().orEmpty()
+            return rows.startsWith("[") && rows != "[]"
+        }
     }
 }
