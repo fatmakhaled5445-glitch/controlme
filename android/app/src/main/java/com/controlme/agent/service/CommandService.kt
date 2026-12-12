@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 /**
  * Foreground service: the command loop of the agent.
@@ -43,6 +44,7 @@ class CommandService : Service() {
     }
 
     private val scope = CoroutineScope(Dispatchers.IO + Job())
+    private var loopJob: Job? = null
     private lateinit var client: SupabaseClient
     private lateinit var executor: CommandExecutor
     private lateinit var prefs: android.content.SharedPreferences
@@ -58,10 +60,15 @@ class CommandService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        scope.launch {
-            while (isActive) {
-                pollOnce()
-                delay(POLL_INTERVAL_MS)
+        // onStartCommand fires on every start request (boot, FCM wake,
+        // UI); without this guard each one spawns another poll loop and
+        // the same command can execute several times in parallel.
+        if (loopJob?.isActive != true) {
+            loopJob = scope.launch {
+                while (isActive) {
+                    pollOnce()
+                    delay(POLL_INTERVAL_MS)
+                }
             }
         }
         return START_STICKY
@@ -77,13 +84,34 @@ class CommandService : Service() {
     }
 
     private fun execute(cmd: Command) {
-        client.ackCommand(cmd.id, CommandAck(CommandStatus.Delivered.name))
-        client.ackCommand(cmd.id, CommandAck(CommandStatus.Executing.name))
+        // Protocol: an expired command must not be executed.
+        val expired = cmd.expiresAt?.let {
+            runCatching { Instant.parse(it).isBefore(Instant.now()) }.getOrDefault(false)
+        } ?: false
+        if (expired) {
+            client.ackCommand(cmd.id, CommandAck(
+                CommandStatus.Expired.wire,
+                error = "Command expired before execution."))
+            return
+        }
+        // Protocol: the command id is the idempotency key. If the terminal
+        // ack never landed, the row stays pending and is polled again;
+        // re-ack the stored outcome instead of executing a second time.
+        val prior = prefs.getString("cmd_outcome:${cmd.id}", null)
+        if (prior != null) {
+            client.ackCommand(cmd.id, CommandAck(prior))
+            return
+        }
+        client.ackCommand(cmd.id, CommandAck(CommandStatus.Delivered.wire))
+        client.ackCommand(cmd.id, CommandAck(CommandStatus.Executing.wire))
         val result = runCatching { executor.execute(cmd) }
         val ack = result.fold(
-            onSuccess = { CommandAck(CommandStatus.Success.name, result = it) },
-            onFailure = { CommandAck(CommandStatus.Failed.name, error = it.message) }
+            onSuccess = { CommandAck(CommandStatus.Success.wire, result = it) },
+            onFailure = { CommandAck(CommandStatus.Failed.wire, error = it.message) }
         )
+        // Record the outcome before acking, so a crash or a failed ack
+        // cannot cause a re-execution on the next poll.
+        prefs.edit().putString("cmd_outcome:${cmd.id}", ack.status).apply()
         client.ackCommand(cmd.id, ack)
     }
 
