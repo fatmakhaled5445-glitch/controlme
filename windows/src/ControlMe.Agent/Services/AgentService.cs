@@ -17,6 +17,7 @@ public sealed class AgentService : IDisposable
     private readonly SupabaseClient _supabase;
     private readonly CommandExecutor _executor;
     private readonly AppBlocker _blocker;
+    private readonly CommandOutcomeStore _outcomes = new();
     private readonly AgentLogger _log;
     private readonly AgentConfig _config;
     private CancellationTokenSource? _cts;
@@ -56,8 +57,12 @@ public sealed class AgentService : IDisposable
         {
             try
             {
-                await SyncOnceAsync(ct);
-                SetStatus(AgentStatus.Connected);
+                // Connected means the backend actually accepted this
+                // cycle's poll and heartbeat — not merely that no
+                // exception escaped. A poll returning [] under RLS used
+                // to show Connected while nothing could ever land.
+                var healthy = await SyncOnceAsync(ct);
+                SetStatus(healthy ? AgentStatus.Connected : AgentStatus.Error);
             }
             catch (Exception ex)
             {
@@ -69,33 +74,90 @@ public sealed class AgentService : IDisposable
         }
     }
 
-    /// <summary>One full sync cycle; also callable from the UI ("Sync now").</summary>
-    public async Task SyncOnceAsync(CancellationToken ct = default)
+    /// <summary>One full sync cycle; also callable from the UI ("Sync
+    /// now"). Returns true only when the backend accepted the cycle
+    /// (rules fetched, commands fetched, heartbeat row landed), which is
+    /// what the Connected status now means.</summary>
+    public async Task<bool> SyncOnceAsync(CancellationToken ct = default)
     {
-        // 1. App rules (backend is source of truth; local SQLite keeps enforcing offline).
-        var rules = await _supabase.FetchAppRulesAsync(ct);
-        if (rules.Count > 0) _blocker.SyncRules(rules);
+        var healthy = true;
 
-        // 2. Pending commands, oldest first.
-        var commands = await _supabase.FetchPendingCommandsAsync(ct);
-        foreach (var cmd in commands)
+        // 1. App rules (backend is source of truth; local SQLite keeps
+        // enforcing offline). A failed fetch (null) keeps the local set;
+        // a successful empty fetch replaces it, so deleting the last
+        // rule in the dashboard really unblocks the app here.
+        var rules = await _supabase.FetchAppRulesAsync(ct);
+        if (rules is null) healthy = false;
+        else _blocker.SyncRules(rules);
+
+        // 2. Actionable commands, oldest first.
+        var commands = await _supabase.FetchActionableCommandsAsync(ct);
+        if (commands is null) healthy = false;
+        else
         {
-            if (ct.IsCancellationRequested) break;
-            if (cmd.IsExpired)
+            foreach (var cmd in commands)
             {
-                await _supabase.AckCommandAsync(cmd.Id, CommandStatus.Expired, "Command expired before execution.", ct: ct);
-                continue;
+                if (ct.IsCancellationRequested) break;
+                // Idempotency first: an outcome stored by an earlier
+                // cycle means this command already executed (in time)
+                // and only its terminal ack was lost — re-ack the real
+                // outcome, never re-execute, and do not let a since-
+                // passed expires_at rewrite it as expired.
+                if (_outcomes.Get(cmd.Id) is { } prior)
+                {
+                    var reAcked = await _supabase.AckCommandAsync(cmd.Id,
+                        prior.Status, prior.Message, prior.Result, ct);
+                    if (reAcked) _outcomes.Remove(cmd.Id);
+                    else healthy = false;
+                    continue;
+                }
+                if (cmd.IsExpired)
+                {
+                    await _supabase.AckCommandAsync(cmd.Id, CommandStatus.Expired, "Command expired before execution.", ct: ct);
+                    continue;
+                }
+                if (cmd.Status == CommandStatus.Pending)
+                {
+                    // Do not execute a command whose Delivered ack did
+                    // not land: the backend would keep it pending and
+                    // every poll would execute it again, unreported.
+                    // Next cycle retries from a clean state.
+                    var delivered = await _supabase.AckCommandAsync(
+                        cmd.Id, CommandStatus.Delivered, ct: ct);
+                    if (!delivered)
+                    {
+                        _log.Warn($"Skipping {cmd.Type} ({cmd.Id}): Delivered ack did not land; will retry next cycle.");
+                        healthy = false;
+                        continue;
+                    }
+                }
+                else
+                {
+                    // Delivered/Executing from a run that stopped before
+                    // finishing, with no stored outcome: it never
+                    // completed, so run it now (commands are idempotent
+                    // by design).
+                    _log.Info($"Resuming {cmd.Type} ({cmd.Id}) left {cmd.StatusRaw} by a previous run.");
+                }
+                await _supabase.AckCommandAsync(cmd.Id, CommandStatus.Executing, ct: ct);
+                var result = await _executor.ExecuteAsync(cmd);
+                var finalStatus = result.Ok ? CommandStatus.Success : CommandStatus.Failed;
+                // Persist the outcome before the terminal ack, so a lost
+                // ack or a crash here cannot cause a re-execution.
+                _outcomes.Put(cmd.Id, finalStatus, result.Message, result.Data);
+                var acked = await _supabase.AckCommandAsync(cmd.Id,
+                    finalStatus, result.Message, result.Data, ct);
+                if (acked) _outcomes.Remove(cmd.Id);
+                else healthy = false;
             }
-            await _supabase.AckCommandAsync(cmd.Id, CommandStatus.Delivered, ct: ct);
-            await _supabase.AckCommandAsync(cmd.Id, CommandStatus.Executing, ct: ct);
-            var result = await _executor.ExecuteAsync(cmd);
-            await _supabase.AckCommandAsync(cmd.Id,
-                result.Ok ? CommandStatus.Success : CommandStatus.Failed,
-                result.Message, result.Data, ct);
         }
 
-        // 3. Heartbeat so the dashboard shows last_seen_at.
-        await _supabase.HeartbeatAsync(ct);
+        // 3. Heartbeat so the dashboard shows last_seen_at. A heartbeat
+        // that updated no row means the backend does not recognise this
+        // agent — Connected would be a lie.
+        if (!await _supabase.HeartbeatAsync(ct)) healthy = false;
+
+        return healthy;
     }
 
     public void SetScreenShareConsent(bool allowed)
