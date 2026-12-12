@@ -1,8 +1,11 @@
 package com.controlme.agent.data
 
 import com.controlme.agent.BuildConfig
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.time.Instant
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -38,10 +41,11 @@ class SupabaseClient(
             .header("Authorization", "Bearer ${accessTokenProvider() ?: anonKey}")
             .header("Content-Type", "application/json")
 
-    /** Fetch commands for this device that are still Pending. */
+    /** Fetch commands for this device that are still pending. */
     fun fetchPendingCommands(deviceId: String): List<Command> {
         val req = request(
-            "commands?device_id=eq.$deviceId&status=eq.Pending&order=created_at.asc"
+            // command_status enum is lowercase; eq.Pending is rejected.
+            "commands?device_id=eq.$deviceId&status=eq.pending&order=created_at.asc&limit=20"
         ).get().build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return emptyList()
@@ -51,7 +55,17 @@ class SupabaseClient(
 
     /** Post an acknowledgement: status transition + optional result/error. */
     fun ackCommand(commandId: String, ack: CommandAck): Boolean {
-        val body = json.encodeToString(ack)
+        // result is a jsonb column: send the executor's JSON as an object,
+        // not as a quoted string.
+        val obj = buildJsonObject {
+            put("status", ack.status)
+            ack.result?.let { r ->
+                put("result", runCatching { json.parseToJsonElement(r) }
+                    .getOrElse { JsonPrimitive(r) })
+            }
+            ack.error?.let { put("error", it) }
+        }
+        val body = obj.toString()
             .toRequestBody("application/json".toMediaType())
         val req = request("commands?id=eq.$commandId")
             .patch(body).build()
@@ -60,8 +74,13 @@ class SupabaseClient(
 
     /** Heartbeat: update last_seen_at so the dashboard shows the device online. */
     fun heartbeat(deviceId: String): Boolean {
-        val body = """{"last_seen_at":"now()"}"""
-            .toRequestBody("application/json".toMediaType())
+        // "now()" as a JSON string is not a timestamptz and PostgREST
+        // rejects it; send a real ISO-8601 instant (and status, like
+        // the Windows agent).
+        val body = buildJsonObject {
+            put("status", "online")
+            put("last_seen_at", Instant.now().toString())
+        }.toString().toRequestBody("application/json".toMediaType())
         val req = request("devices?id=eq.$deviceId")
             .patch(body).build()
         http.newCall(req).execute().use { return it.isSuccessful }
