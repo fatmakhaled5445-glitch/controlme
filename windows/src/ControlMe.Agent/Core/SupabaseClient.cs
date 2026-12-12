@@ -38,21 +38,26 @@ public sealed class SupabaseClient : IDisposable
             new AuthenticationHeaderValue("Bearer", config.SupabaseAnonKey);
     }
 
-    /// <summary>Fetch pending commands for this device, oldest first.</summary>
-    public async Task<List<Command>> FetchPendingCommandsAsync(CancellationToken ct = default)
+    /// <summary>Fetch commands this device still has to act on, oldest
+    /// first: pending, plus delivered/executing left behind by a previous
+    /// run that stopped before the terminal ack (fetching only pending
+    /// stranded those rows non-terminal forever). Returns null when the
+    /// fetch itself failed, so "backend unreachable / not authorised" is
+    /// never mistaken for "no commands".</summary>
+    public async Task<List<Command>?> FetchActionableCommandsAsync(CancellationToken ct = default)
     {
-        if (!IsConfigured) return new();
+        if (!IsConfigured) return null;
         try
         {
             var url = $"commands?device_id=eq.{Uri.EscapeDataString(_config.DeviceId)}" +
-                      "&status=eq.pending&order=created_at.asc&limit=20";
+                      "&status=in.(pending,delivered,executing)&order=created_at.asc&limit=20";
             var list = await _http.GetFromJsonAsync<List<Command>>(url, _json, ct);
             return list ?? new();
         }
         catch (Exception ex)
         {
             _log.Error($"Command poll failed: {ex.Message}");
-            return new();
+            return null;
         }
     }
 
@@ -85,11 +90,30 @@ public sealed class SupabaseClient : IDisposable
                 if (message is not null) merged["message"] = message;
                 body["result"] = merged;
             }
-            var resp = await _http.PatchAsJsonAsync(
-                $"commands?id=eq.{commandId}", body, ct);
+            // Ask PostgREST to return the updated row: a PATCH that RLS
+            // filters to zero rows still returns a success status, so the
+            // status code alone would claim an ack that never landed and
+            // the command would stay pending and re-execute every poll.
+            using var req = new HttpRequestMessage(HttpMethod.Patch,
+                $"commands?id=eq.{commandId}")
+            {
+                Content = JsonContent.Create(body),
+            };
+            req.Headers.Add("Prefer", "return=representation");
+            using var resp = await _http.SendAsync(req, ct);
             if (!resp.IsSuccessStatusCode)
+            {
                 _log.Error($"Ack {commandId} -> {status} failed: {(int)resp.StatusCode}");
-            return resp.IsSuccessStatusCode;
+                return false;
+            }
+            var rows = await resp.Content.ReadFromJsonAsync<List<JsonElement>>(_json, ct);
+            if (rows is null || rows.Count == 0)
+            {
+                _log.Error($"Ack {commandId} -> {status} updated no row " +
+                           "(RLS/auth: agent is not recognised as device owner).");
+                return false;
+            }
+            return true;
         }
         catch (Exception ex)
         {
@@ -99,26 +123,53 @@ public sealed class SupabaseClient : IDisposable
     }
 
     /// <summary>Heartbeat: update last_seen_at so the dashboard shows the
-    /// device online. Only called after a successful poll.</summary>
-    public async Task HeartbeatAsync(CancellationToken ct = default)
+    /// device online. Returns true only when a device row actually
+    /// changed: like the ack PATCH, a heartbeat filtered to zero rows by
+    /// RLS (anon key, expired sign-in, wrong DeviceId) still returns a
+    /// success status, and ignoring that left the dashboard showing the
+    /// device offline while the agent claimed Connected.</summary>
+    public async Task<bool> HeartbeatAsync(CancellationToken ct = default)
     {
-        if (!IsConfigured) return;
+        if (!IsConfigured) return false;
         try
         {
             var body = new { status = "online", last_seen_at = DateTimeOffset.UtcNow };
-            await _http.PatchAsJsonAsync(
-                $"devices?id=eq.{Uri.EscapeDataString(_config.DeviceId)}", body, ct);
+            using var req = new HttpRequestMessage(HttpMethod.Patch,
+                $"devices?id=eq.{Uri.EscapeDataString(_config.DeviceId)}")
+            {
+                Content = JsonContent.Create(body),
+            };
+            req.Headers.Add("Prefer", "return=representation");
+            using var resp = await _http.SendAsync(req, ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                _log.Error($"Heartbeat failed: {(int)resp.StatusCode}");
+                return false;
+            }
+            var rows = await resp.Content.ReadFromJsonAsync<List<JsonElement>>(_json, ct);
+            if (rows is null || rows.Count == 0)
+            {
+                _log.Error("Heartbeat updated no device row " +
+                           "(RLS/auth: agent is not recognised as device owner, or DeviceId is wrong).");
+                return false;
+            }
+            return true;
         }
         catch (Exception ex)
         {
             _log.Error($"Heartbeat failed: {ex.Message}");
+            return false;
         }
     }
 
-    /// <summary>Fetch the current app rules for this device.</summary>
-    public async Task<List<AppRule>> FetchAppRulesAsync(CancellationToken ct = default)
+    /// <summary>Fetch the current app rules for this device. Returns null
+    /// when the fetch failed (caller keeps enforcing the local rules);
+    /// an empty list is a real answer — the backend has no rules — and
+    /// must replace the local set, or deleting the last rule in the
+    /// dashboard would never unblock the app on this device.</summary>
+    public async Task<List<AppRule>?> FetchAppRulesAsync(CancellationToken ct = default)
     {
-        if (!IsConfigured) return new();
+        if (!IsConfigured) return null;
         try
         {
             var url = $"app_rules?device_id=eq.{Uri.EscapeDataString(_config.DeviceId)}&select=*";
@@ -128,7 +179,7 @@ public sealed class SupabaseClient : IDisposable
         catch (Exception ex)
         {
             _log.Error($"App-rule fetch failed: {ex.Message}");
-            return new();
+            return null;
         }
     }
 
