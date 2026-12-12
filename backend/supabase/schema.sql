@@ -354,6 +354,18 @@ drop policy if exists commands_read on public.commands;
 create policy commands_read on public.commands
   for select using (public.can_access_device(device_id));
 
+-- commands ack: the agent PATCHes status transitions directly, so without
+-- an UPDATE policy every ack is silently filtered by RLS (PostgREST still
+-- returns success for a zero-row PATCH) and the command stays pending and
+-- re-executes on every poll. Owner-only on purpose: an approved link
+-- holder must not be able to forge a device ack. Under a per-device-token
+-- design the ack goes through the command-engine (service role), which
+-- bypasses RLS, so this policy is only needed for owner sign-in.
+drop policy if exists commands_owner_update on public.commands;
+create policy commands_owner_update on public.commands
+  for update using (public.is_device_owner(device_id))
+  with check (public.is_device_owner(device_id));
+
 -- app_rules: owner manages; approved controllers can read
 drop policy if exists app_rules_owner on public.app_rules;
 create policy app_rules_owner on public.app_rules
