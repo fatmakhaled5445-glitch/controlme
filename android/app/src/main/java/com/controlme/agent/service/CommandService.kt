@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.time.Instant
 
 /**
@@ -78,7 +79,7 @@ class CommandService : Service() {
         val deviceId = prefs.getString("device_id", null) ?: return
         if (!client.isConfigured) return
         runCatching { client.heartbeat(deviceId) }
-        val commands = runCatching { client.fetchPendingCommands(deviceId) }
+        val commands = runCatching { client.fetchActionableCommands(deviceId) }
             .getOrElse { emptyList() }
         for (cmd in commands) execute(cmd)
     }
@@ -88,21 +89,37 @@ class CommandService : Service() {
         val expired = cmd.expiresAt?.let {
             runCatching { Instant.parse(it).isBefore(Instant.now()) }.getOrDefault(false)
         } ?: false
+        // Protocol: the command id is the idempotency key. If the terminal
+        // ack never landed, the row stays actionable and is polled again;
+        // re-ack the stored outcome (status AND result/error — re-acking
+        // the bare status would lose e.g. the GET_INSTALLED_APPS list)
+        // instead of executing a second time. Checked before expiry: the
+        // command executed in time, so a since-passed expires_at must not
+        // rewrite its real outcome as expired.
+        val prior = prefs.getString("cmd_outcome:${cmd.id}", null)
+        if (prior != null) {
+            val reAcked = runCatching { client.ackCommand(cmd.id, decodeOutcome(prior)) }
+                .getOrDefault(false)
+            if (reAcked) prefs.edit().remove("cmd_outcome:${cmd.id}").apply()
+            return
+        }
         if (expired) {
             client.ackCommand(cmd.id, CommandAck(
                 CommandStatus.Expired.wire,
                 error = "Command expired before execution."))
             return
         }
-        // Protocol: the command id is the idempotency key. If the terminal
-        // ack never landed, the row stays pending and is polled again;
-        // re-ack the stored outcome instead of executing a second time.
-        val prior = prefs.getString("cmd_outcome:${cmd.id}", null)
-        if (prior != null) {
-            client.ackCommand(cmd.id, CommandAck(prior))
-            return
+        if (cmd.status == CommandStatus.Pending.wire) {
+            // Do not execute a command whose Delivered ack did not land:
+            // the backend would keep it pending and every poll would
+            // execute it again, unreported. Next poll retries cleanly.
+            // A delivered/executing row here means a previous run stopped
+            // before finishing and stored no outcome, so run it now.
+            val delivered = runCatching {
+                client.ackCommand(cmd.id, CommandAck(CommandStatus.Delivered.wire))
+            }.getOrDefault(false)
+            if (!delivered) return
         }
-        client.ackCommand(cmd.id, CommandAck(CommandStatus.Delivered.wire))
         client.ackCommand(cmd.id, CommandAck(CommandStatus.Executing.wire))
         val result = runCatching { executor.execute(cmd) }
         val ack = result.fold(
@@ -111,8 +128,28 @@ class CommandService : Service() {
         )
         // Record the outcome before acking, so a crash or a failed ack
         // cannot cause a re-execution on the next poll.
-        prefs.edit().putString("cmd_outcome:${cmd.id}", ack.status).apply()
-        client.ackCommand(cmd.id, ack)
+        prefs.edit().putString("cmd_outcome:${cmd.id}", encodeOutcome(ack)).apply()
+        val acked = runCatching { client.ackCommand(cmd.id, ack) }.getOrDefault(false)
+        if (acked) prefs.edit().remove("cmd_outcome:${cmd.id}").apply()
+    }
+
+    /** Stored outcome: the full ack as JSON, so a re-ack carries the
+     * original result/error, not just the status. */
+    private fun encodeOutcome(ack: CommandAck): String = JSONObject().apply {
+        put("status", ack.status)
+        ack.result?.let { put("result", it) }
+        ack.error?.let { put("error", it) }
+    }.toString()
+
+    private fun decodeOutcome(stored: String): CommandAck {
+        // Older builds stored the bare status string; accept both.
+        if (!stored.startsWith("{")) return CommandAck(stored)
+        val obj = JSONObject(stored)
+        return CommandAck(
+            status = obj.optString("status", CommandStatus.Failed.wire),
+            result = if (obj.has("result")) obj.optString("result") else null,
+            error = if (obj.has("error")) obj.optString("error") else null
+        )
     }
 
     private fun notification(text: String): Notification {
