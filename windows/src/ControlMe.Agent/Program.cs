@@ -48,6 +48,26 @@ public sealed class AgentConfig
     public int PollIntervalSeconds { get; set; } = 5;
     public bool ScreenShareEnabled { get; set; } = false;  // requires on-device consent per session
 
+    /// <summary>Why this config cannot link the agent, in plain words
+    /// for the log. Empty = linked. Placeholder values from
+    /// appsettings.example.json count as missing: they are non-empty
+    /// strings, so a length check alone treated an unedited example
+    /// file as configured and the agent showed a network-looking
+    /// "Error" instead of naming the field that was never filled in.</summary>
+    public List<string> ConfigProblems()
+    {
+        var problems = new List<string>();
+        if (string.IsNullOrWhiteSpace(SupabaseUrl) || SupabaseUrl.Contains("YOUR-PROJECT"))
+            problems.Add("SupabaseUrl is missing or still the example placeholder");
+        else if (!Uri.TryCreate(SupabaseUrl, UriKind.Absolute, out var uri) || uri.Scheme != "https")
+            problems.Add("SupabaseUrl is not a valid https URL");
+        if (string.IsNullOrWhiteSpace(SupabaseAnonKey) || SupabaseAnonKey == "YOUR-ANON-KEY")
+            problems.Add("SupabaseAnonKey is missing or still the example placeholder");
+        if (!Guid.TryParse(DeviceId, out _))
+            problems.Add("DeviceId is missing or not a device UUID (copy it from the device card in the Dashboard)");
+        return problems;
+    }
+
     public static AgentConfig Load()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
@@ -56,7 +76,14 @@ public sealed class AgentConfig
             var json = JsonSerializer.Deserialize<AgentConfig>(
                 File.ReadAllText(path),
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            if (json is not null) return json;
+            if (json is not null)
+            {
+                // An empty DeviceName in the file would override the
+                // machine-name default with a blank label.
+                if (string.IsNullOrWhiteSpace(json.DeviceName))
+                    json.DeviceName = Environment.MachineName;
+                return json;
+            }
         }
 
         // Fall back to environment variables (CI / service installs).
