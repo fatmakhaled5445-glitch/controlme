@@ -47,7 +47,10 @@ public sealed class AgentService : IDisposable
     {
         if (!_supabase.IsConfigured)
         {
-            _log.Warn("Agent is not linked: fill in appsettings.json (see appsettings.example.json) or scan the QR code in the dashboard.");
+            // Name the exact field(s): "not linked" alone sends the
+            // user hunting through a file that may look filled in.
+            foreach (var problem in _config.ConfigProblems())
+                _log.Warn($"Agent is not linked: {problem}. Fix appsettings.json next to the agent (see appsettings.example.json) and restart.");
             SetStatus(AgentStatus.Offline);
             return;
         }
