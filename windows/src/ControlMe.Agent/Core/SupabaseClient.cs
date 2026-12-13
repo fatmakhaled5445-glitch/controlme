@@ -23,8 +23,7 @@ public sealed class SupabaseClient : IDisposable
     private readonly AgentLogger _log;
     private readonly JsonSerializerOptions _json = new() { PropertyNameCaseInsensitive = true };
 
-    public bool IsConfigured => _config.SupabaseUrl.Length > 0 && _config.SupabaseAnonKey.Length > 0
-                                && _config.DeviceId.Length > 0;
+    public bool IsConfigured => _config.ConfigProblems().Count == 0;
 
     public SupabaseClient(AgentConfig config, AgentLogger log)
     {
