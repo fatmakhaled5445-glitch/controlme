@@ -25,16 +25,63 @@ type CommandStatus =
 
 const TERMINAL: CommandStatus[] = ["success", "failed", "expired"];
 
-// Forward-only transitions. Any state may move to "expired" (via the
-// expiry sweep or when an ack arrives after expires_at).
-const ALLOWED_TRANSITIONS: Record<CommandStatus, CommandStatus[]> = {
-  pending: ["delivered", "executing", "failed", "expired"],
-  delivered: ["executing", "success", "failed", "expired"],
-  executing: ["success", "failed", "expired"],
-  success: [],
-  failed: [],
-  expired: [],
+const ALL_STATUSES: CommandStatus[] = [
+  "pending",
+  "delivered",
+  "executing",
+  "success",
+  "failed",
+  "expired",
+];
+
+// BEGIN ack-transition-logic (pure; extracted verbatim by the simulation harness)
+// Ack semantics mirror the agents' outcome-store design (Windows
+// CommandOutcomeStore, Android cmd_outcome prefs): the device stores its
+// terminal outcome before acking and re-acks it until the ack lands, so
+// this endpoint must never strand that re-ack:
+// - Same-state acks are idempotent (a resumed agent re-acks "executing";
+//   a re-acked terminal outcome whose first 200 response was lost).
+// - A terminal success/failed/expired ack from the device is honoured
+//   even when it arrives after expires_at: the device already refused
+//   to execute past expiry, so rewriting its real outcome to "expired"
+//   would falsify the audit trail and leave the agent re-acking forever.
+// - Forward jumps are allowed (pending -> success): intermediate acks
+//   can be lost to the network, and the terminal ack is authoritative.
+// - Non-terminal progress acks (delivered/executing) after expiry close
+//   the command as expired; backward moves are rejected.
+const STATUS_RANK: Record<CommandStatus, number> = {
+  pending: 0,
+  delivered: 1,
+  executing: 2,
+  success: 3,
+  failed: 3,
+  expired: 3,
 };
+
+type AckDecision =
+  | { kind: "apply"; next: CommandStatus }
+  | { kind: "idempotent"; next: CommandStatus }
+  | { kind: "reject"; reason: string };
+
+function resolveAckTransition(
+  current: CommandStatus,
+  requested: CommandStatus,
+  isExpired: boolean,
+): AckDecision {
+  if (TERMINAL.includes(current)) {
+    return requested === current
+      ? { kind: "idempotent", next: current }
+      : { kind: "reject", reason: `Command is already terminal (${current})` };
+  }
+  if (TERMINAL.includes(requested)) return { kind: "apply", next: requested };
+  if (isExpired) return { kind: "apply", next: "expired" };
+  if (requested === current) return { kind: "idempotent", next: current };
+  if (STATUS_RANK[requested] > STATUS_RANK[current]) {
+    return { kind: "apply", next: requested };
+  }
+  return { kind: "reject", reason: `Invalid transition: ${current} -> ${requested}` };
+}
+// END ack-transition-logic
 
 // Command types the engine accepts. Unknown types are rejected.
 const COMMAND_TYPES = new Set([
@@ -292,12 +339,23 @@ async function listCommands(
   }
   if (!permitted) return json(403, { error: "Not permitted for this device" });
 
-  const status = url.searchParams.get("status") ?? "pending";
+  // Agents poll every actionable status, not just pending: a command
+  // left delivered/executing by a stopped run must be resumed, so
+  // `status=pending,delivered,executing` is accepted alongside a
+  // single status.
+  const statusParam = url.searchParams.get("status") ?? "pending";
+  const statuses = statusParam.split(",").map((s) => s.trim()).filter(Boolean);
+  const invalid = statuses.filter(
+    (s) => !ALL_STATUSES.includes(s as CommandStatus),
+  );
+  if (statuses.length === 0 || invalid.length > 0) {
+    return json(400, { error: `Invalid status: ${statusParam}` });
+  }
   const { data, error } = await client
     .from("commands")
     .select("*")
     .eq("device_id", deviceId)
-    .eq("status", status)
+    .in("status", statuses)
     .order("created_at", { ascending: true })
     .limit(50);
   if (error) return json(500, { error: error.message });
@@ -325,7 +383,7 @@ async function ackCommand(
   const result = (body.result ?? null) as Record<string, unknown> | null;
   const errorMsg = (body.error as string | undefined) ?? null;
 
-  if (!status || !Object.keys(ALLOWED_TRANSITIONS).includes(status)) {
+  if (!status || !ALL_STATUSES.includes(status)) {
     return json(400, { error: `Invalid status: ${String(status)}` });
   }
 
@@ -347,18 +405,19 @@ async function ackCommand(
   }
 
   const current = command.status as CommandStatus;
-  if (TERMINAL.includes(current)) {
-    return json(409, { error: `Command is already terminal (${current})` });
+  const expired = Boolean(
+    command.expires_at && new Date(command.expires_at) < new Date(),
+  );
+  const decision = resolveAckTransition(current, status, expired);
+  if (decision.kind === "reject") {
+    return json(409, { error: decision.reason });
   }
-
-  // Late ack: if the command already expired, record it as expired.
-  const expired = command.expires_at && new Date(command.expires_at) < new Date();
-  const next: CommandStatus = expired ? "expired" : status;
-  if (!ALLOWED_TRANSITIONS[current].includes(next)) {
-    return json(409, {
-      error: `Invalid transition: ${current} -> ${next}`,
-    });
+  if (decision.kind === "idempotent") {
+    // The ack already landed (or the agent resumed mid-flight): confirm
+    // without touching the row, so the agent can drop its stored outcome.
+    return json(200, { command });
   }
+  const next: CommandStatus = decision.next;
 
   const patch: Record<string, unknown> = {
     status: next,
