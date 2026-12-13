@@ -48,8 +48,10 @@ public sealed class CommandExecutor
         {
             return cmd.Type switch
             {
-                CommandType.LockApp or CommandType.BlockApp => BlockApp(cmd),
-                CommandType.UnlockApp or CommandType.AllowApp => AllowApp(cmd),
+                CommandType.LockApp => LockApp(cmd),
+                CommandType.BlockApp => BlockApp(cmd),
+                CommandType.UnlockApp => UnlockApp(cmd),
+                CommandType.AllowApp => AllowApp(cmd),
                 CommandType.TempLock => TempLockApp(cmd),
                 CommandType.GetInstalledApps => GetInstalledAppsResult(),
                 CommandType.GetUsage => GetUsageResult(),
@@ -71,13 +73,43 @@ public sealed class CommandExecutor
         }
     }
 
+    private CommandResult LockApp(Command cmd)
+    {
+        var exe = ExeOf(cmd);
+        if (exe is null) return CommandResult.Fail("Missing payload app identifier (executable/app_id/package_name)");
+        // Device-local command lock, persisted apart from backend rules
+        // so a rule sync cannot silently cancel it (see AppBlocker).
+        _blocker.LockCommand(exe);
+        KillRunning(exe);
+        return CommandResult.Success($"Locked {exe} until unlocked; running instances terminated.",
+            new Dictionary<string, object> { ["locked"] = true });
+    }
+
     private CommandResult BlockApp(Command cmd)
     {
         var exe = ExeOf(cmd);
         if (exe is null) return CommandResult.Fail("Missing payload app identifier (executable/app_id/package_name)");
+        // command-engine writes the persistent app_rules row when the
+        // command is issued; this local rule enforces immediately and
+        // the next sync re-reads the same block from the backend.
         _blocker.Block(exe);
         KillRunning(exe);
-        return CommandResult.Success($"Blocked {exe}; running instances terminated.");
+        var data = new Dictionary<string, object> { ["locked"] = true };
+        if (cmd.PayloadString("rule_id") is { } ruleId) data["rule_id"] = ruleId;
+        return CommandResult.Success($"Blocked {exe}; running instances terminated.", data);
+    }
+
+    private CommandResult UnlockApp(Command cmd)
+    {
+        var exe = ExeOf(cmd);
+        if (exe is null) return CommandResult.Fail("Missing payload app identifier (executable/app_id/package_name)");
+        _blocker.UnlockCommand(exe);
+        var stillBlocked = _blocker.IsBlocked(exe);
+        return CommandResult.Success(
+            stillBlocked
+                ? $"Command lock removed for {exe}, but a backend block rule still applies."
+                : $"Unlocked {exe}.",
+            new Dictionary<string, object> { ["locked"] = stillBlocked });
     }
 
     private CommandResult TempLockApp(Command cmd)
@@ -106,8 +138,17 @@ public sealed class CommandExecutor
     {
         var exe = ExeOf(cmd);
         if (exe is null) return CommandResult.Fail("Missing payload app identifier (executable/app_id/package_name)");
+        // command-engine deletes the backend block row at issue time;
+        // Allow also clears any LOCK_APP command lock locally.
         _blocker.Allow(exe);
-        return CommandResult.Success($"Allowed {exe}.");
+        var stillBlocked = _blocker.IsBlocked(exe);
+        var data = new Dictionary<string, object> { ["locked"] = stillBlocked };
+        if (cmd.PayloadString("rule_id") is { } ruleId) data["rule_id"] = ruleId;
+        return CommandResult.Success(
+            stillBlocked
+                ? $"Allowed {exe}, but another active rule still blocks it."
+                : $"Allowed {exe}.",
+            data);
     }
 
     private static string? ExeOf(Command cmd)
