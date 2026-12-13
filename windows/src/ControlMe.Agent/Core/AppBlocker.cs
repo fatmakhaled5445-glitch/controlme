@@ -32,6 +32,12 @@ public sealed class AppBlocker : IDisposable
     private readonly string _dbPath;
     private readonly object _lock = new();
     private List<AppRule> _rules = new();
+    // LOCK_APP command locks: device-local, persisted, and NOT backend
+    // rules. They must survive SyncRules — previously LOCK_APP added a
+    // plain local rule, the next backend sync (one poll cycle later)
+    // replaced the local set, and the "locked" app silently reopened
+    // seconds after the command acked success.
+    private HashSet<string> _commandLocks = new(StringComparer.OrdinalIgnoreCase);
 
     public AppBlocker(AgentLogger log)
     {
@@ -42,6 +48,7 @@ public sealed class AppBlocker : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);
         EnsureSchema();
         _rules = LoadRules();
+        _commandLocks = LoadCommandLocks();
         _timer = new Timer(_ => EnforceOnce(), null, TimeSpan.Zero, TimeSpan.FromSeconds(2));
     }
 
@@ -54,6 +61,39 @@ public sealed class AppBlocker : IDisposable
     {
         Upsert(new AppRule { Executable = Normalise(executable), Blocked = true });
         _log.Info($"Rule added: block {executable}");
+    }
+
+    /// <summary>LOCK_APP: lock until an UNLOCK_APP (or ALLOW_APP) command
+    /// arrives. Persisted separately from backend rules so a rule sync
+    /// can never silently cancel it.</summary>
+    public void LockCommand(string executable)
+    {
+        var exe = Normalise(executable);
+        lock (_lock)
+        {
+            _commandLocks.Add(exe);
+            SaveCommandLocks();
+        }
+        _log.Info($"LOCK_APP: {exe} locked until unlocked");
+    }
+
+    /// <summary>UNLOCK_APP: removes the command lock only. A backend
+    /// block rule for the same app still applies afterwards; the caller
+    /// reports the resulting state honestly via IsBlocked.</summary>
+    public void UnlockCommand(string executable)
+    {
+        var exe = Normalise(executable);
+        lock (_lock)
+        {
+            _commandLocks.Remove(exe);
+            SaveCommandLocks();
+        }
+        _log.Info($"UNLOCK_APP: command lock removed for {exe}");
+    }
+
+    public bool IsCommandLocked(string executable)
+    {
+        lock (_lock) return _commandLocks.Contains(Normalise(executable));
     }
 
     /// <summary>TEMP_LOCK: block until now+duration. Returns the expiry,
@@ -87,6 +127,11 @@ public sealed class AppBlocker : IDisposable
 
     public void Allow(string executable)
     {
+        // ALLOW_APP is an explicit allow: it also clears any LOCK_APP
+        // command lock, so the app really becomes usable. (The backend
+        // block row is deleted by command-engine when the command is
+        // issued, so the next sync agrees.)
+        UnlockCommand(executable);
         Upsert(new AppRule { Executable = Normalise(executable), Blocked = false });
         _log.Info($"Rule added: allow {executable}");
     }
@@ -128,9 +173,11 @@ public sealed class AppBlocker : IDisposable
 
     public bool IsBlocked(string executable)
     {
+        var exe = Normalise(executable);
         lock (_lock)
-            return _rules.Any(r => r.IsActiveNow &&
-                string.Equals(r.Executable, Normalise(executable), StringComparison.OrdinalIgnoreCase));
+            return _commandLocks.Contains(exe) ||
+                _rules.Any(r => r.IsActiveNow &&
+                    string.Equals(r.Executable, exe, StringComparison.OrdinalIgnoreCase));
     }
 
     private void EnforceOnce()
@@ -150,8 +197,13 @@ public sealed class AppBlocker : IDisposable
             }
         }
         List<AppRule> active;
-        lock (_lock) active = _rules.Where(r => r.IsActiveNow).ToList();
-        if (active.Count == 0) return;
+        HashSet<string> commandLocked;
+        lock (_lock)
+        {
+            active = _rules.Where(r => r.IsActiveNow).ToList();
+            commandLocked = new HashSet<string>(_commandLocks, StringComparer.OrdinalIgnoreCase);
+        }
+        if (active.Count == 0 && commandLocked.Count == 0) return;
 
         foreach (var process in Process.GetProcesses())
         {
@@ -160,11 +212,14 @@ public sealed class AppBlocker : IDisposable
             catch { continue; }
             var rule = active.FirstOrDefault(r =>
                 string.Equals(r.Executable, name, StringComparison.OrdinalIgnoreCase));
-            if (rule is null) continue;
+            var lockedByCommand = commandLocked.Contains(Normalise(name));
+            if (rule is null && !lockedByCommand) continue;
             try
             {
                 process.Kill(entireProcessTree: true);
-                _log.Warn($"Blocked launch: killed {name} (rule: {rule.DisplayName}).");
+                _log.Warn(rule is not null
+                    ? $"Blocked launch: killed {name} (rule: {rule.DisplayName})."
+                    : $"Blocked launch: killed {name} (LOCK_APP command lock).");
                 LogBlockEvent(name);
             }
             catch (Exception ex)
@@ -196,6 +251,9 @@ public sealed class AppBlocker : IDisposable
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 executable TEXT NOT NULL,
                 blocked_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS command_locks (
+                executable TEXT PRIMARY KEY
             );
             """;
         cmd.ExecuteNonQuery();
@@ -240,6 +298,36 @@ public sealed class AppBlocker : IDisposable
                     : DateTimeOffset.TryParse(r.GetString(6), out var bu) ? bu : null,
             });
         return list;
+    }
+
+    private HashSet<string> LoadCommandLocks()
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var conn = new SqliteConnection($"Data Source={_dbPath}");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT executable FROM command_locks";
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) set.Add(r.GetString(0));
+        return set;
+    }
+
+    private void SaveCommandLocks()
+    {
+        using var conn = new SqliteConnection($"Data Source={_dbPath}");
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        using var del = conn.CreateCommand();
+        del.CommandText = "DELETE FROM command_locks";
+        del.ExecuteNonQuery();
+        foreach (var exe in _commandLocks)
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "INSERT INTO command_locks VALUES ($exe)";
+            cmd.Parameters.AddWithValue("$exe", exe);
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
     }
 
     private static TimeOnly? ParseTime(string? s)
