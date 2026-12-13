@@ -172,6 +172,79 @@ async function logActivity(
   });
 }
 
+/**
+ * Persist a BLOCK_APP / ALLOW_APP as an app_rules row (the protocol
+ * promises BLOCK_APP "creates/updates an app_rules row"). The app is
+ * keyed by the device platform's column: app_id on Windows,
+ * package_name on Android. app_rules has no unique constraint on
+ * (device, app), so duplicates are collapsed here: BLOCK keeps one
+ * row set to action='block' with no schedule (always active; timed
+ * blocks are created as rules directly, or via TEMP_LOCK), ALLOW
+ * deletes the block/lock rows. Returns the surviving (BLOCK) or
+ * first removed (ALLOW) rule id, or an error string.
+ */
+async function applyRuleCommand(
+  client: SupabaseClient,
+  deviceId: string,
+  platform: string,
+  appId: string,
+  type: "BLOCK_APP" | "ALLOW_APP",
+  userId: string,
+): Promise<{ ruleId: string | null } | { error: string }> {
+  const column = platform === "windows" ? "app_id" : "package_name";
+  const { data: rows, error: selErr } = await client
+    .from("app_rules")
+    .select("id, action")
+    .eq("device_id", deviceId)
+    .eq(column, appId)
+    .order("created_at", { ascending: true });
+  if (selErr) return { error: `Failed to read app rules: ${selErr.message}` };
+  const existing = rows ?? [];
+
+  if (type === "ALLOW_APP") {
+    const blocking = existing.filter((r) => r.action === "block" || r.action === "lock");
+    if (blocking.length === 0) return { ruleId: null };
+    const { error } = await client
+      .from("app_rules")
+      .delete()
+      .in("id", blocking.map((r) => r.id));
+    if (error) return { error: `Failed to remove block rule: ${error.message}` };
+    return { ruleId: blocking[0].id as string };
+  }
+
+  // BLOCK_APP
+  if (existing.length > 0) {
+    const keep = existing[0];
+    const { error } = await client
+      .from("app_rules")
+      .update({ action: "block", schedule: null })
+      .eq("id", keep.id);
+    if (error) return { error: `Failed to update block rule: ${error.message}` };
+    const dupes = existing.slice(1).map((r) => r.id);
+    if (dupes.length > 0) {
+      const { error: delErr } = await client.from("app_rules").delete().in("id", dupes);
+      if (delErr) return { error: `Failed to collapse duplicate rules: ${delErr.message}` };
+    }
+    return { ruleId: keep.id as string };
+  }
+
+  const { data: inserted, error } = await client
+    .from("app_rules")
+    .insert({
+      device_id: deviceId,
+      [column]: appId,
+      action: "block",
+      schedule: null,
+      created_by: userId,
+    })
+    .select("id")
+    .single();
+  if (error || !inserted) {
+    return { error: `Failed to create block rule: ${error?.message ?? "no row returned"}` };
+  }
+  return { ruleId: inserted.id as string };
+}
+
 // ---------------------------------------------------------------------------
 // Route: POST /commands — issue a command
 // ---------------------------------------------------------------------------
@@ -230,7 +303,7 @@ async function createCommand(
   // 1. Device must exist.
   const { data: device, error: deviceErr } = await client
     .from("devices")
-    .select("id, owner_id")
+    .select("id, owner_id, platform")
     .eq("id", deviceId)
     .single();
   if (deviceErr || !device) return json(404, { error: "Device not found" });
@@ -272,6 +345,23 @@ async function createCommand(
         error: "No active consented screen-share session for this device",
       });
     }
+  }
+
+  // 4. BLOCK_APP / ALLOW_APP are persistent policy, not just device
+  //    commands: the app_rules row is written here, at issue time, so
+  //    the agent's next rule sync agrees with the command instead of
+  //    silently wiping a device-local block one poll cycle later
+  //    (the pre-2026-12-13 behaviour: BLOCK_APP acked success, then
+  //    the app reopened). LOCK_APP / UNLOCK_APP stay device-local
+  //    command locks and deliberately write no rule. If the rule
+  //    write fails, refuse the command rather than queue a success
+  //    that would not persist.
+  if ((type === "BLOCK_APP" || type === "ALLOW_APP") && appId) {
+    const ruleResult = await applyRuleCommand(
+      client, deviceId, device.platform as string, appId, type, userId,
+    );
+    if ("error" in ruleResult) return json(500, { error: ruleResult.error });
+    if (ruleResult.ruleId) payload.rule_id = ruleResult.ruleId;
   }
 
   const expiresAt = new Date(Date.now() + expiresInSeconds * 1000).toISOString();
