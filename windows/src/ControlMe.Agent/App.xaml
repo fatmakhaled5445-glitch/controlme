@@ -1,7 +1,9 @@
 <Application x:Class="ControlMe.Agent.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             StartupUri="MainWindow.xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- No StartupUri: Program.Main creates MainWindow with the wired
+       services (it has no parameterless constructor, so StartupUri
+       could never instantiate it) and assigns it to app.MainWindow. -->
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
