@@ -87,27 +87,46 @@ Windows equivalent: use `app_id` instead of `package_name`:
 ```
 Result: `{ "ok": true, "locked": true }`
 
+LOCK_APP is a device-local command lock, not an `app_rules` row: the
+agent persists it on the device (surviving restarts and rule syncs)
+until UNLOCK_APP or ALLOW_APP arrives. It does not create or change
+backend rules, so a backend block rule for the same app still applies
+after an UNLOCK_APP — the UNLOCK_APP result reports the real remaining
+state in `locked`.
+
 ### UNLOCK_APP — remove a lock
 Permission: `UNLOCK_APP`
 ```json
 { "package_name": "com.example.game" }
 ```
-Result: `{ "ok": true, "locked": false }`
+Removes the LOCK_APP command lock only; backend block rules are
+unaffected.
+Result: `{ "ok": true, "locked": false }` (`locked` stays `true` when
+a backend block rule still covers the app)
 
 ### BLOCK_APP — permanently block an app (persistent rule)
 Permission: `BLOCK_APP`
 ```json
 { "package_name": "com.example.game", "reason": "Policy: school hours" }
 ```
-Creates/updates an `app_rules` row with `action = 'block'`.
-Result: `{ "ok": true, "rule_id": "<uuid>" }`
+`command-engine` creates/updates the `app_rules` row (`action =
+'block'`, no schedule) when the command is issued and puts its id in
+`payload.rule_id`; the agent enforces immediately and its next rule
+sync re-reads the same block from the backend. If the rule write
+fails, the command is refused (HTTP 500) instead of acking a block
+that would not persist.
+Result: `{ "ok": true, "locked": true, "rule_id": "<uuid>" }`
 
 ### ALLOW_APP — remove a block / explicitly allow
 Permission: `ALLOW_APP`
 ```json
 { "package_name": "com.example.game" }
 ```
-Result: `{ "ok": true, "rule_id": "<uuid>" }`
+`command-engine` deletes the app's `block`/`lock` `app_rules` rows at
+issue time; the agent also clears any LOCK_APP command lock, so the
+app really becomes usable.
+Result: `{ "ok": true, "locked": false, "rule_id": "<uuid>" }`
+(`rule_id` present when a rule was removed)
 
 ### TEMP_LOCK — lock an app for a limited time
 Permission: `TEMP_LOCK`
