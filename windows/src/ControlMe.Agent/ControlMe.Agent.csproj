@@ -5,6 +5,14 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- ScreenShareService uses LibraryImport (source-generated P/Invoke),
+         which requires unsafe blocks; without this the build fails with
+         SYSLIB1062 / CS0227 (found by the first real compile, 2026-12-13). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Program.Main is the entry point: it wires the services and creates
+         MainWindow with them. Without StartupObject, App.xaml's generated
+         Main collides with it (CS0017). -->
+    <StartupObject>ControlMe.Agent.Program</StartupObject>
     <UseWPF>true</UseWPF>
     <AssemblyName>ControlMe.Agent</AssemblyName>
     <RootNamespace>ControlMe.Agent</RootNamespace>
