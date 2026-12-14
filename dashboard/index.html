@@ -519,6 +519,11 @@ async function loadAll(){
   }
   loadActivity();
 }
+// Online means the device heartbeated recently. The stored status
+// flag alone lies: it stays "online" after the phone dies.
+function isOnline(d){
+  return !!d.last_seen_at && (Date.now() - new Date(d.last_seen_at).getTime()) < 120000;
+}
 function renderDeviceList(){
   const wrap = $("deviceList");
   if (!devices.length){
@@ -531,7 +536,7 @@ function renderDeviceList(){
     <div class="card devitem" onclick="openDevice('${d.id}')">
       <div><div class="devname">${esc(d.name)}</div>
       <div class="muted">${d.platform==="android" ? "موبايل / تابلت أندرويد" : "لاب ويندوز"} · آخر ظهور: ${d.last_seen_at ? esc(new Date(d.last_seen_at).toLocaleString("ar-EG")) : "لسه مظهرش"}</div></div>
-      <span class="badge ${d.status==="online" ? "on" : "off"}">${d.status==="online" ? "متصل ✓" : "غير متصل"}</span>
+      <span class="badge ${isOnline(d) ? "on" : "off"}">${isOnline(d) ? "متصل ✓" : "غير متصل"}</span>
     </div>`).join("");
 }
 async function loadActivity(){
@@ -571,7 +576,7 @@ function setDTab(t){
 }
 function updateDeviceHeader(d){
   $("dpName").textContent = d.name;
-  const on = d.status === "online";
+  const on = isOnline(d);
   $("dpStatus").textContent = on ? "متصل — بيستقبل أوامر" : "غير متصل";
   $("dpStatus").className = "badge " + (on ? "on" : "off");
   $("dpMeta").textContent = (d.platform==="android" ? "أندرويد" : "ويندوز") +
