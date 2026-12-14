@@ -99,6 +99,45 @@ class SupabaseClient(
     }
 
     /**
+     * Rules plus daily limits in one request. Null on failure (callers
+     * keep what they last synced); an empty list is a real answer.
+     * Older servers return no "limits" key — that reads as no limits.
+     */
+    fun fetchRulesAndLimits(): Pair<List<AppRule>, List<UsageLimit>>? {
+        val doc = executeJson(request("device/rules").get().build()) ?: return null
+        val arr = doc["rules"]?.jsonArray ?: return null
+        val rules = arr.mapNotNull {
+            runCatching { json.decodeFromJsonElement(AppRule.serializer(), it) }.getOrNull()
+        }
+        val limits = (doc["limits"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull {
+            runCatching { json.decodeFromJsonElement(UsageLimit.serializer(), it) }.getOrNull()
+        } ?: emptyList()
+        return rules to limits
+    }
+
+    /**
+     * Upload this device's own screen time for [day]. True only when the
+     * engine confirms ({ok:true}); callers record "uploaded" only then.
+     */
+    fun uploadUsage(day: String, apps: List<com.controlme.agent.service.UsageTracker.AppUsage>): Boolean {
+        val obj = buildJsonObject {
+            put("day", day)
+            put("items", kotlinx.serialization.json.buildJsonArray {
+                apps.take(100).forEach { a ->
+                    add(buildJsonObject {
+                        put("app_key", a.pkg)
+                        put("app_label", a.label)
+                        put("seconds", a.seconds)
+                    })
+                }
+            })
+        }
+        val body = obj.toString().toRequestBody("application/json".toMediaType())
+        val doc = executeJson(request("device/usage").post(body).build()) ?: return false
+        return doc["ok"]?.jsonPrimitive?.booleanOrNull == true
+    }
+
+    /**
      * Post an acknowledgement through the engine. True only when the
      * function confirms the transition (200); a 409 (rejected
      * transition) or 401 (revoked token) is a false, so the stored
@@ -166,7 +205,7 @@ class SupabaseClient(
             put("device_info", buildJsonObject {
                 put("model", model)
                 put("os_version", osVersion)
-                put("agent_version", "android-0.3.0")
+                put("agent_version", "android-" + BuildConfig.VERSION_NAME)
             })
         }.toString().toRequestBody("application/json".toMediaType())
         val doc = executeJson(pairRequest("pair/start").post(body).build()) ?: return null
