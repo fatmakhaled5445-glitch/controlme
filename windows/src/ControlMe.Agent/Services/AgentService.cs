@@ -24,6 +24,10 @@ public sealed class AgentService : IDisposable
     private Task? _loop;
 
     public event Action<AgentStatus>? StatusChanged;
+
+    /// Fired after a command actually executed on this device (for the
+    /// owner's transparency log in the status window).
+    public event Action<string, bool>? CommandExecuted;
     public AgentStatus Status { get; private set; } = AgentStatus.Starting;
 
     public AgentService(SupabaseClient supabase, CommandExecutor executor,
@@ -155,6 +159,7 @@ public sealed class AgentService : IDisposable
                 }
                 await _supabase.AckCommandAsync(cmd.Id, CommandStatus.Executing, ct: ct);
                 var result = await _executor.ExecuteAsync(cmd);
+                CommandExecuted?.Invoke(cmd.Type.ToString(), result.Ok);
                 var finalStatus = result.Ok ? CommandStatus.Success : CommandStatus.Failed;
                 // Persist the outcome before the terminal ack, so a lost
                 // ack or a crash here cannot cause a re-execution.
