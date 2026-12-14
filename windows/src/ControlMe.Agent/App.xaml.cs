@@ -2,13 +2,13 @@ using System.Windows;
 
 namespace ControlMe.Agent;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        // Keep the agent alive when the window is closed; the tray icon
-        // (future) owns the lifetime. For the MVP, closing the window exits.
-        ShutdownMode = ShutdownMode.OnMainWindowClose;
+        // The tray icon owns the lifetime: closing the window minimises
+        // to tray (MainWindow.OnClosing); only the tray's "إنهاء" exits.
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
     }
 }
