@@ -131,6 +131,79 @@ class SupabaseClient(
         return doc["ok"]?.jsonPrimitive?.booleanOrNull == true
     }
 
+    // -----------------------------------------------------------------
+    // Pairing (6-digit code + on-device approval). These calls run
+    // before the device has a token: start needs no credential, the
+    // rest authenticate with the pair secret issued by start.
+    // -----------------------------------------------------------------
+
+    data class PairStart(
+        val pairingId: String,
+        val code: String,
+        val pairSecret: String,
+        val expiresAt: String
+    )
+
+    data class PairStatus(
+        val status: String,
+        val controllerEmail: String? = null,
+        val deviceName: String? = null,
+        val token: String? = null
+    )
+
+    private fun pairRequest(path: String, pairSecret: String? = null): Request.Builder {
+        val b = Request.Builder()
+            .url("$baseUrl/functions/v1/command-engine/$path")
+            .header("apikey", anonKey)
+            .header("Content-Type", "application/json")
+        if (pairSecret != null) b.header("x-pair-secret", pairSecret)
+        return b
+    }
+
+    fun pairStart(model: String, osVersion: String): PairStart? {
+        val body = buildJsonObject {
+            put("platform", "android")
+            put("device_info", buildJsonObject {
+                put("model", model)
+                put("os_version", osVersion)
+                put("agent_version", "android-0.3.0")
+            })
+        }.toString().toRequestBody("application/json".toMediaType())
+        val doc = executeJson(pairRequest("pair/start").post(body).build()) ?: return null
+        val id = doc["pairing_id"]?.jsonPrimitive?.content ?: return null
+        val code = doc["code"]?.jsonPrimitive?.content ?: return null
+        val secret = doc["pair_secret"]?.jsonPrimitive?.content ?: return null
+        return PairStart(id, code, secret, doc["expires_at"]?.jsonPrimitive?.content ?: "")
+    }
+
+    fun pairStatus(pairingId: String, pairSecret: String): PairStatus? {
+        val doc = executeJson(
+            pairRequest("pair/status?pairing_id=$pairingId", pairSecret).get().build()
+        ) ?: return null
+        return PairStatus(
+            status = doc["status"]?.jsonPrimitive?.content ?: return null,
+            controllerEmail = doc["controller_email"]?.jsonPrimitive?.content,
+            deviceName = doc["device_name"]?.jsonPrimitive?.content,
+            token = doc["token"]?.jsonPrimitive?.content
+        )
+    }
+
+    fun pairApprove(pairingId: String, pairSecret: String): Boolean {
+        val body = buildJsonObject { put("pairing_id", pairingId) }
+            .toString().toRequestBody("application/json".toMediaType())
+        val doc = executeJson(pairRequest("pair/approve", pairSecret).post(body).build())
+            ?: return false
+        return doc["ok"]?.jsonPrimitive?.booleanOrNull == true
+    }
+
+    fun pairReject(pairingId: String, pairSecret: String): Boolean {
+        val body = buildJsonObject { put("pairing_id", pairingId) }
+            .toString().toRequestBody("application/json".toMediaType())
+        val doc = executeJson(pairRequest("pair/reject", pairSecret).post(body).build())
+            ?: return false
+        return doc["ok"]?.jsonPrimitive?.booleanOrNull == true
+    }
+
     /** Heartbeat via the engine: stamps this device online only for
      * the token's own device. True only on {ok:true}. */
     fun heartbeat(): Boolean {
