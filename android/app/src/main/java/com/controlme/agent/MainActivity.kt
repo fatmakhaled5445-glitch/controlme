@@ -1,6 +1,7 @@
 package com.controlme.agent
 
 import android.app.AppOpsManager
+import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -64,6 +65,11 @@ class MainActivity : ComponentActivity() {
             mutableStateOf(prefs.getBoolean("screen_share_consent", false))
         }
         var usageAccess by remember { mutableStateOf(hasUsageAccess()) }
+        var deviceAdmin by remember {
+            mutableStateOf(
+                com.controlme.agent.receiver.DeviceAdminReceiver.isActive(this@MainActivity)
+            )
+        }
 
         MaterialTheme {
             Column(
@@ -76,6 +82,7 @@ class MainActivity : ComponentActivity() {
                         Text("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
                         Text("Status: ${if (linked) "Linked — $deviceId" else "Not linked"}")
                         Text("Usage access: ${if (usageAccess) "granted" else "NOT granted"}")
+                        Text("Device Admin (device lock): ${if (deviceAdmin) "enabled" else "NOT enabled"}")
                         Text("Screen-share consent: ${if (consent) "allowed" else "off"}")
                     }
                 }
@@ -108,9 +115,30 @@ class MainActivity : ComponentActivity() {
                 OutlinedButton(onClick = {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 }) { Text("Enable ControlMe in Accessibility (app blocking)") }
+                if (!deviceAdmin) {
+                    OutlinedButton(onClick = {
+                        startActivity(
+                            Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                                putExtra(
+                                    DevicePolicyManager.EXTRA_DEVICE_ADMIN,
+                                    com.controlme.agent.receiver.DeviceAdminReceiver
+                                        .component(this@MainActivity)
+                                )
+                                putExtra(
+                                    DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                    "ControlMe uses Device Admin only to lock this " +
+                                        "device's screen on a LOCK_DEVICE command. " +
+                                        "You can revoke it any time in Settings."
+                                )
+                            }
+                        )
+                    }) { Text("Enable Device Admin (remote device lock)") }
+                }
                 Button(onClick = {
                     apps = executor.installedApps()
                     usageAccess = hasUsageAccess()
+                    deviceAdmin = com.controlme.agent.receiver.DeviceAdminReceiver
+                        .isActive(this@MainActivity)
                 }) { Text("Refresh installed apps") }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(apps) { app ->
