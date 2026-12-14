@@ -157,6 +157,73 @@ async function authenticate(req: Request, client: SupabaseClient): Promise<strin
   return data.user.id;
 }
 
+// ---------------------------------------------------------------------------
+// Device-token authentication (Option B)
+// ---------------------------------------------------------------------------
+//
+// A managed device never holds the owner's credentials. It holds one
+// per-device token (`cm_live_…`, shown once in the Dashboard); only its
+// SHA-256 hash is stored (device_tokens). The token authorises exactly
+// this device's poll/ack/heartbeat/rules/FCM-token routes — never
+// issuing commands — and revoking it in the Dashboard cuts the device
+// off immediately.
+
+// BEGIN device-auth-logic (extracted verbatim by the node test harness)
+const DEVICE_TOKEN_PREFIX = "cm_live_";
+
+function decideDeviceAuth(
+  row: { revoked_at: string | null; expires_at: string | null } | null,
+  nowMs: number,
+): { ok: boolean; reason: string } {
+  if (!row) return { ok: false, reason: "unknown-token" };
+  if (row.revoked_at) return { ok: false, reason: "revoked" };
+  if (row.expires_at && new Date(row.expires_at).getTime() <= nowMs) {
+    return { ok: false, reason: "expired" };
+  }
+  return { ok: true, reason: "ready" };
+}
+
+function shouldTouchLastUsed(lastUsedAt: string | null, nowMs: number): boolean {
+  if (!lastUsedAt) return true;
+  return nowMs - new Date(lastUsedAt).getTime() > 60_000;
+}
+// END device-auth-logic
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+interface DeviceAuth {
+  deviceId: string;
+  tokenId: string;
+}
+
+async function authenticateDevice(
+  req: Request,
+  client: SupabaseClient,
+): Promise<DeviceAuth | null> {
+  const token = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
+  if (!token || !token.startsWith(DEVICE_TOKEN_PREFIX)) return null;
+  const hash = await sha256Hex(token);
+  const { data: row } = await client
+    .from("device_tokens")
+    .select("id, device_id, revoked_at, expires_at, last_used_at")
+    .eq("token_hash", hash)
+    .single();
+  const decision = decideDeviceAuth(row ?? null, Date.now());
+  if (!decision.ok || !row) return null;
+  if (shouldTouchLastUsed(row.last_used_at as string | null, Date.now())) {
+    await client
+      .from("device_tokens")
+      .update({ last_used_at: new Date().toISOString() })
+      .eq("id", row.id);
+  }
+  return { deviceId: row.device_id as string, tokenId: row.id as string };
+}
+
 async function logActivity(
   client: SupabaseClient,
   row: {
@@ -548,14 +615,21 @@ async function createCommand(
 async function listCommands(
   req: Request,
   client: SupabaseClient,
-  userId: string,
+  auth: { userId: string } | { device: DeviceAuth },
 ): Promise<Response> {
   const url = new URL(req.url);
-  const deviceId = url.searchParams.get("device_id");
+  let deviceId = url.searchParams.get("device_id");
+
+  if ("device" in auth) {
+    // Device token: the token itself names the device. A mismatching
+    // device_id in the query is refused, never silently honoured.
+    if (deviceId && deviceId !== auth.device.deviceId) {
+      return json(403, { error: "Device token does not match device_id" });
+    }
+    deviceId = auth.device.deviceId;
+  }
   if (!deviceId) return json(400, { error: "device_id query param is required" });
 
-  // The agent authenticates as the device owner (or a device credential
-  // mapped to the owner). Only the owner or an approved link holder may poll.
   const { data: device } = await client
     .from("devices")
     .select("id, owner_id")
@@ -563,17 +637,20 @@ async function listCommands(
     .single();
   if (!device) return json(404, { error: "Device not found" });
 
-  let permitted = device.owner_id === userId;
-  if (!permitted) {
-    const { count } = await client
-      .from("device_links")
-      .select("id", { count: "exact", head: true })
-      .eq("device_id", deviceId)
-      .eq("user_id", userId)
-      .eq("status", "approved");
-    permitted = (count ?? 0) > 0;
+  if ("userId" in auth) {
+    // User JWT (owner or approved link holder).
+    let permitted = device.owner_id === auth.userId;
+    if (!permitted) {
+      const { count } = await client
+        .from("device_links")
+        .select("id", { count: "exact", head: true })
+        .eq("device_id", deviceId)
+        .eq("user_id", auth.userId)
+        .eq("status", "approved");
+      permitted = (count ?? 0) > 0;
+    }
+    if (!permitted) return json(403, { error: "Not permitted for this device" });
   }
-  if (!permitted) return json(403, { error: "Not permitted for this device" });
 
   // Agents poll every actionable status, not just pending: a command
   // left delivered/executing by a stopped run must be resumed, so
@@ -605,7 +682,7 @@ async function listCommands(
 async function ackCommand(
   req: Request,
   client: SupabaseClient,
-  userId: string,
+  auth: { userId: string } | { device: DeviceAuth },
   commandId: string,
 ): Promise<Response> {
   let body: Record<string, unknown>;
@@ -630,15 +707,22 @@ async function ackCommand(
     .single();
   if (error || !command) return json(404, { error: "Command not found" });
 
-  // Only the device owner (the agent) may ack a command for that device.
+  // Only the device owner (user JWT) or the device itself (its token)
+  // may ack a command for that device.
   const { data: device } = await client
     .from("devices")
     .select("owner_id")
     .eq("id", command.device_id)
     .single();
-  if (!device || device.owner_id !== userId) {
+  if (!device) return json(404, { error: "Device not found" });
+  if ("device" in auth) {
+    if (command.device_id !== auth.device.deviceId) {
+      return json(403, { error: "Device token does not match this command's device" });
+    }
+  } else if (device.owner_id !== auth.userId) {
     return json(403, { error: "Only the device owner may ack this command" });
   }
+  const actorUserId = "userId" in auth ? auth.userId : (device.owner_id as string);
 
   const current = command.status as CommandStatus;
   const expired = Boolean(
@@ -676,7 +760,7 @@ async function ackCommand(
   }
 
   await logActivity(client, {
-    user_id: userId,
+    user_id: actorUserId,
     device_id: command.device_id,
     command_id: commandId,
     action: `command.${next}`,
@@ -684,6 +768,166 @@ async function ackCommand(
   });
 
   return json(200, { command: updated });
+}
+
+// ---------------------------------------------------------------------------
+// Device routes (device token only) + token management (owner only)
+// ---------------------------------------------------------------------------
+
+async function deviceHeartbeat(
+  req: Request,
+  client: SupabaseClient,
+  device: DeviceAuth,
+): Promise<Response> {
+  let body: Record<string, unknown> = {};
+  try {
+    body = await req.json();
+  } catch { /* empty body is fine */ }
+  const patch: Record<string, unknown> = {
+    status: "online",
+    last_seen_at: new Date().toISOString(),
+  };
+  if (typeof body.agent_version === "string" && body.agent_version) {
+    patch.agent_version = body.agent_version;
+  }
+  const { data, error } = await client
+    .from("devices")
+    .update(patch)
+    .eq("id", device.deviceId)
+    .select("id")
+    .single();
+  if (error || !data) return json(500, { error: "Heartbeat failed", detail: error?.message });
+  return json(200, { ok: true });
+}
+
+async function deviceRules(
+  client: SupabaseClient,
+  device: DeviceAuth,
+): Promise<Response> {
+  const { data, error } = await client
+    .from("app_rules")
+    .select("*")
+    .eq("device_id", device.deviceId)
+    .order("created_at", { ascending: true });
+  if (error) return json(500, { error: error.message });
+  return json(200, { rules: data ?? [] });
+}
+
+async function deviceFcmToken(
+  req: Request,
+  client: SupabaseClient,
+  device: DeviceAuth,
+): Promise<Response> {
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json(400, { error: "Invalid JSON body" });
+  }
+  const fcmToken = body.fcm_token as string | undefined;
+  if (!fcmToken) return json(400, { error: "fcm_token is required" });
+  const { data, error } = await client
+    .from("devices")
+    .update({ fcm_token: fcmToken })
+    .eq("id", device.deviceId)
+    .select("id")
+    .single();
+  if (error || !data) return json(500, { error: "FCM token update failed", detail: error?.message });
+  return json(200, { ok: true });
+}
+
+async function requireOwnedDevice(
+  client: SupabaseClient,
+  userId: string,
+  deviceId: string,
+): Promise<{ owner_id: string } | null> {
+  const { data } = await client
+    .from("devices")
+    .select("owner_id")
+    .eq("id", deviceId)
+    .single();
+  if (!data || data.owner_id !== userId) return null;
+  return data as { owner_id: string };
+}
+
+async function createDeviceToken(
+  req: Request,
+  client: SupabaseClient,
+  userId: string,
+): Promise<Response> {
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json(400, { error: "Invalid JSON body" });
+  }
+  const deviceId = body.device_id as string | undefined;
+  if (!deviceId) return json(400, { error: "device_id is required" });
+  if (!(await requireOwnedDevice(client, userId, deviceId))) {
+    return json(403, { error: "Only the device owner may create tokens" });
+  }
+  const raw = crypto.getRandomValues(new Uint8Array(32));
+  const token = DEVICE_TOKEN_PREFIX + base64Url(raw);
+  const tokenHash = await sha256Hex(token);
+  const { data, error } = await client
+    .from("device_tokens")
+    .insert({
+      device_id: deviceId,
+      token_hash: tokenHash,
+      label: (body.label as string | undefined) ?? null,
+      created_by: userId,
+    })
+    .select("id, created_at")
+    .single();
+  if (error || !data) {
+    return json(500, { error: "Failed to create token", detail: error?.message });
+  }
+  // The plaintext token is returned exactly once; only its hash is stored.
+  return json(201, { token, token_id: data.id, created_at: data.created_at });
+}
+
+async function listDeviceTokens(
+  req: Request,
+  client: SupabaseClient,
+  userId: string,
+): Promise<Response> {
+  const url = new URL(req.url);
+  const deviceId = url.searchParams.get("device_id");
+  if (!deviceId) return json(400, { error: "device_id query param is required" });
+  if (!(await requireOwnedDevice(client, userId, deviceId))) {
+    return json(403, { error: "Only the device owner may list tokens" });
+  }
+  const { data, error } = await client
+    .from("device_tokens")
+    .select("id, label, created_at, last_used_at, expires_at, revoked_at")
+    .eq("device_id", deviceId)
+    .order("created_at", { ascending: false });
+  if (error) return json(500, { error: error.message });
+  return json(200, { tokens: data ?? [] });
+}
+
+async function revokeDeviceToken(
+  client: SupabaseClient,
+  userId: string,
+  tokenId: string,
+): Promise<Response> {
+  const { data: row } = await client
+    .from("device_tokens")
+    .select("id, device_id, revoked_at")
+    .eq("id", tokenId)
+    .single();
+  if (!row) return json(404, { error: "Token not found" });
+  if (!(await requireOwnedDevice(client, userId, row.device_id as string))) {
+    return json(403, { error: "Only the device owner may revoke tokens" });
+  }
+  if (!row.revoked_at) {
+    const { error } = await client
+      .from("device_tokens")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("id", tokenId);
+    if (error) return json(500, { error: error.message });
+  }
+  return json(200, { ok: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -703,7 +947,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   const userId = await authenticate(req, client);
-  if (!userId) return json(401, { error: "Missing or invalid Authorization token" });
+  const deviceAuth = userId ? null : await authenticateDevice(req, client);
+  if (!userId && !deviceAuth) {
+    return json(401, { error: "Missing or invalid Authorization token" });
+  }
 
   const url = new URL(req.url);
   const path = url.pathname.replace(/\/+$/, ""); // strip trailing slash
@@ -715,11 +962,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
     : segments.slice(segments.indexOf("command-engine") + 1);
 
   try {
+    const auth = userId ? { userId } : { device: deviceAuth! };
     if (req.method === "POST" && tail.length === 1 && tail[0] === "commands") {
+      if (!userId) return json(403, { error: "Device tokens cannot issue commands" });
       return await createCommand(req, client, userId);
     }
     if (req.method === "GET" && tail.length === 1 && tail[0] === "commands") {
-      return await listCommands(req, client, userId);
+      return await listCommands(req, client, auth);
     }
     if (
       req.method === "POST" &&
@@ -727,7 +976,31 @@ Deno.serve(async (req: Request): Promise<Response> => {
       tail[0] === "commands" &&
       tail[2] === "ack"
     ) {
-      return await ackCommand(req, client, userId, tail[1]);
+      return await ackCommand(req, client, auth, tail[1]);
+    }
+    if (tail[0] === "device" && tail[1] === "heartbeat" && req.method === "POST") {
+      if (!deviceAuth) return json(403, { error: "Device token required" });
+      return await deviceHeartbeat(req, client, deviceAuth);
+    }
+    if (tail[0] === "device" && tail[1] === "rules" && req.method === "GET") {
+      if (!deviceAuth) return json(403, { error: "Device token required" });
+      return await deviceRules(client, deviceAuth);
+    }
+    if (tail[0] === "device" && tail[1] === "fcm-token" && req.method === "POST") {
+      if (!deviceAuth) return json(403, { error: "Device token required" });
+      return await deviceFcmToken(req, client, deviceAuth);
+    }
+    if (tail[0] === "device" && tail[1] === "tokens" && tail.length === 2) {
+      if (!userId) return json(403, { error: "Owner sign-in required" });
+      if (req.method === "POST") return await createDeviceToken(req, client, userId);
+      if (req.method === "GET") return await listDeviceTokens(req, client, userId);
+    }
+    if (
+      tail[0] === "device" && tail[1] === "tokens" && tail.length === 4 &&
+      tail[3] === "revoke" && req.method === "POST"
+    ) {
+      if (!userId) return json(403, { error: "Owner sign-in required" });
+      return await revokeDeviceToken(client, userId, tail[2]);
     }
     return json(404, {
       error: "Unknown route",
@@ -735,6 +1008,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
         "POST /commands",
         "GET /commands?device_id=...",
         "POST /commands/:id/ack",
+        "POST /device/heartbeat",
+        "GET /device/rules",
+        "POST /device/fcm-token",
+        "POST /device/tokens",
+        "GET /device/tokens?device_id=...",
+        "POST /device/tokens/:id/revoke",
       ],
     });
   } catch (e) {
