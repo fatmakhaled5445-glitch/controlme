@@ -61,6 +61,7 @@ public partial class MainWindow : Window
         {
             if (DeviceTokenStore.HasToken) await RefreshAppsAsync();
             else await StartPairingAsync();
+            await CheckForUpdateAsync();
         };
     }
 
@@ -268,6 +269,34 @@ public partial class MainWindow : Window
         RefreshLinkPanels();
         _logger.Info("Device token saved (advanced paste).");
     }
+
+    /// Compare this build with the newest GitHub Release; show the
+    /// update button only when a newer version really exists.
+    private async Task CheckForUpdateAsync()
+    {
+        try
+        {
+            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("ControlMe-Agent");
+            var json = await http.GetStringAsync(
+                "https://api.github.com/repos/fatmakhaled5445-glitch/controlme/releases/latest");
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var tag = doc.RootElement.GetProperty("tag_name").GetString()?.TrimStart('v') ?? "";
+            var current = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+            if (tag.Length > 0 && Version.TryParse(tag, out var latest) &&
+                current is not null && latest > current)
+            {
+                UpdateText.Text = $"فيه تحديث جديد: إصدار {tag}";
+                UpdatePanel.Visibility = Visibility.Visible;
+            }
+        }
+        catch { /* offline or releases not public yet — stay quiet */ }
+    }
+
+    private void Update_Click(object sender, RoutedEventArgs e) =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+            "https://github.com/fatmakhaled5445-glitch/controlme/releases/latest/download/controlme-setup.exe")
+        { UseShellExecute = true });
 
     private async void RefreshApps_Click(object sender, RoutedEventArgs e) => await RefreshAppsAsync();
     private async void SyncNow_Click(object sender, RoutedEventArgs e) => await _service.SyncOnceAsync();
