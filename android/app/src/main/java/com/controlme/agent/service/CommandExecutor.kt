@@ -9,6 +9,7 @@ import com.controlme.agent.data.AppInfo
 import com.controlme.agent.data.AppRule
 import com.controlme.agent.data.Command
 import com.controlme.agent.data.CommandType
+import com.controlme.agent.data.UsageLimit
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -221,6 +222,7 @@ class CommandExecutor(private val context: Context) {
             return true
         if (backendRules().any { it.pkg == packageName && it.isActiveNow() })
             return true
+        if (isLimitReached(packageName)) return true
         val until = prefs.getLong(tempKey(packageName), 0L)
         if (until <= 0L) return false
         if (until > System.currentTimeMillis()) return true
@@ -228,6 +230,33 @@ class CommandExecutor(private val context: Context) {
         // spanned the expiry, since the expiry is persisted).
         prefs.edit().remove(tempKey(packageName)).apply()
         return false
+    }
+
+    // ---- daily usage limits (set by the controller) ----
+    private var cachedLimitsRaw: String? = null
+    private var cachedLimits: List<UsageLimit> = emptyList()
+
+    /** Persist the limits from the last successful sync (survives restarts). */
+    fun syncUsageLimits(limits: List<UsageLimit>) {
+        prefs.edit().putString(USAGE_LIMITS, json.encodeToString(limits)).apply()
+        cachedLimitsRaw = null
+    }
+
+    fun usageLimits(): List<UsageLimit> {
+        val raw = prefs.getString(USAGE_LIMITS, null)
+        if (raw == cachedLimitsRaw) return cachedLimits
+        cachedLimitsRaw = raw
+        cachedLimits = if (raw.isNullOrBlank()) emptyList()
+            else runCatching { json.decodeFromString<List<UsageLimit>>(raw) }.getOrDefault(emptyList())
+        return cachedLimits
+    }
+
+    /** True when this app has a daily limit and today's use reached it.
+     *  Without Usage Access there are no numbers, so nothing is blocked. */
+    fun isLimitReached(packageName: String): Boolean {
+        val lim = usageLimits().firstOrNull { it.appKey == packageName } ?: return false
+        val used = UsageTracker.todaySeconds(context)[packageName] ?: return false
+        return used >= lim.dailyMinutes * 60L
     }
 
     /**
@@ -320,6 +349,7 @@ class CommandExecutor(private val context: Context) {
         private const val COMMAND_LOCKS = "command_locks"
         private const val LOCAL_BLOCKS = "local_blocks"
         private const val BACKEND_RULES = "backend_rules"
+        private const val USAGE_LIMITS = "usage_limits"
         private const val TEMP_PREFIX = "temp_blocked_until:"
     }
 
