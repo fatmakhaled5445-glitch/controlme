@@ -1,78 +1,113 @@
 <Window x:Class="ControlMe.Agent.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ControlMe Agent" Width="860" Height="620"
-        MinWidth="640" MinHeight="480"
+        Title="ControlMe" Width="560" Height="640"
+        MinWidth="460" MinHeight="520"
+        FlowDirection="RightToLeft"
         Background="{StaticResource SurfaceBrush}">
-  <Grid Margin="20">
+  <Grid Margin="16">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
-      <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
-      <RowDefinition Height="Auto"/>
-      <RowDefinition Height="180"/>
     </Grid.RowDefinitions>
 
-    <!-- Header: status -->
     <StackPanel Grid.Row="0" Orientation="Horizontal">
-      <TextBlock Text="ControlMe Agent" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
-      <Border x:Name="StatusPill" CornerRadius="12" Padding="10,3" Margin="16,4,0,0"
-              Background="#DCFCE7">
-        <TextBlock x:Name="StatusText" Text="● Connected" Foreground="#16A34A" FontWeight="SemiBold"/>
+      <TextBlock Text="ControlMe" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
+      <Border x:Name="StatusPill" CornerRadius="12" Padding="10,3" Margin="14,4,0,0" Background="#FEF3C7">
+        <TextBlock x:Name="StatusText" Text="● جارٍ البدء…" Foreground="#92400E" FontWeight="SemiBold"/>
       </Border>
-      <TextBlock x:Name="LastSeenText" Margin="12,6,0,0" Foreground="{StaticResource MutedBrush}" Text="Last sync: —"/>
+      <TextBlock x:Name="LastSeenText" Margin="10,6,0,0" Foreground="{StaticResource MutedBrush}"/>
     </StackPanel>
-    <TextBlock Grid.Row="1" Margin="0,6,0,12" Foreground="{StaticResource MutedBrush}"
-               Text="This device is managed by your ControlMe account. Screen sharing and remote input only start after you click Allow on this device, and you can revoke them at any time." TextWrapping="Wrap"/>
 
-    <!-- Device + consent -->
-    <Grid Grid.Row="2">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*"/>
-        <ColumnDefinition Width="*"/>
-      </Grid.ColumnDefinitions>
+    <TabControl Grid.Row="1" Margin="0,12,0,0">
+      <!-- ===== الحالة ===== -->
+      <TabItem Header="الحالة">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="4">
+            <!-- Pairing (shown when not linked) -->
+            <StackPanel x:Name="PairPanel">
+              <TextBlock Text="ربط الجهاز" FontSize="19" FontWeight="SemiBold"/>
+              <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
+                         Text="اكتب الكود ده في لوحة التحكم (أو امسح الـ QR بكاميرتها)، وبعدين وافق هنا. الربط مش هيكمل من غير موافقتك."/>
+              <TextBlock x:Name="PairCodeText" FontSize="40" FontWeight="Bold" Margin="0,12,0,0"
+                         HorizontalAlignment="Center" FlowDirection="LeftToRight" Text="— — —"/>
+              <Image x:Name="PairQrImage" Width="200" Height="200" Margin="0,8,0,0" HorizontalAlignment="Center"/>
+              <TextBlock x:Name="PairHintText" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
+                         Text="الكود صالح ١٠ دقايق. مستني اللوحة تكتبه…"/>
+              <StackPanel x:Name="ApprovePanel" Visibility="Collapsed" Margin="0,12,0,0">
+                <TextBlock x:Name="ApproveText" FontSize="16" TextWrapping="Wrap"/>
+                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                  <Button Content="موافقة — اربط الجهاز" Click="Approve_Click" FontSize="15" Padding="14,8"/>
+                  <Button Content="رفض" Click="Reject_Click" Margin="10,0,0,0" Padding="14,8"/>
+                </StackPanel>
+              </StackPanel>
+              <Button Content="كود جديد" Click="NewCode_Click" Margin="0,14,0,0" HorizontalAlignment="Left"/>
+              <Expander Header="عندي توكن جاهز (متقدم)" Margin="0,16,0,0">
+                <StackPanel Margin="0,8,0,0">
+                  <PasswordBox x:Name="TokenBox" MinHeight="28"/>
+                  <Button Content="حفظ التوكن" Click="SaveToken_Click" Margin="0,6,0,0" HorizontalAlignment="Left"/>
+                </StackPanel>
+              </Expander>
+            </StackPanel>
 
-      <StackPanel Grid.Column="0" Margin="0,0,12,0">
-        <TextBlock Text="Linked account" FontWeight="SemiBold" Margin="0,0,0,4"/>
-        <TextBlock x:Name="AccountText" Text="Not linked — scan the QR code in the ControlMe dashboard to link this device." TextWrapping="Wrap"/>
-        <TextBlock x:Name="DeviceText" Margin="0,8,0,0" Foreground="{StaticResource MutedBrush}"/>
-        <TextBlock Text="Device token" FontWeight="SemiBold" Margin="0,16,0,4"/>
-        <TextBlock x:Name="TokenText" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
-        <PasswordBox x:Name="TokenBox" Margin="0,6,0,0" MinHeight="28"/>
-        <Button Content="Save token" Click="SaveToken_Click" Margin="0,6,0,0" HorizontalAlignment="Left"/>
-        <TextBlock Margin="0,4,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
-                   Text="Create the token in the ControlMe Dashboard (device card), then paste it here once. It is stored encrypted on this device only."/>
-        <TextBlock Text="Screen sharing" FontWeight="SemiBold" Margin="0,16,0,4"/>
-        <CheckBox x:Name="ScreenShareToggle" Content="Allow screen-sharing sessions (asks every time)"
-                  Checked="ScreenShareToggle_Changed" Unchecked="ScreenShareToggle_Changed"/>
-        <TextBlock Text="Remote mouse / keyboard" FontWeight="SemiBold" Margin="0,16,0,4"/>
-        <CheckBox x:Name="RemoteInputToggle" Content="Allow remote mouse &amp; keyboard during a session"
-                  Checked="RemoteInputToggle_Changed" Unchecked="RemoteInputToggle_Changed"/>
-        <TextBlock Margin="0,8,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
-                   Text="Remote input is disabled until you approve a session. Revoking either toggle ends any active session immediately."/>
-        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-          <Button Content="Refresh apps" Click="RefreshApps_Click"/>
-          <Button Content="Sync now" Click="SyncNow_Click"/>
-          <Button Content="Unlink device" Click="Unlink_Click" Background="#DC2626"/>
+            <!-- Linked state -->
+            <StackPanel x:Name="LinkedPanel" Visibility="Collapsed">
+              <TextBlock Text="متصل ✓" FontSize="24" FontWeight="Bold" Foreground="#16A34A"/>
+              <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
+                         Text="الجهاز مربوط بلوحة التحكم والأوامر بتوصل تلقائيًا طول ما النت شغال. إغلاق النافذة بيخفيها في شريط المهام والوكيل يفضل شغال."/>
+              <TextBlock x:Name="LastCmdText" Margin="0,10,0,0" TextWrapping="Wrap"/>
+              <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                <Button Content="مزامنة دلوقتي" Click="SyncNow_Click"/>
+                <Button Content="تحديث البرامج" Click="RefreshApps_Click" Margin="10,0,0,0"/>
+              </StackPanel>
+              <TextBlock Text="البرامج المثبتة" FontWeight="SemiBold" Margin="0,16,0,4"/>
+              <TextBlock x:Name="AppsCountText" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" Text="—"/>
+              <ListView x:Name="AppsList" Height="220">
+                <ListView.View>
+                  <GridView>
+                    <GridViewColumn Header="البرنامج" Width="230" DisplayMemberBinding="{Binding DisplayName}"/>
+                    <GridViewColumn Header="الحالة" Width="90" DisplayMemberBinding="{Binding Status}"/>
+                  </GridView>
+                </ListView.View>
+              </ListView>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- ===== السجل ===== -->
+      <TabItem Header="السجل">
+        <StackPanel Margin="4">
+          <TextBlock Text="كل الأوامر اللي اتنفذت على الجهاز ده — للشفافية الكاملة مع صاحب الجهاز."
+                     Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+          <ListBox x:Name="CmdLogList" Margin="0,10,0,0" Height="330"/>
+          <Expander Header="تفاصيل فنية" Margin="0,12,0,0">
+            <ListBox x:Name="LogList" FontFamily="Consolas" FontSize="11" Height="160" FlowDirection="LeftToRight"/>
+          </Expander>
         </StackPanel>
-      </StackPanel>
+      </TabItem>
 
-      <StackPanel Grid.Column="1">
-        <TextBlock Text="Installed programs" FontWeight="SemiBold" Margin="0,0,0,4"/>
-        <TextBlock x:Name="AppsCountText" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" Text="—"/>
-        <ListView x:Name="AppsList" Height="260">
-          <ListView.View>
-            <GridView>
-              <GridViewColumn Header="Program" Width="220" DisplayMemberBinding="{Binding DisplayName}"/>
-              <GridViewColumn Header="Version" Width="80" DisplayMemberBinding="{Binding Version}"/>
-              <GridViewColumn Header="Status" Width="90" DisplayMemberBinding="{Binding Status}"/>
-            </GridView>
-          </ListView.View>
-        </ListView>
-      </StackPanel>
-    </Grid>
-
-    <TextBlock Grid.Row="3" Text="Activity log" FontWeight="SemiBold" Margin="0,12,0,4"/>
-    <ListBox Grid.Row="4" x:Name="LogList" FontFamily="Consolas" FontSize="12"/>
+      <!-- ===== الإعدادات ===== -->
+      <TabItem Header="الإعدادات">
+        <StackPanel Margin="4">
+          <TextBlock Text="مشاركة الشاشة" FontWeight="SemiBold" FontSize="16"/>
+          <CheckBox x:Name="ScreenShareToggle" Margin="0,6,0,0"
+                    Content="السماح بجلسات مشاركة الشاشة (بيتسأل كل مرة)"
+                    Checked="ScreenShareToggle_Changed" Unchecked="ScreenShareToggle_Changed"/>
+          <TextBlock Text="التحكم بالماوس والكيبورد" FontWeight="SemiBold" FontSize="16" Margin="0,16,0,0"/>
+          <CheckBox x:Name="RemoteInputToggle" Margin="0,6,0,0"
+                    Content="السماح بالتحكم بالماوس والكيبورد أثناء الجلسة"
+                    Checked="RemoteInputToggle_Changed" Unchecked="RemoteInputToggle_Changed"/>
+          <TextBlock Margin="0,8,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                     Text="التحكم عن بُعد بيبدأ بس بعد موافقتك على الجهاز ده، وإلغاء أي اختيار بيوقف الجلسة فورًا."/>
+          <TextBlock Text="بدء التشغيل" FontWeight="SemiBold" FontSize="16" Margin="0,16,0,0"/>
+          <CheckBox x:Name="StartupToggle" Margin="0,6,0,0"
+                    Content="تشغيل ControlMe مع بدء الويندوز"
+                    Checked="StartupToggle_Changed" Unchecked="StartupToggle_Changed"/>
+          <Button Content="فصل الجهاز عن اللوحة" Click="Unlink_Click" Margin="0,24,0,0"
+                  HorizontalAlignment="Left" Background="#DC2626" Foreground="White"/>
+        </StackPanel>
+      </TabItem>
+    </TabControl>
   </Grid>
 </Window>
