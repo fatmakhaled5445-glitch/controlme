@@ -72,6 +72,22 @@
             </intent-filter>
         </service>
 
+        <!-- Device Admin: enables LOCK_DEVICE (lockNow). Opt-in only;
+             the device owner enables/revokes it in system Settings.
+             Policy requests force-lock and nothing stronger. -->
+        <receiver
+            android:name=".receiver.DeviceAdminReceiver"
+            android:exported="true"
+            android:label="ControlMe"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin_policy" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".receiver.BootReceiver"
             android:exported="false">
