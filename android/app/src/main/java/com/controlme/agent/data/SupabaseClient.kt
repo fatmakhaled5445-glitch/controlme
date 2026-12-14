@@ -204,6 +204,27 @@ class SupabaseClient(
         return doc["ok"]?.jsonPrimitive?.booleanOrNull == true
     }
 
+    /** Record this device's screen-share consent on the server. The
+     * engine refuses START_SCREEN_SHARE without it, so the in-app
+     * switch must land here, not just in local prefs. */
+    fun setScreenConsent(granted: Boolean): Boolean {
+        val body = buildJsonObject { put("granted", granted) }
+            .toString().toRequestBody("application/json".toMediaType())
+        val doc = executeJson(request("device/screen-consent").post(body).build())
+            ?: return false
+        return doc["ok"]?.jsonPrimitive?.booleanOrNull == true
+    }
+
+    /** Upload one JPEG frame during a consented share session. */
+    fun uploadScreenFrame(jpeg: ByteArray): Boolean {
+        val b64 = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP)
+        val body = buildJsonObject { put("jpeg_base64", b64) }
+            .toString().toRequestBody("application/json".toMediaType())
+        val doc = executeJson(request("device/screen-frame").post(body).build())
+            ?: return false
+        return doc["ok"]?.jsonPrimitive?.booleanOrNull == true
+    }
+
     /** Heartbeat via the engine: stamps this device online only for
      * the token's own device. True only on {ok:true}. */
     fun heartbeat(): Boolean {
