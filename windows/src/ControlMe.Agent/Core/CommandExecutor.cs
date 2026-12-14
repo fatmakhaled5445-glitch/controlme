@@ -171,8 +171,28 @@ public sealed class CommandExecutor
     private CommandResult GetInstalledAppsResult()
     {
         var apps = GetInstalledApps();
+        // The dashboard locks by executable name, so each entry carries
+        // it (derived from the exe path / DisplayIcon) plus the real
+        // blocked state — display names alone cannot lock anything.
+        var entries = apps.Select(a =>
+        {
+            var exe = ExecutableName(a);
+            return new Dictionary<string, object>
+            {
+                ["label"] = a.DisplayName,
+                ["executable"] = exe,
+                ["is_blocked"] = exe.Length > 0 && _blocker.IsBlocked(exe),
+            };
+        }).ToList();
         return CommandResult.Success($"{apps.Count} installed programs reported.",
-            new Dictionary<string, object> { ["apps"] = apps.Select(a => a.DisplayName).ToList() });
+            new Dictionary<string, object> { ["apps"] = entries });
+    }
+
+    private static string ExecutableName(InstalledApp a)
+    {
+        if (!string.IsNullOrEmpty(a.ExecutablePath))
+            return System.IO.Path.GetFileName(a.ExecutablePath);
+        return string.Empty;
     }
 
     private CommandResult GetUsageResult()
@@ -247,6 +267,7 @@ public sealed class CommandExecutor
                     DisplayName = name,
                     Version = sk?.GetValue("DisplayVersion") as string ?? string.Empty,
                     UninstallKey = sub,
+                    ExecutablePath = ExeFromDisplayIcon(sk?.GetValue("DisplayIcon") as string),
                 };
             }
         }
@@ -270,6 +291,15 @@ public sealed class CommandExecutor
     private static string? SafePath(Process p)
     {
         try { return p.MainModule?.FileName; } catch { return null; }
+    }
+
+    /// DisplayIcon is usually "C:\...\app.exe,0" — keep the exe path so
+    /// the dashboard can lock by executable name.
+    private static string? ExeFromDisplayIcon(string? icon)
+    {
+        if (string.IsNullOrWhiteSpace(icon)) return null;
+        var path = icon.Split(',')[0].Trim().Trim('"');
+        return path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? path : null;
     }
 }
 
