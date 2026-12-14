@@ -1,0 +1,43 @@
+; ControlMe Agent installer (Inno Setup).
+; Per-user install (no admin needed) into %LocalAppData%\ControlMe.
+; Built by GitHub Actions (.github/workflows/release.yml) from the
+; self-contained publish output in .\publish.
+#define MyAppName "ControlMe Agent"
+#define MyAppVersion "0.3.0"
+#define MyAppExeName "ControlMe.Agent.exe"
+
+[Setup]
+AppId={{8F3A2C1E-4B6D-4E9A-9C2F-CONTROLME001}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+DefaultDirName={localappdata}\ControlMe
+DefaultGroupName=ControlMe
+PrivilegesRequired=lowest
+OutputDir=.\installer-out
+OutputBaseFilename=controlme-setup
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+DisableProgramGroupPage=yes
+
+[Languages]
+Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "إنشاء اختصار على سطح المكتب"; GroupDescription: "اختصارات:"
+Name: "startup"; Description: "تشغيل ControlMe مع بدء الويندوز"; GroupDescription: "بدء التشغيل:"
+
+[Files]
+Source: "publish\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "publish\appsettings.json"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\ControlMe"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\ControlMe"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "ControlMeAgent"; ValueData: """{app}\{#MyAppExeName}"""; Tasks: startup
+
+[Run]
+Filename: "{app}\{#MyAppExeName}"; Description: "تشغيل ControlMe دلوقتي"; Flags: nowait postinstall skipifsilent
