@@ -574,6 +574,9 @@ async function createCommand(
   }
 
   const expiresAt = new Date(Date.now() + expiresInSeconds * 1000).toISOString();
+  // Best effort housekeeping so old commands for dead devices do not
+  // stay "pending" forever when pg_cron is not set up.
+  try { await client.rpc("expire_stale_commands"); } catch { /* ignore */ }
   const { data: command, error } = await client
     .from("commands")
     .insert({
@@ -676,6 +679,75 @@ async function listCommands(
 }
 
 // ---------------------------------------------------------------------------
+// Route: POST /commands/:id/cancel — owner cancels a command the device
+// has NOT picked up yet
+//
+// Only `pending` commands can be cancelled. Once a device has acked
+// "delivered" it may already be executing, so cancelling would be a lie.
+// A cancelled command is stored as status `expired` with the marker
+// error below (no enum migration needed); the dashboard shows it as
+// "cancelled". There is a small race: a device that polled the command
+// a moment before the cancel may still run it. If it then acks the real
+// outcome, ackCommand records that truthfully (see RAN_AFTER_CANCEL)
+// instead of hiding it.
+// ---------------------------------------------------------------------------
+
+const CANCELLED_MARK = "CANCELLED_BY_CONTROLLER";
+
+async function cancelCommand(
+  client: SupabaseClient,
+  userId: string,
+  commandId: string,
+): Promise<Response> {
+  const { data: command } = await client
+    .from("commands")
+    .select("id, device_id, type, status")
+    .eq("id", commandId)
+    .maybeSingle();
+  if (!command) return json(404, { error: "Command not found" });
+
+  const { data: device } = await client
+    .from("devices")
+    .select("owner_id")
+    .eq("id", command.device_id)
+    .maybeSingle();
+  if (!device || device.owner_id !== userId) {
+    return json(403, { error: "Only the device owner may cancel this command" });
+  }
+  if (command.status !== "pending") {
+    return json(409, {
+      error: "Only commands the device has not received yet can be cancelled",
+      status: command.status,
+    });
+  }
+
+  // Conditional update: succeeds only if it is still pending right now.
+  const { data: updated } = await client
+    .from("commands")
+    .update({
+      status: "expired",
+      error: CANCELLED_MARK,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", commandId)
+    .eq("status", "pending")
+    .select()
+    .maybeSingle();
+  if (!updated) {
+    return json(409, { error: "The command changed state before it could be cancelled" });
+  }
+
+  await logActivity(client, {
+    user_id: userId,
+    device_id: command.device_id,
+    command_id: commandId,
+    action: "command.cancelled",
+    details: { type: command.type },
+  });
+  return json(200, { command: updated });
+}
+
+// ---------------------------------------------------------------------------
 // Route: POST /commands/:id/ack — agent acknowledges a command
 // ---------------------------------------------------------------------------
 
@@ -728,7 +800,16 @@ async function ackCommand(
   const expired = Boolean(
     command.expires_at && new Date(command.expires_at) < new Date(),
   );
-  const decision = resolveAckTransition(current, status, expired);
+  // A command the controller cancelled while the device was already
+  // fetching it: if the device reports it really ran (success/failed),
+  // record that truth rather than rejecting the ack (which would also
+  // make the agent retry forever).
+  const ranAfterCancel = "device" in auth &&
+    current === "expired" && command.error === CANCELLED_MARK &&
+    (status === "success" || status === "failed");
+  const decision: AckDecision = ranAfterCancel
+    ? { kind: "apply", next: status }
+    : resolveAckTransition(current, status, expired);
   if (decision.kind === "reject") {
     return json(409, { error: decision.reason });
   }
@@ -748,6 +829,9 @@ async function ackCommand(
   if (next === "executing") patch.executed_at = new Date().toISOString();
   if (result !== null) patch.result = result;
   if (errorMsg) patch.error = errorMsg;
+  if (ranAfterCancel) {
+    patch.error = errorMsg ? `${errorMsg} (RAN_AFTER_CANCEL)` : "RAN_AFTER_CANCEL";
+  }
 
   const { data: updated, error: updateErr } = await client
     .from("commands")
@@ -810,7 +894,70 @@ async function deviceRules(
     .eq("device_id", device.deviceId)
     .order("created_at", { ascending: true });
   if (error) return json(500, { error: error.message });
-  return json(200, { rules: data ?? [] });
+  // Daily limits ride along (older agents ignore the extra key). A
+  // missing table (migration not run yet) must not break rule sync.
+  let limits: unknown[] = [];
+  const lim = await client
+    .from("usage_limits")
+    .select("app_key, app_label, daily_minutes")
+    .eq("device_id", device.deviceId);
+  if (!lim.error && lim.data) limits = lim.data;
+  return json(200, { rules: data ?? [], limits });
+}
+
+// ---------------------------------------------------------------------------
+// Route: POST /device/usage — the device uploads its OWN screen time for a
+// day (replaces that day's rows for the apps sent). Device token only.
+// Body: { day: "YYYY-MM-DD", items: [{ app_key, app_label?, seconds }] }
+// ---------------------------------------------------------------------------
+
+async function deviceUsageUpload(
+  req: Request,
+  client: SupabaseClient,
+  device: DeviceAuth,
+): Promise<Response> {
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json(400, { error: "Invalid JSON body" });
+  }
+  const day = String(body.day ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return json(400, { error: "day must be YYYY-MM-DD" });
+  // Reject days far from now (clock errors) — allow yesterday..tomorrow+.
+  const dayMs = Date.parse(day + "T00:00:00Z");
+  if (!Number.isFinite(dayMs) || Math.abs(dayMs - Date.now()) > 3 * 86_400_000) {
+    return json(400, { error: "day is out of range" });
+  }
+  const items = Array.isArray(body.items) ? body.items : [];
+  if (items.length > 300) return json(400, { error: "Too many items (max 300)" });
+  const rows: Record<string, unknown>[] = [];
+  for (const it of items as Record<string, unknown>[]) {
+    const key = typeof it?.app_key === "string" ? it.app_key.trim().slice(0, 200) : "";
+    const secs = Math.floor(Number(it?.seconds));
+    if (!key || !Number.isFinite(secs) || secs < 0) continue;
+    rows.push({
+      device_id: device.deviceId,
+      day,
+      app_key: key,
+      app_label: typeof it.app_label === "string" ? it.app_label.slice(0, 120) : null,
+      seconds: Math.min(secs, 86_400),
+      updated_at: new Date().toISOString(),
+    });
+  }
+  if (rows.length > 0) {
+    const { error } = await client
+      .from("usage_daily")
+      .upsert(rows, { onConflict: "device_id,day,app_key" });
+    if (error) return json(500, { error: "Usage upload failed", detail: error.message });
+  }
+  // Retention: keep 90 days (best effort).
+  const cutoff = new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10);
+  try {
+    await client.from("usage_daily").delete()
+      .eq("device_id", device.deviceId).lt("day", cutoff);
+  } catch { /* ignore */ }
+  return json(200, { ok: true, stored: rows.length });
 }
 
 async function deviceFcmToken(
@@ -1396,9 +1543,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
     ) {
       return await ackCommand(req, client, auth, tail[1]);
     }
+    if (
+      req.method === "POST" &&
+      tail.length === 3 &&
+      tail[0] === "commands" &&
+      tail[2] === "cancel"
+    ) {
+      if (!userId) return json(403, { error: "Owner sign-in required" });
+      return await cancelCommand(client, userId, tail[1]);
+    }
     if (tail[0] === "device" && tail[1] === "heartbeat" && req.method === "POST") {
       if (!deviceAuth) return json(403, { error: "Device token required" });
       return await deviceHeartbeat(req, client, deviceAuth);
+    }
+    if (tail[0] === "device" && tail[1] === "usage" && req.method === "POST") {
+      if (!deviceAuth) return json(403, { error: "Device token required" });
+      return await deviceUsageUpload(req, client, deviceAuth);
     }
     if (tail[0] === "device" && tail[1] === "rules" && req.method === "GET") {
       if (!deviceAuth) return json(403, { error: "Device token required" });
@@ -1438,9 +1598,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
         "POST /commands",
         "GET /commands?device_id=...",
         "POST /commands/:id/ack",
+        "POST /commands/:id/cancel",
         "POST /device/heartbeat",
+        "POST /device/usage",
         "GET /device/rules",
         "POST /device/fcm-token",
+        "POST /device/screen-consent",
+        "POST /device/screen-frame",
+        "GET /device/screen-frame?device_id=...",
         "POST /device/tokens",
         "GET /device/tokens?device_id=...",
         "POST /device/tokens/:id/revoke",
