@@ -152,6 +152,85 @@ public sealed class SupabaseClient : IDisposable
         }
     }
 
+    // -----------------------------------------------------------------
+    // Pairing (6-digit code + on-device approval). Runs before this
+    // device has a token: start needs no credential, the rest use the
+    // pair secret issued by start.
+    // -----------------------------------------------------------------
+
+    public sealed record PairStartResult(string PairingId, string Code, string PairSecret, string ExpiresAt);
+    public sealed record PairStatusResult(string Status, string? ControllerEmail, string? DeviceName, string? Token);
+
+    private HttpRequestMessage NewPairRequest(HttpMethod method, string path, string? pairSecret, object? body = null)
+    {
+        var req = new HttpRequestMessage(method, path);
+        if (pairSecret is not null) req.Headers.Add("x-pair-secret", pairSecret);
+        if (body is not null) req.Content = JsonContent.Create(body);
+        return req;
+    }
+
+    public async Task<PairStartResult?> PairStartAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var req = NewPairRequest(HttpMethod.Post, "pair/start", null, new
+            {
+                platform = "windows",
+                device_info = new
+                {
+                    model = Environment.MachineName,
+                    os_version = Environment.OSVersion.VersionString,
+                    agent_version = "windows-0.3.0",
+                },
+            });
+            var doc = await SendJsonAsync(req, "Pair start", ct);
+            if (doc is null) return null;
+            return new PairStartResult(
+                doc.Value.GetProperty("pairing_id").GetString() ?? "",
+                doc.Value.GetProperty("code").GetString() ?? "",
+                doc.Value.GetProperty("pair_secret").GetString() ?? "",
+                doc.Value.TryGetProperty("expires_at", out var e) ? e.GetString() ?? "" : "");
+        }
+        catch (Exception ex) { _log.Error($"Pair start failed: {ex.Message}"); return null; }
+    }
+
+    public async Task<PairStatusResult?> PairStatusAsync(string pairingId, string pairSecret, CancellationToken ct = default)
+    {
+        try
+        {
+            using var req = NewPairRequest(HttpMethod.Get, $"pair/status?pairing_id={pairingId}", pairSecret);
+            var doc = await SendJsonAsync(req, "Pair status", ct);
+            if (doc is null) return null;
+            string? Get(string name) =>
+                doc.Value.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
+                    ? v.GetString() : null;
+            return new PairStatusResult(Get("status") ?? "", Get("controller_email"), Get("device_name"), Get("token"));
+        }
+        catch (Exception ex) { _log.Error($"Pair status failed: {ex.Message}"); return null; }
+    }
+
+    public async Task<bool> PairApproveAsync(string pairingId, string pairSecret, CancellationToken ct = default)
+    {
+        try
+        {
+            using var req = NewPairRequest(HttpMethod.Post, "pair/approve", pairSecret, new { pairing_id = pairingId });
+            var doc = await SendJsonAsync(req, "Pair approve", ct);
+            return doc is not null && doc.Value.TryGetProperty("ok", out var ok) && ok.GetBoolean();
+        }
+        catch (Exception ex) { _log.Error($"Pair approve failed: {ex.Message}"); return false; }
+    }
+
+    public async Task<bool> PairRejectAsync(string pairingId, string pairSecret, CancellationToken ct = default)
+    {
+        try
+        {
+            using var req = NewPairRequest(HttpMethod.Post, "pair/reject", pairSecret, new { pairing_id = pairingId });
+            var doc = await SendJsonAsync(req, "Pair reject", ct);
+            return doc is not null && doc.Value.TryGetProperty("ok", out var ok) && ok.GetBoolean();
+        }
+        catch (Exception ex) { _log.Error($"Pair reject failed: {ex.Message}"); return false; }
+    }
+
     /// <summary>Heartbeat via the engine: it stamps this device online
     /// only for the token's own device. True only on the function's
     /// explicit {ok:true} confirmation.</summary>
