@@ -92,6 +92,8 @@ const COMMAND_TYPES = new Set([
   "TEMP_LOCK",
   "LOCK_DEVICE",
   "UNLOCK_DEVICE",
+  "PRESS_HOME",
+  "PRESS_BACK",
   "GET_INSTALLED_APPS",
   "GET_USAGE",
   "START_SCREEN_SHARE",
@@ -114,6 +116,8 @@ const REQUIRED_PAYLOAD: Record<string, string[]> = {
   GET_INSTALLED_APPS: [],
   LOCK_DEVICE: [],
   UNLOCK_DEVICE: [],
+  PRESS_HOME: [],
+  PRESS_BACK: [],
   START_SCREEN_SHARE: [],
   STOP_SCREEN_SHARE: [],
   PING: [],
@@ -170,6 +174,144 @@ async function logActivity(
     action: row.action,
     details: row.details ?? {},
   });
+}
+
+// ---------------------------------------------------------------------------
+// FCM wake-up push (best-effort; polling remains the fallback)
+// ---------------------------------------------------------------------------
+//
+// After a command is queued for an Android device, wake the agent with
+// an FCM data message so it polls immediately instead of waiting for
+// its next cycle. The push carries no command payload — the agent
+// always fetches commands from Supabase after waking (FcmService).
+//
+// Requires the FCM_SERVICE_ACCOUNT_JSON secret (the Firebase service
+// account JSON, set by the project owner in Supabase Edge Function
+// secrets — never in an app). Without the secret, or without a device
+// fcm_token, the wake is skipped and reported as such; a failed push
+// never fails command creation, and never counts as delivery.
+
+// BEGIN fcm-wake-logic (extracted verbatim by the node test harness)
+type FcmWakeResult = "sent" | "skipped" | "failed";
+
+function decideFcmWake(
+  platform: string,
+  fcmToken: string | null,
+  hasServiceAccount: boolean,
+): { send: boolean; reason: string } {
+  if (platform !== "android") return { send: false, reason: "not-android" };
+  if (!fcmToken) return { send: false, reason: "no-device-token" };
+  if (!hasServiceAccount) return { send: false, reason: "no-service-account-secret" };
+  return { send: true, reason: "ready" };
+}
+
+function buildFcmMessage(fcmToken: string, commandId: string) {
+  return {
+    message: {
+      token: fcmToken,
+      // Data-only, high priority: wakes the app without showing a
+      // notification. FcmService checks data.type === "command".
+      data: { type: "command", command_id: commandId },
+      android: { priority: "high" },
+    },
+  };
+}
+// END fcm-wake-logic
+
+let fcmTokenCache: { token: string; expiresAt: number } | null = null;
+
+function base64Url(bytes: Uint8Array): string {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function fcmAccessToken(serviceAccountJson: string): Promise<string | null> {
+  if (fcmTokenCache && fcmTokenCache.expiresAt > Date.now() + 60_000) {
+    return fcmTokenCache.token;
+  }
+  try {
+    const sa = JSON.parse(serviceAccountJson) as {
+      client_email: string;
+      private_key: string;
+      project_id: string;
+    };
+    const now = Math.floor(Date.now() / 1000);
+    const header = base64Url(new TextEncoder().encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
+    const claims = base64Url(new TextEncoder().encode(JSON.stringify({
+      iss: sa.client_email,
+      scope: "https://www.googleapis.com/auth/firebase.messaging",
+      aud: "https://oauth2.googleapis.com/token",
+      iat: now,
+      exp: now + 3600,
+    })));
+    const pem = sa.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
+    const keyBytes = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey(
+      "pkcs8", keyBytes, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"],
+    );
+    const signature = await crypto.subtle.sign(
+      "RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${header}.${claims}`),
+    );
+    const jwt = `${header}.${claims}.${base64Url(new Uint8Array(signature))}`;
+    const resp = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion: jwt,
+      }),
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json() as { access_token?: string; expires_in?: number };
+    if (!data.access_token) return null;
+    fcmTokenCache = {
+      token: data.access_token,
+      expiresAt: Date.now() + (data.expires_in ?? 3600) * 1000,
+    };
+    return data.access_token;
+  } catch {
+    return null;
+  }
+}
+
+async function sendFcmWake(
+  client: SupabaseClient,
+  deviceId: string,
+  platform: string,
+  commandId: string,
+): Promise<FcmWakeResult> {
+  try {
+    const serviceAccountJson = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON") ?? null;
+    // Separate best-effort read: if the fcm_token column has not been
+    // applied live yet, this errors and the wake is simply skipped —
+    // command creation must never break on the wake-up path.
+    const { data: row } = await client
+      .from("devices")
+      .select("fcm_token")
+      .eq("id", deviceId)
+      .single();
+    const fcmToken = (row?.fcm_token as string | null) ?? null;
+    const decision = decideFcmWake(platform, fcmToken, !!serviceAccountJson);
+    if (!decision.send) return "skipped";
+    const accessToken = await fcmAccessToken(serviceAccountJson!);
+    if (!accessToken) return "failed";
+    const projectId = (JSON.parse(serviceAccountJson!) as { project_id: string }).project_id;
+    const resp = await fetch(
+      `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(buildFcmMessage(fcmToken!, commandId)),
+      },
+    );
+    return resp.ok ? "sent" : "failed";
+  } catch {
+    return "failed";
+  }
 }
 
 /**
@@ -389,10 +531,14 @@ async function createCommand(
     details: { type },
   });
 
-  // The agent is notified via Supabase Realtime (commands table insert)
-  // and, on Android, via an FCM data message (sent by a separate trigger /
-  // function — this function intentionally sends no push itself).
-  return json(201, { command });
+  // Wake the agent: Realtime (commands insert) plus, on Android, a
+  // best-effort FCM data push. Polling remains the fallback, and the
+  // wake result is reported for honesty — "sent" means the push left
+  // FCM, never that the command was delivered or executed.
+  const fcm = await sendFcmWake(
+    client, deviceId, device.platform as string, command.id as string,
+  );
+  return json(201, { command, fcm });
 }
 
 // ---------------------------------------------------------------------------
