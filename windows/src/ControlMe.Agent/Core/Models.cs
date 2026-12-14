@@ -32,6 +32,8 @@ public enum CommandType
     StopScreenShare,
     LockDevice,
     UnlockDevice,
+    PressHome,
+    PressBack,
     Unknown,
 }
 
@@ -89,6 +91,8 @@ public sealed class Command
         "STOP_SCREEN_SHARE" => CommandType.StopScreenShare,
         "LOCK_DEVICE" => CommandType.LockDevice,
         "UNLOCK_DEVICE" => CommandType.UnlockDevice,
+        "PRESS_HOME" => CommandType.PressHome,
+        "PRESS_BACK" => CommandType.PressBack,
         _ => CommandType.Unknown,
     };
 
