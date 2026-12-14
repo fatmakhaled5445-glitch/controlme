@@ -60,6 +60,10 @@
                 <Button Content="مزامنة دلوقتي" Click="SyncNow_Click"/>
                 <Button Content="تحديث البرامج" Click="RefreshApps_Click" Margin="10,0,0,0"/>
               </StackPanel>
+              <StackPanel x:Name="UpdatePanel" Visibility="Collapsed" Margin="0,14,0,0">
+                <TextBlock x:Name="UpdateText" FontWeight="SemiBold" Foreground="#15803D"/>
+                <Button Content="تحديث دلوقتي" Click="Update_Click" Margin="0,6,0,0" HorizontalAlignment="Left"/>
+              </StackPanel>
               <TextBlock Text="البرامج المثبتة" FontWeight="SemiBold" Margin="0,16,0,4"/>
               <TextBlock x:Name="AppsCountText" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" Text="—"/>
               <ListView x:Name="AppsList" Height="220">
