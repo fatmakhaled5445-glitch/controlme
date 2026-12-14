@@ -406,25 +406,50 @@ $("pairBtn").onclick = () => {
   $("qrBtn").onclick = startQr;
 };
 let qrStream = null, qrTimer = null;
+function onQrRaw(raw){
+  try { const j = JSON.parse(raw); if (j.code) raw = String(j.code); } catch {}
+  const digits = String(raw).replace(/\D/g, "").slice(0, 6);
+  if (digits.length === 6){ $("pairCode").value = digits; stopQr(); toast("اتقرأ الكود — اكتبي اسم الجهاز ودوسي ربط."); return true; }
+  return false;
+}
 async function startQr(){
-  if (!("BarcodeDetector" in window) || !navigator.mediaDevices?.getUserMedia){
-    toast("المتصفح ده مش بيدعم مسح QR — اكتبي الكود يدويًا.", true); return;
+  if (!navigator.mediaDevices?.getUserMedia){
+    toast("المتصفح ده مش بيدعم فتح الكاميرا — اكتبي الكود يدويًا.", true); return;
   }
   try{
     qrStream = await navigator.mediaDevices.getUserMedia({video: {facingMode: "environment"}});
     const v = $("qrVideo"); v.classList.remove("hidden"); v.srcObject = qrStream; await v.play();
-    const det = new BarcodeDetector({formats: ["qr_code"]});
-    qrTimer = setInterval(async () => {
-      try{
-        const codes = await det.detect(v);
-        if (codes.length){
-          let raw = codes[0].rawValue || "";
-          try { const j = JSON.parse(raw); if (j.code) raw = String(j.code); } catch {}
-          const digits = raw.replace(/\D/g, "").slice(0, 6);
-          if (digits.length === 6){ $("pairCode").value = digits; stopQr(); toast("اتقرأ الكود — اكتبي اسم الجهاز ودوسي ربط."); }
-        }
-      }catch{}
-    }, 400);
+    if ("BarcodeDetector" in window){
+      const det = new BarcodeDetector({formats: ["qr_code"]});
+      qrTimer = setInterval(async () => {
+        try{
+          const codes = await det.detect(v);
+          if (codes.length) onQrRaw(codes[0].rawValue || "");
+        }catch{}
+      }, 400);
+    } else {
+      // Fallback decoder for browsers without BarcodeDetector
+      // (Safari, Firefox, older Chrome): jsQR reads frames off a canvas.
+      if (!window.jsQR){
+        await new Promise((res, rej) => {
+          const s = document.createElement("script");
+          s.src = "/jsqr.js"; s.onload = res; s.onerror = rej;
+          document.head.appendChild(s);
+        });
+      }
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d", {willReadFrequently: true});
+      qrTimer = setInterval(() => {
+        try{
+          if (!v.videoWidth) return;
+          canvas.width = v.videoWidth; canvas.height = v.videoHeight;
+          ctx.drawImage(v, 0, 0);
+          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const found = window.jsQR(img.data, img.width, img.height);
+          if (found) onQrRaw(found.data);
+        }catch{}
+      }, 300);
+    }
   }catch{ toast("مش قادر أفتح الكاميرا — اكتبي الكود يدويًا.", true); }
 }
 function stopQr(){
