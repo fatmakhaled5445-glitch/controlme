@@ -161,6 +161,17 @@ the system confirms the action ran; without the service, returns
 `failed` with `error: "NOT_SUPPORTED: ... Android-only"`.
 Result: `{ "ok": true, "action": "home" }` / `{ "ok": true, "action": "back" }`
 
+Authentication (Option B): agents authenticate to command-engine with
+a per-device token (`Authorization: Bearer cm_live_…`, created in the
+Dashboard, shown once, stored server-side as SHA-256 hash only in
+`device_tokens`, revocable instantly). The token authorises only that
+device's `GET /commands`, `POST /commands/:id/ack`,
+`POST /device/heartbeat`, `GET /device/rules` and
+`POST /device/fcm-token`; it can never issue commands. Owners manage
+tokens via `POST /device/tokens`, `GET /device/tokens?device_id=…` and
+`POST /device/tokens/:id/revoke` (owner JWT). Agents store the token
+encrypted on-device (DPAPI on Windows, Android Keystore on Android).
+
 Delivery note: after queueing a command for an Android device,
 command-engine sends a best-effort FCM data push (`{type:"command"}`) to
 wake the agent immediately; the push carries no payload and its result
