@@ -35,16 +35,25 @@ It never reports success before execution, and never spies silently.
 
 ## What the agent does
 
-- `CommandService` (foreground service): polls
-  `GET /rest/v1/commands?device_id=eq.<id>&status=eq.pending` every 15 s;
+- `CommandService` (foreground service): every 15 s it syncs
+  `GET /rest/v1/app_rules?device_id=eq.<id>`, polls actionable commands
+  (`status=in.(pending,delivered,executing)`), then heartbeats;
   FCM (`FcmService`) wakes it sooner. Each command is acked
   Delivered → Executing → Success/Failed with the real result/error.
 - `CommandExecutor`: `PING`, `GET_INSTALLED_APPS`, `GET_USAGE`,
-  `LOCK_APP`/`UNLOCK_APP`, `BLOCK_APP`/`ALLOW_APP`,
-  `START_SCREEN_SHARE` (consent-gated, see below).
+  `LOCK_APP`/`UNLOCK_APP`, `BLOCK_APP`/`ALLOW_APP`, `TEMP_LOCK`,
+  `START_SCREEN_SHARE` (consent-gated, see below). Enforcement layers
+  mirror the Windows agent and `backend/protocol.md`: LOCK_APP command
+  locks are device-local and survive rule syncs, BLOCK_APP enforces
+  immediately and hands over to the backend `app_rules` row on the
+  next sync, scheduled rules are evaluated locally (ISO days,
+  overnight windows), TEMP_LOCK expiries persist, and ALLOW_APP
+  clears every layer. UNLOCK_APP reports the real remaining state.
 - `AppBlocker` (Accessibility): shows `BlockedActivity` when a blocked app
-  comes to the foreground. `BootReceiver` restarts the service after reboot
-  (only if the device was linked).
+  comes to the foreground, and re-checks the foreground app every 5 s
+  so a scheduled window opening (or a lock command landing) enforces
+  without waiting for a window change. `BootReceiver` restarts the
+  service after reboot (only if the device was linked).
 
 ## Device Owner — what changes, and what does NOT happen automatically
 
