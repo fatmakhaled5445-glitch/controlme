@@ -362,6 +362,9 @@ class MainActivity : ComponentActivity() {
         var deviceAdmin by remember { mutableStateOf(DeviceAdminReceiver.isActive(this@MainActivity)) }
         var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
         var confirmUnlink by remember { mutableStateOf(false) }
+        var consentSynced by remember { mutableStateOf(prefs.getBoolean("screen_consent_synced", false)) }
+        var lastFrameAt by remember { mutableStateOf(prefs.getLong("screen_last_frame_at", 0L)) }
+        var screenError by remember { mutableStateOf(prefs.getString("screen_last_error", null)) }
         var updateVersion by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(Unit) {
             updateVersion = withContext(Dispatchers.IO) { checkForUpdate() }
@@ -372,6 +375,9 @@ class MainActivity : ComponentActivity() {
             usageAccess = hasUsageAccess()
             deviceAdmin = DeviceAdminReceiver.isActive(this@MainActivity)
             consent = prefs.getBoolean("screen_share_consent", false)
+            consentSynced = prefs.getBoolean("screen_consent_synced", false)
+            lastFrameAt = prefs.getLong("screen_last_frame_at", 0L)
+            screenError = prefs.getString("screen_last_error", null)
         }
         OnResume { refresh() }
         // Permission states can change in Settings while this screen is
@@ -469,8 +475,29 @@ class MainActivity : ComponentActivity() {
                                         }
                                     )
                                 }
+                                Text(
+                                    when {
+                                        !consent -> "الموافقة مقفولة."
+                                        consentSynced -> "الموافقة وصلت للخادم ✓ — اللوحة تقدر تطلب المشاركة."
+                                        else -> "الموافقة لسه ما وصلتش للخادم — استنى ثواني واتأكد إن النت شغال."
+                                    },
+                                    color = Color.Gray, fontSize = 13.sp
+                                )
+                                if (lastFrameAt > 0) {
+                                    Text(
+                                        "آخر صورة شاشة اتبعتت: " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale("ar", "EG")).format(java.util.Date(lastFrameAt)),
+                                        color = Color.Gray, fontSize = 13.sp
+                                    )
+                                }
+                                screenError?.let {
+                                    Text("آخر مشكلة في تصوير الشاشة: $it", color = Color(0xFFB91C1C), fontSize = 13.sp)
+                                }
                             }
                         }
+                        Text(
+                            "إصدار التطبيق: " + (packageManager.getPackageInfo(packageName, 0).versionName ?: "?"),
+                            color = Color.Gray, fontSize = 13.sp
+                        )
                         OutlinedButton(onClick = { apps = executor.installedApps(); refresh() }) {
                             Text("عرض البرامج المثبتة وحالتها")
                         }
