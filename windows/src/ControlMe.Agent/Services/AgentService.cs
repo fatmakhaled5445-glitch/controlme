@@ -45,19 +45,30 @@ public sealed class AgentService : IDisposable
 
     private async Task RunLoopAsync(CancellationToken ct)
     {
-        if (!_supabase.IsConfigured)
-        {
-            // Name the exact field(s): "not linked" alone sends the
-            // user hunting through a file that may look filled in.
-            foreach (var problem in _config.ConfigProblems())
-                _log.Warn($"Agent is not linked: {problem}. Fix appsettings.json next to the agent (see appsettings.example.json) and restart.");
-            SetStatus(AgentStatus.Offline);
-            return;
-        }
-
         _log.Info($"Agent started on {_config.DeviceName} (poll every {_config.PollIntervalSeconds}s).");
+        var warnedNotLinked = false;
         while (!ct.IsCancellationRequested)
         {
+            if (!_supabase.IsConfigured)
+            {
+                // Not linked yet: name the exact gap once, show Offline,
+                // and keep waiting — pasting the device token in the
+                // status window (or fixing appsettings.json) takes
+                // effect without a restart.
+                if (!warnedNotLinked)
+                {
+                    foreach (var problem in _config.ConfigProblems())
+                        _log.Warn($"Agent is not linked: {problem}. Fix appsettings.json next to the agent (see appsettings.example.json).");
+                    if (!DeviceTokenStore.HasToken)
+                        _log.Warn("Agent is not linked: no device token saved. Create one in the Dashboard (device card → create token) and paste it in this window.");
+                    warnedNotLinked = true;
+                }
+                SetStatus(AgentStatus.Offline);
+                try { await Task.Delay(TimeSpan.FromSeconds(_config.PollIntervalSeconds), ct); }
+                catch (TaskCanceledException) { break; }
+                continue;
+            }
+            warnedNotLinked = false;
             try
             {
                 // Connected means the backend actually accepted this
@@ -177,8 +188,10 @@ public sealed class AgentService : IDisposable
 
     public void Unlink()
     {
+        DeviceTokenStore.Clear();
         _cts?.Cancel();
-        _log.Info("Unlinked. Remove appsettings.json / clear CONTROLME_DEVICE_ID to re-link.");
+        _log.Info("Unlinked: device token removed from this device. " +
+                  "Revoke it in the Dashboard too, so a copy cannot be reused.");
     }
 
     private void SetStatus(AgentStatus status)
