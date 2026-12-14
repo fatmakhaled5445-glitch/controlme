@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Wizard(onLinked: () -> Unit) {
-        var step by remember { mutableStateOf(0) } // 0 code, 1 approve, 2 a11y, 3 usage, 4 admin, 5 done
+        var step by remember { mutableStateOf(0) } // 0 code, 1 approve, 2 a11y, 3 usage, 4 admin, 5 battery, 6 autostart, 7 done
         var pair by remember { mutableStateOf<SupabaseClient.PairStart?>(null) }
         var pairError by remember { mutableStateOf("") }
         var controllerEmail by remember { mutableStateOf<String?>(null) }
@@ -119,18 +119,21 @@ class MainActivity : ComponentActivity() {
         var accessibility by remember { mutableStateOf(AppBlocker.instance != null) }
         var usageAccess by remember { mutableStateOf(hasUsageAccess()) }
         var deviceAdmin by remember { mutableStateOf(DeviceAdminReceiver.isActive(this@MainActivity)) }
+        var batteryExempt by remember { mutableStateOf(isBatteryExempt()) }
 
         fun refreshPerms() {
             accessibility = AppBlocker.instance != null
             usageAccess = hasUsageAccess()
             deviceAdmin = DeviceAdminReceiver.isActive(this@MainActivity)
+            batteryExempt = isBatteryExempt()
         }
         OnResume { refreshPerms() }
-        LaunchedEffect(step, accessibility, usageAccess, deviceAdmin) {
+        LaunchedEffect(step, accessibility, usageAccess, deviceAdmin, batteryExempt) {
             // Auto-advance permission steps as soon as each is granted.
             if (step == 2 && accessibility) step = 3
             else if (step == 3 && usageAccess) step = 4
             else if (step == 4 && deviceAdmin) step = 5
+            else if (step == 5 && batteryExempt) step = 6
         }
 
         fun startPairing() {
@@ -188,7 +191,7 @@ class MainActivity : ComponentActivity() {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text("ربط الجهاز", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("الخطوة ${step + 1} من ٦", color = Color.Gray)
+            Text("الخطوة ${step + 1} من ٨", color = Color.Gray)
 
             when (step) {
                 0 -> {
@@ -279,6 +282,30 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 }
+                5 -> PermissionStep(
+                    title = "استثناء من توفير البطارية",
+                    why = "من غيره، أجهزة شاومي وسامسونج وأوبو ممكن تقفل التطبيق في الخلفية والأوامر تتأخر. دوس الزرار واختار «سماح».",
+                    done = batteryExempt,
+                    buttonText = "طلب الاستثناء من توفير البطارية"
+                ) {
+                    startActivity(
+                        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                            .setData(android.net.Uri.parse("package:$packageName"))
+                    )
+                }
+                6 -> {
+                    Text("التشغيل التلقائي", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "خلي ControlMe يشتغل لوحده بعد إعادة تشغيل الموبايل. دوس الزرار، دور على ControlMe وفعّله، وبعدين ارجع ودوس «تم».",
+                        fontSize = 16.sp
+                    )
+                    Button(onClick = { openAutostartSettings() }, modifier = Modifier.fillMaxWidth()) {
+                        Text("فتح إعدادات التشغيل التلقائي", fontSize = 17.sp)
+                    }
+                    Button(onClick = { step = 7 }, modifier = Modifier.fillMaxWidth()) {
+                        Text("تم، فعّلتها", fontSize = 17.sp)
+                    }
+                }
                 else -> {
                     Text("خلصنا ✓", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
                     Text("الجهاز مربوط وكل الصلاحيات جاهزة. الأوامر هتوصل تلقائيًا طول ما النت شغال.", fontSize = 17.sp)
@@ -287,7 +314,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            if (step in 2..4) {
+            if (step in 2..6) {
                 TextButton(onClick = { step += 1 }) { Text("تخطي دلوقتي — هفعّلها بعدين") }
             }
         }
@@ -348,6 +375,10 @@ class MainActivity : ComponentActivity() {
         var deviceAdmin by remember { mutableStateOf(DeviceAdminReceiver.isActive(this@MainActivity)) }
         var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
         var confirmUnlink by remember { mutableStateOf(false) }
+        var updateVersion by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(Unit) {
+            updateVersion = withContext(Dispatchers.IO) { checkForUpdate() }
+        }
 
         fun refresh() {
             accessibility = AppBlocker.instance != null
@@ -389,6 +420,17 @@ class MainActivity : ComponentActivity() {
                                     else "آخر أمر: ${cmdLabel(last.first)} — ${if (last.second) "اتنفذ ✓" else "فشل"} (${last.third})",
                                     color = Color.Gray
                                 )
+                            }
+                        }
+                        updateVersion?.let { v ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("فيه تحديث جديد: إصدار $v", fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
+                                    Button(onClick = {
+                                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
+                                            "https://github.com/fatmakhaled5445-glitch/controlme/releases/latest/download/controlme.apk")))
+                                    }) { Text("تحديث دلوقتي") }
+                                }
                             }
                         }
                         if (consent) {
@@ -598,6 +640,59 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun lastCmdLog(): Triple<String, Boolean, String>? = cmdLog().lastOrNull()
+
+    private fun isBatteryExempt(): Boolean {
+        val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        return pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    /** Autostart screens differ per manufacturer; try the known ones,
+     * fall back to the app's system settings page. */
+    private fun openAutostartSettings() {
+        val candidates = listOf(
+            Intent().setComponent(android.content.ComponentName(
+                "com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
+            Intent().setComponent(android.content.ComponentName(
+                "com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity")),
+            Intent().setComponent(android.content.ComponentName(
+                "com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity")),
+            Intent().setComponent(android.content.ComponentName(
+                "com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity")),
+            Intent().setComponent(android.content.ComponentName(
+                "com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"))
+        )
+        for (intent in candidates) {
+            if (runCatching { startActivity(intent) }.isSuccess) return
+        }
+        startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(android.net.Uri.parse("package:$packageName"))
+        )
+    }
+
+    /** Compare this build's version with the newest GitHub Release.
+     * Returns the newer version string, or null (up to date / offline /
+     * releases not public yet — never blocks the app). */
+    private fun checkForUpdate(): String? = runCatching {
+        val current = packageManager.getPackageInfo(packageName, 0).versionName ?: return null
+        val conn = java.net.URL(
+            "https://api.github.com/repos/fatmakhaled5445-glitch/controlme/releases/latest"
+        ).openConnection() as java.net.HttpURLConnection
+        conn.connectTimeout = 8000; conn.readTimeout = 8000
+        conn.setRequestProperty("Accept", "application/vnd.github+json")
+        if (conn.responseCode != 200) return null
+        val tag = org.json.JSONObject(conn.inputStream.bufferedReader().readText())
+            .optString("tag_name").removePrefix("v")
+        if (tag.isBlank()) return null
+        fun parts(v: String) = v.split(".").map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
+        val a = parts(tag); val b = parts(current)
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val x = a.getOrElse(i) { 0 }; val y = b.getOrElse(i) { 0 }
+            if (x > y) return tag
+            if (x < y) return null
+        }
+        null
+    }.getOrNull()
 
     private fun hasUsageAccess(): Boolean {
         val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
