@@ -576,6 +576,7 @@ function updateDeviceHeader(d){
   $("dpStatus").className = "badge " + (on ? "on" : "off");
   $("dpMeta").textContent = (d.platform==="android" ? "أندرويد" : "ويندوز") +
     " · آخر ظهور: " + (d.last_seen_at ? new Date(d.last_seen_at).toLocaleString("ar-EG") : "لسه مظهرش") +
+    (d.agent_version ? " · إصدار التطبيق على الجهاز: " + d.agent_version.replace("android-","") : "") +
     (on ? "" : " — اتأكدي إن تطبيق ControlMe شغال على الجهاز والنت شغال.");
 }
 
