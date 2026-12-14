@@ -10,8 +10,13 @@ It never reports success before execution, and never spies silently.
 1. Open `android/` in Android Studio (Hedgehog or newer, JDK 17).
 2. Create the Firebase project and download **`google-services.json`** into
    `android/app/google-services.json` (required for FCM; the build applies the
-   `com.google.gms.google-services` plugin). Without it, FCM wake-ups are off
-   and the agent relies on the 15 s poll only.
+   `com.google.gms.google-services` plugin only when the file exists, so the
+   agent still builds without it). Without it, FCM wake-ups are off
+   and the agent relies on the 15 s poll only. For the wake-up push itself,
+   command-engine also needs the `FCM_SERVICE_ACCOUNT_JSON` Edge Function
+   secret (Firebase service-account JSON, set by the project owner in
+   Supabase — never in the app) and the agent uploads its registration
+   token to `devices.fcm_token` once device auth lands.
 3. Create `android/local.properties` (never commit it):
    ```properties
    supabase.url=https://YOUR-PROJECT.supabase.co
@@ -29,7 +34,8 @@ It never reports success before execution, and never spies silently.
 | Permission | How to grant | Why |
 |---|---|---|
 | Usage Access (`PACKAGE_USAGE_STATS`) | In-app button → Settings → Usage access → ControlMe | Detect foreground app + usage stats |
-| Accessibility service | In-app button → Settings → Accessibility → ControlMe | Show the block screen when a blocked app opens |
+| Accessibility service | In-app button → Settings → Accessibility → ControlMe | Show the block screen when a blocked app opens; also runs PRESS_HOME/PRESS_BACK |
+| Device Admin | In-app button → system prompt (or Settings → Security → Device admin apps) | LOCK_DEVICE screen lock (`lockNow`); policy requests force-lock only |
 | Notifications (`POST_NOTIFICATIONS`) | System prompt on first start | Foreground-service notification |
 | Overlay (`SYSTEM_ALERT_WINDOW`) | Settings → Draw over other apps (if prompted) | Block screen reliability on some OEMs |
 
@@ -42,7 +48,11 @@ It never reports success before execution, and never spies silently.
   Delivered → Executing → Success/Failed with the real result/error.
 - `CommandExecutor`: `PING`, `GET_INSTALLED_APPS`, `GET_USAGE`,
   `LOCK_APP`/`UNLOCK_APP`, `BLOCK_APP`/`ALLOW_APP`, `TEMP_LOCK`,
-  `START_SCREEN_SHARE` (consent-gated, see below). Enforcement layers
+  `LOCK_DEVICE` (Device Admin `lockNow`, fails honestly when Device
+  Admin is off; `UNLOCK_DEVICE` stays `NOT_SUPPORTED`),
+  `PRESS_HOME`/`PRESS_BACK` (Accessibility global actions, success
+  only when the system confirms), `START_SCREEN_SHARE`
+  (consent-gated, see below). Enforcement layers
   mirror the Windows agent and `backend/protocol.md`: LOCK_APP command
   locks are device-local and survive rule syncs, BLOCK_APP enforces
   immediately and hands over to the backend `app_rules` row on the
