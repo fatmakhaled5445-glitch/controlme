@@ -66,7 +66,11 @@ dependencies {
 
     // Networking: OkHttp + kotlinx.serialization (Supabase REST)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.1")
+    // 1.6.3, not 1.7.1: serialization 1.7.x requires Kotlin 2.0+ and
+    // this project builds with Kotlin 1.9.23 (root build.gradle.kts);
+    // 1.7.1 fails compilation with "requires at least Kotlin
+    // 2.0.0-RC1". Upgrade both together when Kotlin moves to 2.x.
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
 
     // Firebase Cloud Messaging — requires google-services.json (see README)
