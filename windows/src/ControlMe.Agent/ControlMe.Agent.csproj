@@ -16,6 +16,7 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>ControlMe.Agent</AssemblyName>
+    <Version>0.3.0</Version>
     <RootNamespace>ControlMe.Agent</RootNamespace>
     <!-- Only use the icon when the file actually exists; a missing
          Resources\app.ico must not break the build. -->
