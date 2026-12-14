@@ -104,6 +104,7 @@ let session = null; // {access_token, refresh_token, user}
 let authMode = "signin";
 let devices = [];
 let pollTimer = null;
+const shownTokens = {}; // deviceId -> token string kept visible until dismissed
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -232,6 +233,9 @@ const COMMANDS = [
 ];
 
 function renderDevices(){
+  // Preserve anything the user is typing across the 5s refresh.
+  const drafts = {};
+  devices.forEach(d => { const el = $("ruleApp-" + d.id); if (el) drafts[d.id] = el.value; });
   const wrap = $("devices");
   if (!devices.length){ wrap.innerHTML = '<section class="card"><p class="muted">لسه مفيش أجهزة مسجلة. سجلي أول جهاز من فوق.</p></section>'; return; }
   wrap.innerHTML = devices.map(d => `
@@ -258,8 +262,19 @@ function renderDevices(){
       <button type="button" onclick="addRule('${d.id}')">إضافة قاعدة</button>
     </div>
   </section>`).join("");
-  devices.forEach(d => { loadTokens(d.id); loadRules(d.id); });
+  devices.forEach(d => {
+    loadTokens(d.id); loadRules(d.id);
+    const el = $("ruleApp-" + d.id); if (el && drafts[d.id]) el.value = drafts[d.id];
+    if (shownTokens[d.id]) paintTokenBox(d.id);
+  });
 }
+
+function paintTokenBox(deviceId){
+  const box = $("tokbox-" + deviceId); if (!box) return;
+  const tok = shownTokens[deviceId];
+  box.innerHTML = `<div class="tokenbox"><strong>انسخي التوكن والصقيه في برنامج الوكيل على الجهاز — التوكن ده مش هيظهر تاني بعد ما تقفليه:</strong><br><code>${esc(tok)}</code><br><button type="button" style="margin-top:8px" onclick="navigator.clipboard.writeText('${esc(tok)}')">نسخ التوكن</button> <button type="button" class="secondary" onclick="dismissToken('${deviceId}')">تم، نسخته</button></div>`;
+}
+window.dismissToken = (deviceId) => { delete shownTokens[deviceId]; const b = $("tokbox-" + deviceId); if (b) b.innerHTML = ""; };
 
 async function renderCommands(){
   for (const d of devices){
@@ -295,7 +310,8 @@ window.createToken = async (deviceId) => {
   const r = await api("/functions/v1/command-engine/device/tokens", {method:"POST", body:{device_id: deviceId, label: "dashboard"}});
   const box = $("tokbox-" + deviceId);
   if (r.ok && r.data?.token){
-    box.innerHTML = `<div class="tokenbox"><strong>انسخي التوكن دلوقتي والصقيه في برنامج الوكيل على الجهاز — التوكن ده مش هيظهر تاني أبدًا:</strong><br><code>${esc(r.data.token)}</code><br><button type="button" style="margin-top:8px" onclick="navigator.clipboard.writeText('${esc(r.data.token)}')">نسخ التوكن</button> <button type="button" class="secondary" onclick="this.closest('.tokenbox').remove()">تم، نسخته</button></div>`;
+    shownTokens[deviceId] = r.data.token;
+    paintTokenBox(deviceId);
   } else box.innerHTML = `<div class="msg" style="display:block">إنشاء التوكن فشل: ${esc(r.data?.error || ("HTTP " + r.status))}</div>`;
   loadTokens(deviceId);
 };
