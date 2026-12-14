@@ -28,7 +28,7 @@ public static class Program
         var executor = new CommandExecutor(blocker, screenShare, logger);
         var service = new AgentService(supabase, executor, blocker, logger, config);
 
-        app.MainWindow = new MainWindow(service, config, logger);
+        app.MainWindow = new MainWindow(service, supabase, config, logger);
         app.MainWindow.Show();
         _ = service.StartAsync(); // fire-and-forget; errors are logged, never crash the UI
         app.Run();
