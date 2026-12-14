@@ -154,8 +154,25 @@ class CommandService : Service() {
         // Record the outcome before acking, so a crash or a failed ack
         // cannot cause a re-execution on the next poll.
         prefs.edit().putString("cmd_outcome:${cmd.id}", encodeOutcome(ack)).apply()
+        // Local transparency log: the device owner can see everything
+        // that was asked of this device (home screen "السجل" tab).
+        appendCmdLog(cmd.type, result.isSuccess, ack.error)
         val acked = runCatching { client.ackCommand(cmd.id, ack) }.getOrDefault(false)
         if (acked) prefs.edit().remove("cmd_outcome:${cmd.id}").apply()
+    }
+
+    private fun appendCmdLog(type: String, ok: Boolean, error: String?) {
+        runCatching {
+            val arr = org.json.JSONArray(prefs.getString("cmd_log", "[]"))
+            arr.put(JSONObject().apply {
+                put("type", type)
+                put("time", System.currentTimeMillis())
+                put("ok", ok)
+                error?.let { put("error", it) }
+            })
+            while (arr.length() > 50) arr.remove(0)
+            prefs.edit().putString("cmd_log", arr.toString()).apply()
+        }
     }
 
     /** Stored outcome: the full ack as JSON, so a re-ack carries the
