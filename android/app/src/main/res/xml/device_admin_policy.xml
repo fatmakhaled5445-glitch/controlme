@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only force-lock: ControlMe needs lockNow() for LOCK_DEVICE and
+     nothing stronger. No wipe, no password policy, no camera control. -->
+<device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-policies>
+        <force-lock />
+    </uses-policies>
+</device-admin>
