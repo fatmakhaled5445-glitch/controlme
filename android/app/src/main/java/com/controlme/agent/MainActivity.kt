@@ -4,12 +4,14 @@ import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,181 +20,407 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.controlme.agent.data.AppInfo
 import com.controlme.agent.data.DeviceTokenStore
+import com.controlme.agent.data.SupabaseClient
 import com.controlme.agent.receiver.DeviceAdminReceiver
 import com.controlme.agent.service.AppBlocker
 import com.controlme.agent.service.CommandExecutor
 import com.controlme.agent.service.CommandService
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * Agent home screen (managed device) — simple Arabic UI.
+ * Agent UI (managed device), simple Arabic, Material 3.
  *
- * One screen, top to bottom:
- * 1) Big status: linked or not.
- * 2) If not linked: paste-token field + one big button.
- * 3) Permissions checklist with ✓/✗ and a button for each missing one.
- * 4) Screen-share consent switch (explicit, on-device).
- * 5) Installed apps list (informational).
+ * First run: a step-by-step wizard — pairing code + QR, on-device
+ * approval, then the three permissions, each auto-checked on resume.
+ * After linking: bottom tabs (home / permissions / log / settings).
+ * Pairing never completes without the device owner's explicit tap on
+ * "موافقة"; the device token is delivered by the server once and is
+ * never shown or typed by hand (a paste fallback stays under
+ * "عندي توكن جاهز" for the advanced flow).
  */
 class MainActivity : ComponentActivity() {
 
     private lateinit var executor: CommandExecutor
+    private val pairClient = SupabaseClient(deviceTokenProvider = { null })
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         executor = CommandExecutor(this)
-        setContent { AgentScreen() }
+        setContent { AgentApp() }
     }
 
     @Composable
-    private fun AgentScreen() {
-        val prefs = getSharedPreferences("controlme", Context.MODE_PRIVATE)
+    private fun AgentApp() {
         var linked by remember { mutableStateOf(DeviceTokenStore.hasToken(this@MainActivity)) }
-        var changingToken by remember { mutableStateOf(false) }
-        var tokenInput by remember { mutableStateOf("") }
-        var tokenError by remember { mutableStateOf("") }
-        var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
-        var consent by remember { mutableStateOf(prefs.getBoolean("screen_share_consent", false)) }
-        var usageAccess by remember { mutableStateOf(hasUsageAccess()) }
+        MaterialTheme {
+            if (linked) MainTabs(onUnlinked = { linked = false })
+            else Wizard(onLinked = { linked = true })
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // First-run wizard
+    // -----------------------------------------------------------------
+
+    @Composable
+    private fun Wizard(onLinked: () -> Unit) {
+        var step by remember { mutableStateOf(0) } // 0 code, 1 approve, 2 a11y, 3 usage, 4 admin, 5 done
+        var pair by remember { mutableStateOf<SupabaseClient.PairStart?>(null) }
+        var pairError by remember { mutableStateOf("") }
+        var controllerEmail by remember { mutableStateOf<String?>(null) }
+        var deviceName by remember { mutableStateOf<String?>(null) }
+        var showPaste by remember { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
+
         var accessibility by remember { mutableStateOf(AppBlocker.instance != null) }
+        var usageAccess by remember { mutableStateOf(hasUsageAccess()) }
         var deviceAdmin by remember { mutableStateOf(DeviceAdminReceiver.isActive(this@MainActivity)) }
 
-        fun refreshStates() {
-            usageAccess = hasUsageAccess()
+        fun refreshPerms() {
             accessibility = AppBlocker.instance != null
+            usageAccess = hasUsageAccess()
             deviceAdmin = DeviceAdminReceiver.isActive(this@MainActivity)
-            linked = DeviceTokenStore.hasToken(this@MainActivity)
+        }
+        OnResume { refreshPerms() }
+        LaunchedEffect(step, accessibility, usageAccess, deviceAdmin) {
+            // Auto-advance permission steps as soon as each is granted.
+            if (step == 2 && accessibility) step = 3
+            else if (step == 3 && usageAccess) step = 4
+            else if (step == 4 && deviceAdmin) step = 5
         }
 
-        MaterialTheme {
+        fun startPairing() {
+            pairError = ""
+            scope.launch {
+                val started = withContext(Dispatchers.IO) {
+                    runCatching {
+                        pairClient.pairStart(
+                            model = "${Build.MANUFACTURER} ${Build.MODEL}",
+                            osVersion = "Android ${Build.VERSION.RELEASE}"
+                        )
+                    }.getOrNull()
+                }
+                if (started == null) pairError = "مش قادر أوصل للخادم. تأكد إن النت شغال ودوس «كود جديد»."
+                else pair = started
+            }
+        }
+        LaunchedEffect(Unit) { startPairing() }
+
+        // Poll pairing status while waiting (steps 0-1).
+        LaunchedEffect(pair, step) {
+            val p = pair ?: return@LaunchedEffect
+            while (step <= 1) {
+                val st = withContext(Dispatchers.IO) {
+                    runCatching { pairClient.pairStatus(p.pairingId, p.pairSecret) }.getOrNull()
+                }
+                when (st?.status) {
+                    "claimed" -> {
+                        controllerEmail = st.controllerEmail
+                        deviceName = st.deviceName
+                        step = 1
+                    }
+                    "approved" -> {
+                        val token = st.token
+                        if (token != null) {
+                            DeviceTokenStore.save(this@MainActivity, token)
+                            CommandService.start(this@MainActivity)
+                            step = 2
+                            refreshPerms()
+                        }
+                        break
+                    }
+                    "expired", "rejected" -> {
+                        pairError = "الكود انتهت صلاحيته. دوس «كود جديد»."
+                        pair = null
+                        break
+                    }
+                }
+                delay(3_000)
+            }
+        }
+
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text("ربط الجهاز", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("الخطوة ${step + 1} من ٦", color = Color.Gray)
+
+            when (step) {
+                0 -> {
+                    Text("اكتب الكود ده في لوحة التحكم (أو امسح الـ QR بكاميرتها):", fontSize = 17.sp)
+                    val p = pair
+                    if (p != null) {
+                        Text(
+                            p.code.chunked(3).joinToString(" "),
+                            fontSize = 44.sp, fontWeight = FontWeight.Bold
+                        )
+                        val qr = remember(p.code) { qrBitmap("""{"code":"${p.code}"}""") }
+                        qr?.let {
+                            Image(it.asImageBitmap(), contentDescription = "QR", modifier = Modifier.size(220.dp))
+                        }
+                        Text("الكود صالح ١٠ دقايق. مستني اللوحة تكتبه…", color = Color.Gray)
+                    } else {
+                        Text("جارٍ طلب كود…", color = Color.Gray)
+                    }
+                    if (pairError.isNotEmpty()) Text(pairError, color = Color(0xFFB91C1C))
+                    OutlinedButton(onClick = { pair = null; startPairing() }) { Text("كود جديد") }
+                    TextButton(onClick = { showPaste = !showPaste }) { Text("عندي توكن جاهز (متقدم)") }
+                    if (showPaste) PasteTokenCard(onLinked = { step = 2; refreshPerms() })
+                }
+                1 -> {
+                    Text("طلب ربط جديد", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "الحساب ${controllerEmail ?: ""} عايز يربط الجهاز ده" +
+                            (deviceName?.let { " باسم «$it»" } ?: "") +
+                            ". لو وافقت، الحساب ده هيقدر يبعت أوامر للجهاز (قفل تطبيقات، قفل الشاشة…). تقدر تفصل الربط في أي وقت من الإعدادات.",
+                        fontSize = 17.sp
+                    )
+                    Button(
+                        onClick = {
+                            val p = pair ?: return@Button
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) {
+                                    runCatching { pairClient.pairApprove(p.pairingId, p.pairSecret) }
+                                        .getOrDefault(false)
+                                }
+                                if (!ok) pairError = "الموافقة موصلتش. تأكد من النت وحاول تاني."
+                                // Status poll picks up "approved" and saves the token.
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("موافقة — اربط الجهاز", fontSize = 18.sp) }
+                    OutlinedButton(
+                        onClick = {
+                            val p = pair ?: return@OutlinedButton
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    runCatching { pairClient.pairReject(p.pairingId, p.pairSecret) }
+                                }
+                                pair = null; step = 0; startPairing()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("رفض") }
+                    if (pairError.isNotEmpty()) Text(pairError, color = Color(0xFFB91C1C))
+                }
+                2 -> PermissionStep(
+                    title = "إمكانية الوصول",
+                    why = "دي اللي بتخلي قفل التطبيقات يشتغل. دوس الزرار، اختار ControlMe من القائمة وفعّلها. لو الأندرويد منعها: الإعدادات ← التطبيقات ← ControlMe ← التلات نقط ← السماح بالإعدادات المقيدة.",
+                    done = accessibility,
+                    buttonText = "فتح إعدادات إمكانية الوصول"
+                ) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                3 -> PermissionStep(
+                    title = "إذن الاستخدام",
+                    why = "بيخلي التطبيق يعرف أنهي برنامج شغال دلوقتي عشان يطبق القفل صح.",
+                    done = usageAccess,
+                    buttonText = "فتح إعدادات إذن الاستخدام"
+                ) { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                4 -> PermissionStep(
+                    title = "مسؤول الجهاز",
+                    why = "بيخلي أمر قفل الشاشة يشتغل. تقدر تلغيه في أي وقت من الإعدادات.",
+                    done = deviceAdmin,
+                    buttonText = "تفعيل مسؤول الجهاز"
+                ) {
+                    startActivity(
+                        Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                            putExtra(
+                                DevicePolicyManager.EXTRA_DEVICE_ADMIN,
+                                DeviceAdminReceiver.component(this@MainActivity)
+                            )
+                            putExtra(
+                                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                "ControlMe بيستخدم مسؤول الجهاز لقفل الشاشة بس عند وصول أمر قفل. تقدر تلغيه في أي وقت من الإعدادات."
+                            )
+                        }
+                    )
+                }
+                else -> {
+                    Text("خلصنا ✓", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
+                    Text("الجهاز مربوط وكل الصلاحيات جاهزة. الأوامر هتوصل تلقائيًا طول ما النت شغال.", fontSize = 17.sp)
+                    Button(onClick = onLinked, modifier = Modifier.fillMaxWidth()) {
+                        Text("ابدأ", fontSize = 18.sp)
+                    }
+                }
+            }
+            if (step in 2..4) {
+                TextButton(onClick = { step += 1 }) { Text("تخطي دلوقتي — هفعّلها بعدين") }
+            }
+        }
+    }
+
+    @Composable
+    private fun PermissionStep(
+        title: String, why: String, done: Boolean, buttonText: String, onClick: () -> Unit
+    ) {
+        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(why, fontSize = 16.sp)
+        if (done) {
+            Text("✓ مفعّلة", color = Color(0xFF15803D), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        } else {
+            Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(buttonText, fontSize = 17.sp) }
+            Text("ارجع هنا بعد التفعيل وهنكمل تلقائيًا.", color = Color.Gray)
+        }
+    }
+
+    @Composable
+    private fun PasteTokenCard(onLinked: () -> Unit) {
+        var tokenInput by remember { mutableStateOf("") }
+        var error by remember { mutableStateOf("") }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("الصق التوكن اللي عملته من اللوحة (قسم «متقدم»):")
+                OutlinedTextField(
+                    value = tokenInput,
+                    onValueChange = { tokenInput = it },
+                    label = { Text("التوكن (cm_live_…)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (error.isNotEmpty()) Text(error, color = Color(0xFFB91C1C))
+                Button(onClick = {
+                    val token = tokenInput.trim()
+                    if (token.startsWith("cm_live_")) {
+                        DeviceTokenStore.save(this@MainActivity, token)
+                        CommandService.start(this@MainActivity)
+                        onLinked()
+                    } else error = "التوكن مش صح — لازم يبدأ بـ cm_live_."
+                }) { Text("ربط بالتوكن") }
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // After linking: bottom tabs
+    // -----------------------------------------------------------------
+
+    @Composable
+    private fun MainTabs(onUnlinked: () -> Unit) {
+        var tab by remember { mutableStateOf(0) }
+        val prefs = getSharedPreferences("controlme", Context.MODE_PRIVATE)
+        var consent by remember { mutableStateOf(prefs.getBoolean("screen_share_consent", false)) }
+        var accessibility by remember { mutableStateOf(AppBlocker.instance != null) }
+        var usageAccess by remember { mutableStateOf(hasUsageAccess()) }
+        var deviceAdmin by remember { mutableStateOf(DeviceAdminReceiver.isActive(this@MainActivity)) }
+        var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
+        var confirmUnlink by remember { mutableStateOf(false) }
+
+        fun refresh() {
+            accessibility = AppBlocker.instance != null
+            usageAccess = hasUsageAccess()
+            deviceAdmin = DeviceAdminReceiver.isActive(this@MainActivity)
+            consent = prefs.getBoolean("screen_share_consent", false)
+        }
+        OnResume { refresh() }
+
+        Scaffold(
+            bottomBar = {
+                NavigationBar {
+                    listOf("الرئيسية", "الصلاحيات", "السجل", "الإعدادات").forEachIndexed { i, label ->
+                        NavigationBarItem(
+                            selected = tab == i,
+                            onClick = { tab = i },
+                            icon = { Text(listOf("🏠", "🔐", "🧾", "⚙️")[i]) },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                Modifier.fillMaxSize().padding(padding)
+                    .verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(
-                    "ControlMe",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "التطبيق ده بيربط الجهاز بلوحة التحكم عشان الأوامر توصله. " +
-                        "الجهاز: ${Build.MANUFACTURER} ${Build.MODEL}",
-                    color = Color.Gray
-                )
-
-                // ---- 1) Status ----
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (linked && !changingToken) {
-                            Text(
-                                "✓ الجهاز مربوط",
-                                fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                                color = Color(0xFF15803D)
-                            )
-                            Text("التوكن محفوظ على الجهاز ده بس، والأوامر بتوصل تلقائيًا طول ما النت شغال.")
-                            Spacer(Modifier.height(4.dp))
-                            OutlinedButton(onClick = {
-                                changingToken = true
-                                tokenInput = ""
-                                tokenError = ""
-                            }) { Text("تغيير التوكن") }
-                        } else {
-                            Text(
-                                "الجهاز لسه مش مربوط",
-                                fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                                color = Color(0xFFB45309)
-                            )
-                            Text("١) من لوحة التحكم، اعملي توكن للجهاز ده وانسخيه.")
-                            Text("٢) الصقي التوكن في الخانة اللي تحت.")
-                            Text("٣) دوسي «ربط الجهاز».")
-                            Spacer(Modifier.height(4.dp))
-                            OutlinedTextField(
-                                value = tokenInput,
-                                onValueChange = { tokenInput = it },
-                                label = { Text("التوكن (بيبدأ بـ cm_live_)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            if (tokenError.isNotEmpty()) {
-                                Text(tokenError, color = Color(0xFFB91C1C))
+                when (tab) {
+                    0 -> {
+                        Text("ControlMe", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("متصل ✓", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
+                                Text("الجهاز مربوط بلوحة التحكم والأوامر بتوصل تلقائيًا.")
+                                val last = lastCmdLog()
+                                Text(
+                                    if (last == null) "لسه مفيش أوامر اتنفذت."
+                                    else "آخر أمر: ${cmdLabel(last.first)} — ${if (last.second) "اتنفذ ✓" else "فشل"} (${last.third})",
+                                    color = Color.Gray
+                                )
                             }
-                            Button(
-                                onClick = {
-                                    val token = tokenInput.trim()
-                                    if (token.startsWith("cm_live_")) {
-                                        DeviceTokenStore.save(this@MainActivity, token)
-                                        tokenInput = ""
-                                        tokenError = ""
-                                        changingToken = false
-                                        linked = true
-                                        CommandService.start(this@MainActivity)
-                                    } else {
-                                        tokenError = "التوكن مش صح — لازم يبدأ بـ cm_live_. انسخيه من اللوحة زي ما هو."
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("ربط الجهاز", fontSize = 18.sp) }
-                            if (changingToken) {
-                                OutlinedButton(onClick = { changingToken = false }) {
-                                    Text("إلغاء — خلي التوكن القديم")
+                        }
+                        if (consent) {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("مشاركة الشاشة مفعّلة", fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
+                                    Text("لوحة التحكم تقدر تطلب تشوف الشاشة. تقدر توقفها دلوقتي:", color = Color.Gray)
+                                    Button(onClick = {
+                                        prefs.edit().putBoolean("screen_share_consent", false).apply()
+                                        consent = false
+                                    }) { Text("إيقاف مشاركة الشاشة") }
+                                }
+                            }
+                        }
+                        if (!accessibility || !usageAccess || !deviceAdmin) {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text("فيه صلاحيات ناقصة", fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
+                                    Text("من غيرها بعض الأوامر مش هتشتغل. روح تاب «الصلاحيات» وفعّل الناقص.", color = Color.Gray)
                                 }
                             }
                         }
                     }
-                }
-
-                // ---- 2) Permissions checklist ----
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("الصلاحيات المطلوبة", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                        Text("فعّلي التلاتة دول مرة واحدة، وكل واحدة بتاخد ثواني:", color = Color.Gray)
-
-                        PermissionRow(
-                            done = accessibility,
-                            title = "إمكانية الوصول",
-                            why = "عشان قفل التطبيقات يشتغل. لو الأندرويد منعها: الإعدادات ← التطبيقات ← ControlMe ← التلات نقط ← السماح بالإعدادات المقيدة.",
-                            buttonText = "تفعيل إمكانية الوصول"
-                        ) {
+                    1 -> {
+                        Text("الصلاحيات", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        PermissionRow(accessibility, "إمكانية الوصول", "لقفل التطبيقات.", "تفعيل إمكانية الوصول") {
                             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         }
-                        PermissionRow(
-                            done = usageAccess,
-                            title = "إذن الاستخدام",
-                            why = "عشان التطبيق يعرف أنهي برنامج شغال دلوقتي.",
-                            buttonText = "تفعيل إذن الاستخدام"
-                        ) {
+                        PermissionRow(usageAccess, "إذن الاستخدام", "لمعرفة البرنامج الشغال دلوقتي.", "تفعيل إذن الاستخدام") {
                             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                         }
-                        PermissionRow(
-                            done = deviceAdmin,
-                            title = "مسؤول الجهاز",
-                            why = "عشان أمر قفل الشاشة يشتغل. تقدر تلغيها في أي وقت من الإعدادات.",
-                            buttonText = "تفعيل مسؤول الجهاز"
-                        ) {
+                        PermissionRow(deviceAdmin, "مسؤول الجهاز", "لقفل الشاشة عن بُعد.", "تفعيل مسؤول الجهاز") {
                             startActivity(
                                 Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
                                     putExtra(
@@ -206,83 +434,170 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
-                        OutlinedButton(onClick = { refreshStates() }) {
-                            Text("تحديث حالة الصلاحيات")
-                        }
                     }
-                }
-
-                // ---- 3) Screen-share consent ----
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("مشاركة الشاشة", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                                Text(
-                                    if (consent) "مسموحة — لوحة التحكم تقدر تطلب تشوف الشاشة."
-                                    else "مقفولة — الشاشة مش بتتشارك أبدًا.",
-                                    color = Color.Gray
-                                )
-                            }
-                            Switch(
-                                checked = consent,
-                                onCheckedChange = {
-                                    consent = it
-                                    prefs.edit().putBoolean("screen_share_consent", it).apply()
+                    2 -> {
+                        Text("سجل الأوامر", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text("كل اللي اتطلب من الجهاز ده واتنفذ عليه — للشفافية الكاملة مع صاحب الجهاز.", color = Color.Gray)
+                        val log = cmdLog()
+                        if (log.isEmpty()) Text("لسه مفيش أوامر اتنفذت.", color = Color.Gray)
+                        log.asReversed().forEach { (type, ok, time) ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(cmdLabel(type), fontWeight = FontWeight.Bold)
+                                        Text(time, color = Color.Gray, fontSize = 13.sp)
+                                    }
+                                    Text(
+                                        if (ok) "اتنفذ ✓" else "فشل",
+                                        color = if (ok) Color(0xFF15803D) else Color(0xFFB91C1C),
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
-                            )
-                        }
-                    }
-                }
-
-                // ---- 4) Installed apps (informational) ----
-                OutlinedButton(onClick = {
-                    apps = executor.installedApps()
-                    refreshStates()
-                }) { Text("عرض البرامج المثبتة وحالتها") }
-                apps.forEach { app ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(app.label, style = MaterialTheme.typography.bodyLarge)
-                                Text(app.packageName, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                             }
-                            Text(
-                                if (app.isBlocked) "مقفول" else "مفتوح",
-                                color = if (app.isBlocked) Color(0xFFB91C1C) else Color(0xFF15803D)
-                            )
+                        }
+                    }
+                    else -> {
+                        Text("الإعدادات", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("مشاركة الشاشة", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                        Text(
+                                            if (consent) "مسموحة — اللوحة تقدر تطلب تشوف الشاشة."
+                                            else "مقفولة — الشاشة مش بتتشارك أبدًا.",
+                                            color = Color.Gray
+                                        )
+                                    }
+                                    Switch(
+                                        checked = consent,
+                                        onCheckedChange = {
+                                            consent = it
+                                            prefs.edit().putBoolean("screen_share_consent", it).apply()
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedButton(onClick = { apps = executor.installedApps(); refresh() }) {
+                            Text("عرض البرامج المثبتة وحالتها")
+                        }
+                        apps.forEach { app ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(app.label, fontWeight = FontWeight.Bold)
+                                        Text(app.packageName, color = Color.Gray, fontSize = 12.sp)
+                                    }
+                                    Text(
+                                        if (app.isBlocked) "مقفول" else "مفتوح",
+                                        color = if (app.isBlocked) Color(0xFFB91C1C) else Color(0xFF15803D)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(onClick = { confirmUnlink = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("فصل الجهاز عن اللوحة", color = Color(0xFFB91C1C))
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
             }
+        }
+        if (confirmUnlink) {
+            AlertDialog(
+                onDismissRequest = { confirmUnlink = false },
+                title = { Text("فصل الجهاز؟") },
+                text = { Text("الجهاز هيتوقف عن استقبال الأوامر فورًا. تقدر تربطه تاني في أي وقت بكود جديد.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        DeviceTokenStore.clear(this@MainActivity)
+                        stopService(Intent(this@MainActivity, CommandService::class.java))
+                        confirmUnlink = false
+                        onUnlinked()
+                    }) { Text("فصل الجهاز") }
+                },
+                dismissButton = { TextButton(onClick = { confirmUnlink = false }) { Text("إلغاء") } }
+            )
         }
     }
 
     @Composable
-    private fun PermissionRow(
-        done: Boolean,
-        title: String,
-        why: String,
-        buttonText: String,
-        onClick: () -> Unit
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                (if (done) "✓ " else "✗ ") + title + if (done) " — مفعّلة" else " — لسه مش مفعّلة",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (done) Color(0xFF15803D) else Color(0xFFB45309)
-            )
-            Text(why, color = Color.Gray)
-            if (!done) {
-                Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(buttonText) }
+    private fun PermissionRow(done: Boolean, title: String, why: String, buttonText: String, onClick: () -> Unit) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    (if (done) "✓ " else "✗ ") + title + if (done) " — مفعّلة" else " — لسه مش مفعّلة",
+                    fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    color = if (done) Color(0xFF15803D) else Color(0xFFB45309)
+                )
+                Text(why, color = Color.Gray)
+                if (!done) Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(buttonText) }
             }
         }
     }
+
+    // -----------------------------------------------------------------
+    // Helpers
+    // -----------------------------------------------------------------
+
+    @Composable
+    private fun OnResume(block: () -> Unit) {
+        val owner = LocalLifecycleOwner.current
+        DisposableEffect(owner) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) block()
+            }
+            owner.lifecycle.addObserver(observer)
+            onDispose { owner.lifecycle.removeObserver(observer) }
+        }
+    }
+
+    private fun qrBitmap(content: String): Bitmap? = runCatching {
+        val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 512, 512)
+        val bmp = Bitmap.createBitmap(512, 512, Bitmap.Config.RGB_565)
+        for (x in 0 until 512) for (y in 0 until 512) {
+            bmp.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+        }
+        bmp
+    }.getOrNull()
+
+    private fun cmdLabel(type: String): String = when (type) {
+        "PING" -> "اختبار اتصال"
+        "LOCK_DEVICE" -> "قفل الشاشة"
+        "UNLOCK_DEVICE" -> "فتح الشاشة"
+        "PRESS_HOME" -> "الشاشة الرئيسية"
+        "PRESS_BACK" -> "رجوع"
+        "LOCK_APP" -> "قفل تطبيق"
+        "UNLOCK_APP" -> "فتح تطبيق"
+        "BLOCK_APP" -> "حظر تطبيق"
+        "ALLOW_APP" -> "إلغاء حظر"
+        "TEMP_LOCK" -> "قفل مؤقت"
+        "GET_INSTALLED_APPS" -> "قائمة التطبيقات"
+        "TAKE_SCREENSHOT" -> "لقطة شاشة"
+        "START_SCREEN_SHARE" -> "مشاركة الشاشة"
+        "STOP_SCREEN_SHARE" -> "إيقاف المشاركة"
+        "GET_USAGE" -> "إحصائيات الاستخدام"
+        else -> type
+    }
+
+    private fun cmdLog(): List<Triple<String, Boolean, String>> {
+        val prefs = getSharedPreferences("controlme", Context.MODE_PRIVATE)
+        val fmt = SimpleDateFormat("d/M/yyyy h:mm a", Locale("ar", "EG"))
+        return runCatching {
+            val arr = JSONArray(prefs.getString("cmd_log", "[]"))
+            (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                Triple(
+                    o.optString("type"),
+                    o.optBoolean("ok"),
+                    fmt.format(Date(o.optLong("time")))
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun lastCmdLog(): Triple<String, Boolean, String>? = cmdLog().lastOrNull()
 
     private fun hasUsageAccess(): Boolean {
         val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
