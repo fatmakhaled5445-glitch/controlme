@@ -477,7 +477,7 @@ async function loadActivity(){
   if (!r.ok){ el.textContent = "مش قادر أجيب السجل دلوقتي."; return; }
   if (!r.data?.length){ el.textContent = "لسه مفيش نشاط."; return; }
   const nameOf = (id) => devices.find(d => d.id === id)?.name || "";
-  const label = {device_paired:"اتربط جهاز جديد", command_created:"اتبعث أمر", command_success:"أمر اتنفذ", command_failed:"أمر فشل"};
+  const label = {device_paired:"اتربط جهاز جديد", "command.issued":"اتبعث أمر", command_created:"اتبعث أمر", command_success:"أمر اتنفذ", command_failed:"أمر فشل", block:"حظر تطبيق"};
   el.innerHTML = `<div class="card"><table><tr><th>الوقت</th><th>الحدث</th><th>الجهاز</th></tr>` + r.data.map(a =>
     `<tr><td>${esc(new Date(a.created_at).toLocaleString("ar-EG"))}</td><td>${esc(label[a.action] || a.action)}</td><td>${esc(nameOf(a.device_id))}</td></tr>`).join("") + "</table></div>";
 }
