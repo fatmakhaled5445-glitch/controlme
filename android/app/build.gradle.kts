@@ -22,8 +22,8 @@ android {
         applicationId = "com.controlme.agent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0-mvp"
+        versionCode = 3
+        versionName = "0.3.0"
 
         // Supabase config comes from local.properties — never hardcoded.
         // local.properties keys: supabase.url, supabase.anon.key
@@ -37,9 +37,26 @@ android {
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
     }
 
+    // Release signing: the keystore lives only in GitHub Secrets
+    // (KEYSTORE_BASE64 decoded to a temp file by CI, passwords via env).
+    // Never commit a keystore or password to this repo.
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (!System.getenv("KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
