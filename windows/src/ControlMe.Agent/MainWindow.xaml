@@ -36,6 +36,12 @@
         <TextBlock Text="Linked account" FontWeight="SemiBold" Margin="0,0,0,4"/>
         <TextBlock x:Name="AccountText" Text="Not linked — scan the QR code in the ControlMe dashboard to link this device." TextWrapping="Wrap"/>
         <TextBlock x:Name="DeviceText" Margin="0,8,0,0" Foreground="{StaticResource MutedBrush}"/>
+        <TextBlock Text="Device token" FontWeight="SemiBold" Margin="0,16,0,4"/>
+        <TextBlock x:Name="TokenText" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
+        <PasswordBox x:Name="TokenBox" Margin="0,6,0,0" MinHeight="28"/>
+        <Button Content="Save token" Click="SaveToken_Click" Margin="0,6,0,0" HorizontalAlignment="Left"/>
+        <TextBlock Margin="0,4,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                   Text="Create the token in the ControlMe Dashboard (device card), then paste it here once. It is stored encrypted on this device only."/>
         <TextBlock Text="Screen sharing" FontWeight="SemiBold" Margin="0,16,0,4"/>
         <CheckBox x:Name="ScreenShareToggle" Content="Allow screen-sharing sessions (asks every time)"
                   Checked="ScreenShareToggle_Changed" Unchecked="ScreenShareToggle_Changed"/>
