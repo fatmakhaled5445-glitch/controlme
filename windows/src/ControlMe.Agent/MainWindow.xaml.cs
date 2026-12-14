@@ -28,9 +28,10 @@ public partial class MainWindow : Window
 
         AppsList.ItemsSource = _apps;
         DeviceText.Text = $"Device: {_config.DeviceName}  •  ID: {(_config.DeviceId.Length > 0 ? _config.DeviceId : "not linked")}";
-        AccountText.Text = _config.DeviceId.Length > 0
+        AccountText.Text = DeviceTokenStore.HasToken
             ? "Linked to your ControlMe account."
-            : "Not linked — scan the QR code in the ControlMe dashboard to link this device.";
+            : "Not linked yet — create a device token in the ControlMe Dashboard and paste it below.";
+        RefreshTokenText();
         ScreenShareToggle.IsChecked = _config.ScreenShareEnabled;
         _logger.LineLogged += line => Dispatcher.Invoke(() =>
         {
@@ -63,6 +64,28 @@ public partial class MainWindow : Window
         AppsCountText.Text = $"{_apps.Count} programs installed";
     }
 
+    private void RefreshTokenText()
+    {
+        TokenText.Text = DeviceTokenStore.HasToken
+            ? "A device token is saved (encrypted) on this device."
+            : "No device token saved yet — the agent stays Offline until one is pasted.";
+    }
+
+    private void SaveToken_Click(object sender, RoutedEventArgs e)
+    {
+        var token = TokenBox.Password.Trim();
+        if (!token.StartsWith("cm_live_"))
+        {
+            _logger.Warn("That does not look like a ControlMe device token (it should start with cm_live_). Nothing was saved.");
+            return;
+        }
+        DeviceTokenStore.Save(token);
+        TokenBox.Clear();
+        RefreshTokenText();
+        AccountText.Text = "Linked to your ControlMe account.";
+        _logger.Info("Device token saved. The agent will use it from the next sync cycle.");
+    }
+
     private async void RefreshApps_Click(object sender, RoutedEventArgs e) => await RefreshAppsAsync();
     private async void SyncNow_Click(object sender, RoutedEventArgs e) => await _service.SyncOnceAsync();
 
@@ -85,6 +108,7 @@ public partial class MainWindow : Window
             return;
         _service.Unlink();
         AccountText.Text = "Not linked.";
+        RefreshTokenText();
         _logger.Info("Device unlinked by user.");
     }
 
