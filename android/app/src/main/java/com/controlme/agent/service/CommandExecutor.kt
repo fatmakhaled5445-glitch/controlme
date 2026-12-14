@@ -150,10 +150,32 @@ class CommandExecutor(private val context: Context) {
                     """{"ok":true,"package":"$pkg","locked":true,"permanent":true}"""
                 else """{"ok":true,"package":"$pkg","locked":true,"locked_until":"${Instant.ofEpochMilli(until)}"}"""
             }
-            // Protocol: without Device Owner these cannot be enforced;
-            // fail honestly instead of faking success.
-            CommandType.LOCK_DEVICE.name ->
-                error("ENFORCEMENT_UNAVAILABLE: LOCK_DEVICE needs Device Owner / device-admin, not provisioned")
+            // LOCK_DEVICE is real via Device Admin lockNow() (ported
+            // from the Claude ControlMe version, 2026-12-14 merge) —
+            // but only while the device owner keeps ControlMe enabled
+            // as a device admin. Otherwise fail honestly, never fake it.
+            CommandType.LOCK_DEVICE.name -> {
+                check(com.controlme.agent.receiver.DeviceAdminReceiver.lockNow(context)) {
+                    "ENFORCEMENT_UNAVAILABLE: Device Admin is not enabled on this device; " +
+                        "enable ControlMe in Settings > Security > Device admin apps"
+                }
+                """{"ok":true,"locked":true,"via":"device_admin"}"""
+            }
+            // Remote navigation via the Accessibility service the owner
+            // enabled for app blocking. Success only when the system
+            // confirms the global action ran.
+            CommandType.PRESS_HOME.name -> {
+                val service = AppBlocker.instance
+                    ?: error("ENFORCEMENT_UNAVAILABLE: Accessibility service is not enabled on this device")
+                check(service.pressHome()) { "PRESS_HOME was not performed by the system" }
+                """{"ok":true,"action":"home"}"""
+            }
+            CommandType.PRESS_BACK.name -> {
+                val service = AppBlocker.instance
+                    ?: error("ENFORCEMENT_UNAVAILABLE: Accessibility service is not enabled on this device")
+                check(service.pressBack()) { "PRESS_BACK was not performed by the system" }
+                """{"ok":true,"action":"back"}"""
+            }
             CommandType.UNLOCK_DEVICE.name ->
                 error("NOT_SUPPORTED: unlocking a secured device remotely is not possible; the user must unlock on the device")
             CommandType.STOP_SCREEN_SHARE.name -> {
