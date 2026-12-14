@@ -81,6 +81,8 @@ dependencies {
     // 2.0.0-RC1". Upgrade both together when Kotlin moves to 2.x.
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
+    // QR rendering for the pairing code (pure Java, tiny)
+    implementation("com.google.zxing:core:3.5.3")
 
     // Firebase Cloud Messaging — requires google-services.json (see README)
     implementation(platform("com.google.firebase:firebase-bom:33.1.2"))
