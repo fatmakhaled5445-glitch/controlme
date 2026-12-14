@@ -47,8 +47,21 @@ class AppBlocker : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         executor = CommandExecutor(this)
+        instance = this
         handler.postDelayed(recheck, RECHECK_INTERVAL_MS)
     }
+
+    /**
+     * Remote navigation (PRESS_HOME / PRESS_BACK commands, ported from
+     * the Claude ControlMe version in the 2026-12-14 merge). These run
+     * only while the device owner keeps this service enabled in
+     * Settings > Accessibility; [performGlobalAction] reports whether
+     * the action actually happened, and the executor acks success only
+     * on true.
+     */
+    fun pressHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
+
+    fun pressBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
@@ -73,10 +86,16 @@ class AppBlocker : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(recheck)
+        if (instance === this) instance = null
         super.onDestroy()
     }
 
     companion object {
         private const val RECHECK_INTERVAL_MS = 5_000L
+
+        /** The connected service, or null while Accessibility is off. */
+        @Volatile
+        var instance: AppBlocker? = null
+            private set
     }
 }
