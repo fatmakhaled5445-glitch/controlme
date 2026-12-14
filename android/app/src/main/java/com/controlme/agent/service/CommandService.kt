@@ -106,8 +106,11 @@ class CommandService : Service() {
         // persists them so enforcement survives offline periods).
         // A failed fetch (null) keeps the last synced rules; a
         // successful empty fetch replaces them.
-        runCatching { client.fetchAppRules() }
-            .getOrNull()?.let { rules -> runCatching { executor.syncBackendRules(rules) } }
+        runCatching { client.fetchRulesAndLimits() }
+            .getOrNull()?.let { (rules, limits) ->
+                runCatching { executor.syncBackendRules(rules) }
+                runCatching { executor.syncUsageLimits(limits) }
+            }
         // 2. Actionable commands, oldest first.
         val commands = runCatching { client.fetchActionableCommands() }
             .getOrElse { emptyList() }
@@ -146,6 +149,17 @@ class CommandService : Service() {
                 captureAndUploadFrame()
                 if (once) prefs.edit().putBoolean("screenshot_once", false).apply()
             }
+        }
+        // 5b. Usage upload (every 5 min, only with Usage Access). The
+        // "uploaded at" time is stored only after the engine confirmed,
+        // so the in-app screen never claims a send that did not land.
+        val sinceUsage = System.currentTimeMillis() - prefs.getLong("usage_upload_attempt_at", 0L)
+        if (sinceUsage > 5 * 60_000L && UsageTracker.hasAccess(this)) {
+            prefs.edit().putLong("usage_upload_attempt_at", System.currentTimeMillis()).apply()
+            val apps = UsageTracker.todayApps(this, forceFresh = true)
+            val landed = runCatching { client.uploadUsage(UsageTracker.todayString(), apps) }
+                .getOrDefault(false)
+            if (landed) prefs.edit().putLong("usage_uploaded_at", System.currentTimeMillis()).apply()
         }
         // 6. Heartbeat last, so last_seen_at reflects a completed cycle.
         val ok = runCatching { client.heartbeat() }.getOrDefault(false)
