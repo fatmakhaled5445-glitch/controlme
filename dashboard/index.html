@@ -450,7 +450,12 @@ async function startQr(){
         }catch{}
       }, 300);
     }
-  }catch{ toast("مش قادر أفتح الكاميرا — اكتبي الكود يدويًا.", true); }
+  }catch(e){
+    const name = e && e.name ? e.name : "";
+    if (name === "NotAllowedError") toast("الكاميرا مرفوضة — اسمحي للموقع باستخدام الكاميرا من إعدادات المتصفح، أو اكتبي الكود يدويًا.", true);
+    else if (name === "NotFoundError") toast("مش لاقي كاميرا على الجهاز ده — اكتبي الكود يدويًا.", true);
+    else toast("مش قادر أفتح الكاميرا (" + (name || "خطأ") + ") — اكتبي الكود يدويًا.", true);
+  }
 }
 function stopQr(){
   if (qrTimer) clearInterval(qrTimer); qrTimer = null;
