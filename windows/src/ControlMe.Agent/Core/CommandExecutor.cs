@@ -63,6 +63,10 @@ public sealed class CommandExecutor
                 // possible without the user's credentials — fail honestly.
                 CommandType.UnlockDevice => CommandResult.Fail(
                     "NOT_SUPPORTED: unlocking a secured Windows session remotely is not possible; the user must sign in on the device."),
+                // PRESS_HOME / PRESS_BACK are Android Accessibility
+                // navigation; Windows has no equivalent global action.
+                CommandType.PressHome or CommandType.PressBack => CommandResult.Fail(
+                    "NOT_SUPPORTED: PRESS_HOME/PRESS_BACK are Android-only commands."),
                 _ => CommandResult.Fail($"Unknown command type: {cmd.TypeRaw}"),
             };
         }
