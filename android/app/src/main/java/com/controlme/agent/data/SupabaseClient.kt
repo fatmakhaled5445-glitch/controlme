@@ -2,10 +2,15 @@ package com.controlme.agent.data
 
 import com.controlme.agent.BuildConfig
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import java.time.Instant
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -13,16 +18,21 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
 /**
- * Minimal Supabase REST client (PostgREST).
+ * ControlMe backend client via the command-engine Edge Function.
  *
- * No URL/key is hardcoded: both come from BuildConfig, injected from
- * local.properties (supabase.url / supabase.anon.key). See README.md.
- * Auth: the agent signs in with Supabase Auth (email/password) and sends the
- * user's access token as Bearer; the anon key is sent as `apikey`.
- * RLS on the backend guarantees a device only sees its own commands.
+ * Option B authentication: this device holds only its own device token
+ * (cm_live_…, pasted once on the home screen, Keystore-encrypted at
+ * rest — see DeviceTokenStore). It never holds the owner's credentials
+ * and never talks to PostgREST tables directly: poll, ack, heartbeat,
+ * rules and the FCM-token upload all go through command-engine, which
+ * verifies the token belongs to this device and acts with the service
+ * role behind RLS. The anon key is the Supabase gateway `apikey` only.
+ *
+ * Server URL/key come from BuildConfig (local.properties at build
+ * time); nothing is hardcoded.
  */
 class SupabaseClient(
-    private val accessTokenProvider: () -> String?,
+    private val deviceTokenProvider: () -> String?,
     private val baseUrl: String = BuildConfig.SUPABASE_URL,
     private val anonKey: String = BuildConfig.SUPABASE_ANON_KEY
 ) {
@@ -32,32 +42,45 @@ class SupabaseClient(
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    val isConfigured: Boolean get() = baseUrl.isNotBlank() && anonKey.isNotBlank()
+    /** Linked = server config present AND a device token saved. */
+    val isConfigured: Boolean
+        get() = baseUrl.isNotBlank() && anonKey.isNotBlank() && deviceTokenProvider() != null
 
     private fun request(path: String): Request.Builder =
         Request.Builder()
-            .url("$baseUrl/rest/v1/$path")
+            .url("$baseUrl/functions/v1/command-engine/$path")
             .header("apikey", anonKey)
-            .header("Authorization", "Bearer ${accessTokenProvider() ?: anonKey}")
+            .header("Authorization", "Bearer ${deviceTokenProvider() ?: anonKey}")
             .header("Content-Type", "application/json")
+
+    /** Executes a request and parses the JSON object body, or null on
+     * any failure (including 401 — a revoked token must read as a
+     * failed fetch, never as an empty result). */
+    private fun executeJson(req: Request): JsonObject? {
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            val body = resp.body?.string().orEmpty()
+            if (body.isBlank()) return null
+            return runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+        }
+    }
 
     /**
      * Fetch commands this device still has to act on: pending, plus
      * delivered/executing left behind by a run that stopped before the
-     * terminal ack (fetching only pending stranded those rows
-     * non-terminal forever, and the stored outcome could never be
-     * re-acked).
+     * terminal ack. The token names the device server-side, so no
+     * device_id is sent. Returns an empty list only on a successful
+     * fetch with nothing actionable... except the caller cannot tell
+     * failure from empty here — pollOnce treats a thrown/failed cycle
+     * via heartbeat failure, and commands simply retry next cycle.
      */
-    fun fetchActionableCommands(deviceId: String): List<Command> {
-        val req = request(
-            // command_status enum is lowercase; eq.Pending is rejected.
-            "commands?device_id=eq.$deviceId&status=in.(pending,delivered,executing)&order=created_at.asc&limit=20"
-        ).get().build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return emptyList()
-            val body = resp.body?.string().orEmpty()
-            if (body.isBlank()) return emptyList()
-            return json.decodeFromString(body)
+    fun fetchActionableCommands(): List<Command> {
+        val doc = executeJson(
+            request("commands?status=pending,delivered,executing").get().build()
+        ) ?: return emptyList()
+        val arr = doc["commands"]?.jsonArray ?: return emptyList()
+        return arr.mapNotNull {
+            runCatching { json.decodeFromJsonElement(Command.serializer(), it) }.getOrNull()
         }
     }
 
@@ -65,26 +88,23 @@ class SupabaseClient(
      * Fetch the current app rules for this device. Returns null when
      * the fetch failed (caller keeps enforcing the last synced rules);
      * an empty list is a real answer — the backend has no rules — and
-     * must replace the synced set, or deleting the last rule would
-     * never unblock the app here. Same contract as the Windows
-     * agent's FetchAppRulesAsync.
+     * must replace the synced set.
      */
-    fun fetchAppRules(deviceId: String): List<AppRule>? {
-        return runCatching {
-            val req = request("app_rules?device_id=eq.$deviceId&select=*").get().build()
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return null
-                val body = resp.body?.string().orEmpty()
-                if (body.isBlank()) return null
-                json.decodeFromString<List<AppRule>>(body)
-            }
-        }.getOrNull()
+    fun fetchAppRules(): List<AppRule>? {
+        val doc = executeJson(request("device/rules").get().build()) ?: return null
+        val arr = doc["rules"]?.jsonArray ?: return null
+        return arr.mapNotNull {
+            runCatching { json.decodeFromJsonElement(AppRule.serializer(), it) }.getOrNull()
+        }
     }
 
-    /** Post an acknowledgement: status transition + optional result/error. */
+    /**
+     * Post an acknowledgement through the engine. True only when the
+     * function confirms the transition (200); a 409 (rejected
+     * transition) or 401 (revoked token) is a false, so the stored
+     * outcome is kept and retried/reported honestly.
+     */
     fun ackCommand(commandId: String, ack: CommandAck): Boolean {
-        // result is a jsonb column: send the executor's JSON as an object,
-        // not as a quoted string.
         val obj = buildJsonObject {
             put("status", ack.status)
             ack.result?.let { r ->
@@ -93,61 +113,31 @@ class SupabaseClient(
             }
             ack.error?.let { put("error", it) }
         }
-        val body = obj.toString()
-            .toRequestBody("application/json".toMediaType())
-        // Ask PostgREST to return the updated row: a PATCH that RLS
-        // filters to zero rows still returns a success status, so the
-        // status code alone would claim an ack that never landed.
-        val req = request("commands?id=eq.$commandId")
-            .header("Prefer", "return=representation")
-            .patch(body).build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return false
-            val rows = resp.body?.string()?.trim().orEmpty()
-            return rows.startsWith("[") && rows != "[]"
-        }
+        val body = obj.toString().toRequestBody("application/json".toMediaType())
+        val req = request("commands/$commandId/ack").post(body).build()
+        http.newCall(req).execute().use { resp -> return resp.isSuccessful }
     }
 
     /**
-     * Uploads this device's FCM registration token so command-engine can
-     * wake the agent with a push instead of waiting for the next poll.
-     * Same zero-row rule as the heartbeat: returns true only when the
-     * updated row comes back, so an RLS-filtered PATCH (anon setup)
-     * never counts as uploaded and the caller retries next cycle.
+     * Uploads this device's FCM registration token so command-engine
+     * can wake the agent with a push. True only on the function's
+     * explicit {ok:true}; the caller retries each cycle until it lands.
      */
-    fun updateFcmToken(deviceId: String, token: String): Boolean {
-        val body = buildJsonObject {
-            put("fcm_token", token)
-        }.toString().toRequestBody("application/json".toMediaType())
-        val req = request("devices?id=eq.$deviceId")
-            .header("Prefer", "return=representation")
-            .patch(body).build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return false
-            val rows = resp.body?.string()?.trim().orEmpty()
-            return rows.startsWith("[") && rows != "[]"
-        }
+    fun updateFcmToken(token: String): Boolean {
+        val body = buildJsonObject { put("fcm_token", token) }
+            .toString().toRequestBody("application/json".toMediaType())
+        val doc = executeJson(request("device/fcm-token").post(body).build())
+            ?: return false
+        return doc["ok"]?.jsonPrimitive?.booleanOrNull == true
     }
 
-    /** Heartbeat: update last_seen_at so the dashboard shows the device online. */
-    fun heartbeat(deviceId: String): Boolean {
-        // "now()" as a JSON string is not a timestamptz and PostgREST
-        // rejects it; send a real ISO-8601 instant (and status, like
-        // the Windows agent).
-        val body = buildJsonObject {
-            put("status", "online")
-            put("last_seen_at", Instant.now().toString())
-        }.toString().toRequestBody("application/json".toMediaType())
-        // Same zero-row trap as the ack PATCH: a heartbeat RLS filters
-        // out still returns a success status, so require the updated
-        // row back before calling the device online.
-        val req = request("devices?id=eq.$deviceId")
-            .header("Prefer", "return=representation")
-            .patch(body).build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return false
-            val rows = resp.body?.string()?.trim().orEmpty()
-            return rows.startsWith("[") && rows != "[]"
-        }
+    /** Heartbeat via the engine: stamps this device online only for
+     * the token's own device. True only on {ok:true}. */
+    fun heartbeat(): Boolean {
+        val body = buildJsonObject { put("agent_version", "android-0.2.0") }
+            .toString().toRequestBody("application/json".toMediaType())
+        val doc = executeJson(request("device/heartbeat").post(body).build())
+            ?: return false
+        return doc["ok"]?.jsonPrimitive?.booleanOrNull == true
     }
 }
