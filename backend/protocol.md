@@ -142,9 +142,32 @@ Permission: `LOCK_DEVICE`
 ```json
 {}
 ```
-Android: requires Device Owner or device-admin lock; otherwise returns
-`failed` with `error: "ENFORCEMENT_UNAVAILABLE"`.
-Result: `{ "ok": true }`
+Android: locks via Device Admin `lockNow()` while the device owner keeps
+ControlMe enabled as a device admin (Settings > Security > Device admin
+apps; the agent's home screen deep-links there). Without it, returns
+`failed` with `error: "ENFORCEMENT_UNAVAILABLE: Device Admin is not enabled..."`.
+Windows: locks the session via `LockWorkStation` (Win+L equivalent).
+Result: `{ "ok": true, "locked": true, "via": "device_admin" }` (Android)
+
+### PRESS_HOME / PRESS_BACK — remote navigation (Android only)
+Permission: `PRESS_HOME` / `PRESS_BACK`
+```json
+{}
+```
+Android: performs the Accessibility global action (Home / Back) through
+the same service the owner enabled for app blocking. Success only when
+the system confirms the action ran; without the service, returns
+`failed` with `error: "ENFORCEMENT_UNAVAILABLE..."`. Windows returns
+`failed` with `error: "NOT_SUPPORTED: ... Android-only"`.
+Result: `{ "ok": true, "action": "home" }` / `{ "ok": true, "action": "back" }`
+
+Delivery note: after queueing a command for an Android device,
+command-engine sends a best-effort FCM data push (`{type:"command"}`) to
+wake the agent immediately; the push carries no payload and its result
+(`fcm: "sent"|"skipped"|"failed"` in the create response) never counts
+as delivery. Polling remains the fallback. FCM needs the
+`FCM_SERVICE_ACCOUNT_JSON` Edge Function secret and the device's
+`devices.fcm_token` (uploaded by the agent once device auth lands).
 
 ### UNLOCK_DEVICE — request unlock
 Permission: `UNLOCK_DEVICE`
