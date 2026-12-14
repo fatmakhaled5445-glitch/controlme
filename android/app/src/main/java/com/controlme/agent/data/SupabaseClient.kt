@@ -228,7 +228,7 @@ class SupabaseClient(
     /** Heartbeat via the engine: stamps this device online only for
      * the token's own device. True only on {ok:true}. */
     fun heartbeat(): Boolean {
-        val body = buildJsonObject { put("agent_version", "android-0.2.0") }
+        val body = buildJsonObject { put("agent_version", "android-" + BuildConfig.VERSION_NAME) }
             .toString().toRequestBody("application/json".toMediaType())
         val doc = executeJson(request("device/heartbeat").post(body).build())
             ?: return false
