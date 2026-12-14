@@ -49,6 +49,13 @@ class AppBlocker : AccessibilityService() {
         executor = CommandExecutor(this)
         instance = this
         handler.postDelayed(recheck, RECHECK_INTERVAL_MS)
+        // Resilience: if the command service was killed while this
+        // accessibility service stayed bound, restart polling. May be
+        // refused by background FGS rules on some Android versions;
+        // MainActivity.onCreate is the primary restart path.
+        if (com.controlme.agent.data.DeviceTokenStore.hasToken(this)) {
+            runCatching { CommandService.start(this) }
+        }
     }
 
     /**
