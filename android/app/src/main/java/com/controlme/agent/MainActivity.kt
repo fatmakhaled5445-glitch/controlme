@@ -90,6 +90,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         executor = CommandExecutor(this)
+        // A linked device must poll whenever the app is opened. The
+        // service can be killed by the OS/OEM battery manager while
+        // the UI still shows "linked"; without this, reopening the
+        // app never restarted polling and the device stayed offline.
+        if (DeviceTokenStore.hasToken(this)) {
+            runCatching { CommandService.start(this) }
+        }
         setContent { AgentApp() }
     }
 
@@ -412,8 +419,21 @@ class MainActivity : ComponentActivity() {
                         Text("ControlMe", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("متصل ✓", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
-                                Text("الجهاز مربوط بلوحة التحكم والأوامر بتوصل تلقائيًا.")
+                                val lastOk = prefs.getLong("last_server_ok_at", 0L)
+                                val fresh = lastOk > 0 && System.currentTimeMillis() - lastOk < 120_000L
+                                if (fresh) {
+                                    Text("متصل ✓", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
+                                    Text("الجهاز مربوط بلوحة التحكم والأوامر بتوصل تلقائيًا.")
+                                } else {
+                                    Text("مش واصل للخادم", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB91C1C))
+                                    Text("الجهاز مربوط، بس التطبيق مش عارف يوصل للخادم دلوقتي. اتأكد إن النت شغال على الموبايل، واستنى ثواني.")
+                                }
+                                if (lastOk > 0) {
+                                    Text(
+                                        "آخر اتصال ناجح بالخادم: " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale("ar", "EG")).format(java.util.Date(lastOk)),
+                                        color = Color.Gray, fontSize = 13.sp
+                                    )
+                                }
                                 val last = lastCmdLog()
                                 Text(
                                     if (last == null) "لسه مفيش أوامر اتنفذت."
