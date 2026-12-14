@@ -61,6 +61,26 @@ class SupabaseClient(
         }
     }
 
+    /**
+     * Fetch the current app rules for this device. Returns null when
+     * the fetch failed (caller keeps enforcing the last synced rules);
+     * an empty list is a real answer — the backend has no rules — and
+     * must replace the synced set, or deleting the last rule would
+     * never unblock the app here. Same contract as the Windows
+     * agent's FetchAppRulesAsync.
+     */
+    fun fetchAppRules(deviceId: String): List<AppRule>? {
+        return runCatching {
+            val req = request("app_rules?device_id=eq.$deviceId&select=*").get().build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank()) return null
+                json.decodeFromString<List<AppRule>>(body)
+            }
+        }.getOrNull()
+    }
+
     /** Post an acknowledgement: status transition + optional result/error. */
     fun ackCommand(commandId: String, ack: CommandAck): Boolean {
         // result is a jsonb column: send the executor's JSON as an object,
