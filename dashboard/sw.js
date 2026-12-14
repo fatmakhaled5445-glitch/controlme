@@ -1,7 +1,7 @@
 // ControlMe dashboard service worker: caches the app shell so the
 // installed PWA opens instantly; API calls always go to the network
 // (device state must never come from a stale cache).
-const CACHE = "controlme-shell-v1";
+const CACHE = "controlme-shell-v2";
 const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/download-qr.png"];
 
 self.addEventListener("install", (e) => {
