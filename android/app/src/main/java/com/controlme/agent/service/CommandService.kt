@@ -148,7 +148,8 @@ class CommandService : Service() {
             }
         }
         // 6. Heartbeat last, so last_seen_at reflects a completed cycle.
-        runCatching { client.heartbeat() }
+        val ok = runCatching { client.heartbeat() }.getOrDefault(false)
+        if (ok) prefs.edit().putLong("last_server_ok_at", System.currentTimeMillis()).apply()
     }
 
     private fun captureAndUploadFrame() {
