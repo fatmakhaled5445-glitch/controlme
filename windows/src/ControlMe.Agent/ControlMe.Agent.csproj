@@ -14,6 +14,7 @@
          Main collides with it (CS0017). -->
     <StartupObject>ControlMe.Agent.Program</StartupObject>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>ControlMe.Agent</AssemblyName>
     <RootNamespace>ControlMe.Agent</RootNamespace>
     <!-- Only use the icon when the file actually exists; a missing
@@ -24,10 +25,18 @@
          Core/AppBlocker.cs and README.md). -->
   </PropertyGroup>
 
+  <!-- WinForms is only for the tray NotifyIcon (fully qualified in
+       MainWindow); its global using would make Application/Timer/
+       MessageBox ambiguous across the WPF code. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.8" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
   </ItemGroup>
 
   <ItemGroup>
