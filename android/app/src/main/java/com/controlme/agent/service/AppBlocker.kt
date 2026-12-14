@@ -125,6 +125,7 @@ class AppBlocker : AccessibilityService() {
         val intent = Intent(this, BlockedActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra(BlockedActivity.EXTRA_PACKAGE, pkg)
+            putExtra(BlockedActivity.EXTRA_REASON, if (executor.isLimitReached(pkg)) "limit" else "rule")
         }
         startActivity(intent)
     }
