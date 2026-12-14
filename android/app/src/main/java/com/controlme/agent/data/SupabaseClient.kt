@@ -108,6 +108,27 @@ class SupabaseClient(
         }
     }
 
+    /**
+     * Uploads this device's FCM registration token so command-engine can
+     * wake the agent with a push instead of waiting for the next poll.
+     * Same zero-row rule as the heartbeat: returns true only when the
+     * updated row comes back, so an RLS-filtered PATCH (anon setup)
+     * never counts as uploaded and the caller retries next cycle.
+     */
+    fun updateFcmToken(deviceId: String, token: String): Boolean {
+        val body = buildJsonObject {
+            put("fcm_token", token)
+        }.toString().toRequestBody("application/json".toMediaType())
+        val req = request("devices?id=eq.$deviceId")
+            .header("Prefer", "return=representation")
+            .patch(body).build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return false
+            val rows = resp.body?.string()?.trim().orEmpty()
+            return rows.startsWith("[") && rows != "[]"
+        }
+    }
+
     /** Heartbeat: update last_seen_at so the dashboard shows the device online. */
     fun heartbeat(deviceId: String): Boolean {
         // "now()" as a JSON string is not a timestamptz and PostgREST
