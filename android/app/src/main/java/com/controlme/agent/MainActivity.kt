@@ -268,20 +268,7 @@ class MainActivity : ComponentActivity() {
                     why = "بيخلي أمر قفل الشاشة يشتغل. تقدر تلغيه في أي وقت من الإعدادات.",
                     done = deviceAdmin,
                     buttonText = "تفعيل مسؤول الجهاز"
-                ) {
-                    startActivity(
-                        Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                            putExtra(
-                                DevicePolicyManager.EXTRA_DEVICE_ADMIN,
-                                DeviceAdminReceiver.component(this@MainActivity)
-                            )
-                            putExtra(
-                                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                "ControlMe بيستخدم مسؤول الجهاز لقفل الشاشة بس عند وصول أمر قفل. تقدر تلغيه في أي وقت من الإعدادات."
-                            )
-                        }
-                    )
-                }
+                ) { openDeviceAdmin() }
                 5 -> PermissionStep(
                     title = "استثناء من توفير البطارية",
                     why = "من غيره، أجهزة شاومي وسامسونج وأوبو ممكن تقفل التطبيق في الخلفية والأوامر تتأخر. دوس الزرار واختار «سماح».",
@@ -463,18 +450,7 @@ class MainActivity : ComponentActivity() {
                             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                         }
                         PermissionRow(deviceAdmin, "مسؤول الجهاز", "لقفل الشاشة عن بُعد.", "تفعيل مسؤول الجهاز") {
-                            startActivity(
-                                Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                                    putExtra(
-                                        DevicePolicyManager.EXTRA_DEVICE_ADMIN,
-                                        DeviceAdminReceiver.component(this@MainActivity)
-                                    )
-                                    putExtra(
-                                        DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                        "ControlMe بيستخدم مسؤول الجهاز لقفل الشاشة بس عند وصول أمر قفل. تقدر تلغيه في أي وقت من الإعدادات."
-                                    )
-                                }
-                            )
+                            openDeviceAdmin()
                         }
                     }
                     2 -> {
@@ -640,6 +616,30 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun lastCmdLog(): Triple<String, Boolean, String>? = cmdLog().lastOrNull()
+
+    /** Open the system "activate device admin" screen. Some OEMs
+     * silently swallow ACTION_ADD_DEVICE_ADMIN, so fall back to the
+     * security settings list (Device admin apps) instead of a dead tap. */
+    private fun openDeviceAdmin() {
+        val direct = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, DeviceAdminReceiver.component(this@MainActivity))
+            putExtra(
+                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                "ControlMe بيستخدم مسؤول الجهاز لقفل الشاشة بس عند وصول أمر قفل. تقدر تلغيه في أي وقت من الإعدادات."
+            )
+        }
+        if (runCatching { startActivity(direct) }.isSuccess) return
+        val opened = runCatching {
+            startActivity(Intent("android.settings.DEVICE_ADMIN_SETTINGS"))
+        }.isSuccess || runCatching {
+            startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+        }.isSuccess
+        android.widget.Toast.makeText(
+            this,
+            if (opened) "دور على «تطبيقات مسؤول الجهاز» وفعّل ControlMe" else "افتح الإعدادات ← الأمان ← تطبيقات مسؤول الجهاز وفعّل ControlMe",
+            android.widget.Toast.LENGTH_LONG
+        ).show()
+    }
 
     private fun isBatteryExempt(): Boolean {
         val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
