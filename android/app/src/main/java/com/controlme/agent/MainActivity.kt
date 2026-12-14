@@ -374,15 +374,22 @@ class MainActivity : ComponentActivity() {
             consent = prefs.getBoolean("screen_share_consent", false)
         }
         OnResume { refresh() }
+        // Permission states can change in Settings while this screen is
+        // visible (e.g. Device Admin activated manually): re-check
+        // periodically and on every tab switch so the UI never lies.
+        LaunchedEffect(tab) { refresh() }
+        LaunchedEffect(Unit) {
+            while (true) { delay(2_000); refresh() }
+        }
 
         Scaffold(
             bottomBar = {
                 NavigationBar {
-                    listOf("الرئيسية", "الصلاحيات", "السجل", "الإعدادات").forEachIndexed { i, label ->
+                    listOf("الرئيسية", "الصلاحيات", "الإعدادات").forEachIndexed { i, label ->
                         NavigationBarItem(
                             selected = tab == i,
                             onClick = { tab = i },
-                            icon = { Text(listOf("🏠", "🔐", "🧾", "⚙️")[i]) },
+                            icon = { Text(listOf("🏠", "🔐", "⚙️")[i]) },
                             label = { Text(label) }
                         )
                     }
@@ -420,18 +427,6 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        if (consent) {
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("مشاركة الشاشة مفعّلة", fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
-                                    Text("لوحة التحكم تقدر تطلب تشوف الشاشة. تقدر توقفها دلوقتي:", color = Color.Gray)
-                                    Button(onClick = {
-                                        prefs.edit().putBoolean("screen_share_consent", false).apply()
-                                        consent = false
-                                    }) { Text("إيقاف مشاركة الشاشة") }
-                                }
-                            }
-                        }
                         if (!accessibility || !usageAccess || !deviceAdmin) {
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp)) {
@@ -451,27 +446,6 @@ class MainActivity : ComponentActivity() {
                         }
                         PermissionRow(deviceAdmin, "مسؤول الجهاز", "لقفل الشاشة عن بُعد.", "تفعيل مسؤول الجهاز") {
                             openDeviceAdmin()
-                        }
-                    }
-                    2 -> {
-                        Text("سجل الأوامر", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("كل اللي اتطلب من الجهاز ده واتنفذ عليه — للشفافية الكاملة مع صاحب الجهاز.", color = Color.Gray)
-                        val log = cmdLog()
-                        if (log.isEmpty()) Text("لسه مفيش أوامر اتنفذت.", color = Color.Gray)
-                        log.asReversed().forEach { (type, ok, time) ->
-                            Card(Modifier.fillMaxWidth()) {
-                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(cmdLabel(type), fontWeight = FontWeight.Bold)
-                                        Text(time, color = Color.Gray, fontSize = 13.sp)
-                                    }
-                                    Text(
-                                        if (ok) "اتنفذ ✓" else "فشل",
-                                        color = if (ok) Color(0xFF15803D) else Color(0xFFB91C1C),
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
                         }
                     }
                     else -> {
