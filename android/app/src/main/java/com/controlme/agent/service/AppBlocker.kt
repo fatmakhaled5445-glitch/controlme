@@ -61,6 +61,37 @@ class AppBlocker : AccessibilityService() {
      */
     fun pressHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
 
+    /** Capture the screen as JPEG bytes via the accessibility
+     * screenshot API (Android 11+). Callback gets null on failure.
+     * Used only during a consented screen-share session. */
+    fun captureJpeg(onResult: (ByteArray?) -> Unit) {
+        if (android.os.Build.VERSION.SDK_INT < 30) { onResult(null); return }
+        runCatching {
+            takeScreenshot(
+                android.view.Display.DEFAULT_DISPLAY,
+                { it.run() },
+                object : TakeScreenshotCallback {
+                    override fun onSuccess(result: ScreenshotResult) {
+                        val bmp = android.graphics.Bitmap.wrapHardwareBuffer(
+                            result.hardwareBuffer, result.colorSpace
+                        )?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                        result.hardwareBuffer.close()
+                        if (bmp == null) { onResult(null); return }
+                        val scaled = if (bmp.width > 720) {
+                            android.graphics.Bitmap.createScaledBitmap(
+                                bmp, 720, bmp.height * 720 / bmp.width, true
+                            )
+                        } else bmp
+                        val out = java.io.ByteArrayOutputStream()
+                        scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 55, out)
+                        onResult(out.toByteArray())
+                    }
+                    override fun onFailure(errorCode: Int) = onResult(null)
+                }
+            )
+        }.onFailure { onResult(null) }
+    }
+
     fun pressBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
