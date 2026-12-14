@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ControlMe — لوحة التحكم</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#14532d">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <style>
   :root{--bg:#0f172a;--card:#1e293b;--card2:#16213a;--line:#334155;--text:#e2e8f0;--muted:#94a3b8;--accent:#14b8a6;--accent-t:#04211d;--bad:#f87171;--ok:#4ade80;--warn:#fbbf24;--input:#0b1220}
   html[data-theme="light"]{--bg:#f1f5f9;--card:#ffffff;--card2:#f8fafc;--line:#e2e8f0;--text:#0f172a;--muted:#64748b;--accent:#0d9488;--accent-t:#ffffff;--bad:#dc2626;--ok:#16a34a;--warn:#d97706;--input:#ffffff}
@@ -148,6 +152,17 @@
           <label class="switch"><input type="checkbox" id="themeSwitch"><span></span></label>
         </div>
         <div style="margin-top:14px"><button class="danger" id="logoutBtn" type="button">تسجيل الخروج</button></div>
+      </div>
+      <div class="card">
+        <h3>التنبيهات</h3>
+        <div class="row" style="justify-content:space-between">
+          <span>نبّهني لما جهاز يفصل أو أمر يفشل</span>
+          <label class="switch"><input type="checkbox" id="notifySwitch"><span></span></label>
+        </div>
+        <label for="offlineMins">اعتبر الجهاز فاصل بعد (دقيقة من غير ظهور)</label>
+        <input id="offlineMins" type="number" min="1" max="240" value="10">
+        <div style="margin-top:12px"><button class="secondary hidden" id="installBtn" type="button">تثبيت اللوحة كتطبيق على الموبايل</button></div>
+        <p class="muted">التنبيهات بتشتغل واللوحة مفتوحة أو مثبّتة كتطبيق. أول مرة هتحتاجي تسمحي بالإشعارات من المتصفح.</p>
       </div>
       <div class="card">
         <h3>متقدم</h3>
@@ -367,7 +382,15 @@ document.querySelectorAll("#tabbar button").forEach(b => b.onclick = () => {
 // ---------- pairing ----------
 $("pairBtn").onclick = () => {
   openModal(`<h3>ربط جهاز جديد</h3>
-    <p class="muted">افتحي تطبيق ControlMe على الجهاز، هيظهر كود من ٦ أرقام. اكتبيه هنا واكتبي اسم للجهاز.</p>
+    <p class="muted">الخطوة ١ من ٣: نزّلي التطبيق على الجهاز</p>
+    <div style="text-align:center">
+      <img src="/download-qr.png" alt="QR" style="width:170px;height:170px;background:#fff;padding:8px;border-radius:12px">
+      <p class="muted">امسحي الـ QR بكاميرا الجهاز، أو افتحي صفحة التنزيل عليه:</p>
+      <a href="/download" target="_blank" rel="noopener"><button class="secondary" type="button" style="width:100%">صفحة تنزيل التطبيق</button></a>
+      <button class="grow" id="pairStep2" type="button" style="width:100%;margin-top:10px">التطبيق اتثبت — اكتب الكود</button>
+    </div>
+    <div id="pairStep2Box" class="hidden">
+    <p class="muted">الخطوة ٢ من ٣: افتحي تطبيق ControlMe على الجهاز، هيظهر كود من ٦ أرقام. اكتبيه هنا واكتبي اسم للجهاز. الخطوة ٣: الموافقة من الجهاز نفسه.</p>
     <label>الكود</label>
     <input id="pairCode" class="codeinput" inputmode="numeric" maxlength="6" placeholder="••••••">
     <div style="margin-top:8px"><button class="secondary" id="qrBtn" type="button" style="width:100%">مسح QR بالكاميرا</button></div>
@@ -375,7 +398,9 @@ $("pairBtn").onclick = () => {
     <label>اسم الجهاز</label>
     <input id="pairName" placeholder="مثال: موبايل خطيبي">
     <div class="row" style="margin-top:14px"><button class="grow" id="pairGo" type="button">ربط</button>
-    <button class="secondary grow" id="pairCancel" type="button">إلغاء</button></div>`);
+    <button class="secondary grow" id="pairCancel" type="button">إلغاء</button></div>
+    </div>`);
+  $("pairStep2").onclick = () => { $("pairStep2Box").classList.remove("hidden"); $("pairStep2").classList.add("hidden"); };
   $("pairCancel").onclick = closeModal;
   $("pairGo").onclick = doClaim;
   $("qrBtn").onclick = startQr;
@@ -448,6 +473,7 @@ async function loadAll(){
     devices = r.data || [];
     renderDeviceList();
     checkPairWatch();
+    checkDeviceAlerts();
     if (currentDeviceId){
       const d = devices.find(x => x.id === currentDeviceId);
       if (d){ updateDeviceHeader(d); loadCommands(); loadRules(); pollAppsCommand(); }
@@ -749,6 +775,69 @@ window.revokeToken = (deviceId, tokenId) => confirmModal("إلغاء التوك�
 
 // ---------- boot ----------
 checkConn();
+// ---------- PWA + notifications ----------
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+let deferredInstall = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault(); deferredInstall = e;
+  $("installBtn").classList.remove("hidden");
+});
+$("installBtn").onclick = async () => {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  await deferredInstall.userChoice;
+  deferredInstall = null;
+  $("installBtn").classList.add("hidden");
+};
+
+const notifyOn = () => localStorage.getItem("cm_notify") === "1";
+$("notifySwitch").checked = notifyOn();
+$("offlineMins").value = localStorage.getItem("cm_offline_mins") || "10";
+$("notifySwitch").onchange = async () => {
+  localStorage.setItem("cm_notify", $("notifySwitch").checked ? "1" : "0");
+  if ($("notifySwitch").checked && "Notification" in window && Notification.permission === "default")
+    await Notification.requestPermission();
+};
+$("offlineMins").onchange = () =>
+  localStorage.setItem("cm_offline_mins", String(Math.max(1, Number($("offlineMins").value) || 10)));
+
+function notify(title, body){
+  toast(body);
+  if (notifyOn() && "Notification" in window && Notification.permission === "granted")
+    new Notification(title, { body, icon: "/icon-192.png" });
+}
+
+const offlineNotified = new Set();
+function checkDeviceAlerts(){
+  const mins = Math.max(1, Number(localStorage.getItem("cm_offline_mins") || "10"));
+  for (const d of devices){
+    if (!d.last_seen_at) continue;
+    const ageMin = (Date.now() - new Date(d.last_seen_at).getTime()) / 60000;
+    if (ageMin > mins && !offlineNotified.has(d.id)){
+      offlineNotified.add(d.id);
+      notify("ControlMe", `جهاز «${d.name}» فصل من أكتر من ${mins} دقيقة.`);
+    } else if (ageMin <= mins){
+      offlineNotified.delete(d.id);
+    }
+  }
+}
+
+async function checkFailedCommands(){
+  if (!session) return;
+  const seen = new Set(JSON.parse(localStorage.getItem("cm_failed_seen") || "[]"));
+  const r = await api("/rest/v1/commands?select=id,type,device_id,error,created_at&status=eq.failed&order=created_at.desc&limit=10");
+  if (!r.ok) return;
+  let changed = false;
+  for (const c of (r.data || [])){
+    if (seen.has(c.id)) continue;
+    seen.add(c.id); changed = true;
+    const d = devices.find(x => x.id === c.device_id);
+    notify("ControlMe", `أمر ${CMD_LABEL[c.type] || c.type} فشل على «${d ? d.name : "جهاز"}».`);
+  }
+  if (changed) localStorage.setItem("cm_failed_seen", JSON.stringify([...seen].slice(-50)));
+}
+setInterval(checkFailedCommands, 30000);
+
 setInterval(checkConn, 30000);
 try{
   const saved = JSON.parse(localStorage.getItem("cm_session") || "null");
