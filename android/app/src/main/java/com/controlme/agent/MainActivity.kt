@@ -58,8 +58,10 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AgentScreen() {
         val prefs = getSharedPreferences("controlme", Context.MODE_PRIVATE)
-        val deviceId = remember { prefs.getString("device_id", null) }
-        val linked = deviceId != null
+        var linked by remember {
+            mutableStateOf(com.controlme.agent.data.DeviceTokenStore.hasToken(this@MainActivity))
+        }
+        var tokenInput by remember { mutableStateOf("") }
         var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
         var consent by remember {
             mutableStateOf(prefs.getBoolean("screen_share_consent", false))
@@ -80,17 +82,34 @@ class MainActivity : ComponentActivity() {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
-                        Text("Status: ${if (linked) "Linked — $deviceId" else "Not linked"}")
+                        Text("Status: ${if (linked) "Linked (device token saved)" else "Not linked"}")
                         Text("Usage access: ${if (usageAccess) "granted" else "NOT granted"}")
                         Text("Device Admin (device lock): ${if (deviceAdmin) "enabled" else "NOT enabled"}")
                         Text("Screen-share consent: ${if (consent) "allowed" else "off"}")
                     }
                 }
                 if (!linked) {
-                    Text("Link this device from the dashboard (QR code / temporary code). " +
-                        "Linking requires your explicit approval on this screen.")
-                    Button(onClick = { /* TODO: QR/link-code enrolment flow */ }) {
-                        Text("Link device (TODO)")
+                    Text("Link this device: in the ControlMe Dashboard open this " +
+                        "device's card, create a device token, then paste it here. " +
+                        "The token is stored encrypted on this device only.")
+                    androidx.compose.material3.OutlinedTextField(
+                        value = tokenInput,
+                        onValueChange = { tokenInput = it },
+                        label = { Text("Device token (cm_live_…)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(onClick = {
+                        val token = tokenInput.trim()
+                        if (token.startsWith("cm_live_")) {
+                            com.controlme.agent.data.DeviceTokenStore
+                                .save(this@MainActivity, token)
+                            tokenInput = ""
+                            linked = true
+                            CommandService.start(this@MainActivity)
+                        }
+                    }) {
+                        Text("Save token & link device")
                     }
                 } else {
                     Button(onClick = { CommandService.start(this@MainActivity) }) {
