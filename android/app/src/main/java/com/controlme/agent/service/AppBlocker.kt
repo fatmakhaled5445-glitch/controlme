@@ -65,7 +65,12 @@ class AppBlocker : AccessibilityService() {
      * screenshot API (Android 11+). Callback gets null on failure.
      * Used only during a consented screen-share session. */
     fun captureJpeg(onResult: (ByteArray?) -> Unit) {
-        if (android.os.Build.VERSION.SDK_INT < 30) { onResult(null); return }
+        val prefs = getSharedPreferences("controlme", android.content.Context.MODE_PRIVATE)
+        fun fail(reason: String) {
+            prefs.edit().putString("screen_last_error", reason).apply()
+            onResult(null)
+        }
+        if (android.os.Build.VERSION.SDK_INT < 30) { fail("android_too_old"); return }
         runCatching {
             takeScreenshot(
                 android.view.Display.DEFAULT_DISPLAY,
@@ -76,7 +81,7 @@ class AppBlocker : AccessibilityService() {
                             result.hardwareBuffer, result.colorSpace
                         )?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
                         result.hardwareBuffer.close()
-                        if (bmp == null) { onResult(null); return }
+                        if (bmp == null) { fail("bitmap_null"); return }
                         val scaled = if (bmp.width > 720) {
                             android.graphics.Bitmap.createScaledBitmap(
                                 bmp, 720, bmp.height * 720 / bmp.width, true
@@ -84,12 +89,16 @@ class AppBlocker : AccessibilityService() {
                         } else bmp
                         val out = java.io.ByteArrayOutputStream()
                         scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 55, out)
+                        prefs.edit()
+                            .remove("screen_last_error")
+                            .putLong("screen_last_frame_at", System.currentTimeMillis())
+                            .apply()
                         onResult(out.toByteArray())
                     }
-                    override fun onFailure(errorCode: Int) = onResult(null)
+                    override fun onFailure(errorCode: Int) = fail("capture_failed_$errorCode")
                 }
             )
-        }.onFailure { onResult(null) }
+        }.onFailure { fail("capture_exception") }
     }
 
     fun pressBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
