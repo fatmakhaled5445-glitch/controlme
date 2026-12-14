@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تنزيل ControlMe</title>
+<meta name="theme-color" content="#14532d">
+<link rel="icon" href="/icon-192.png">
+<style>
+  :root{--bg:#0f172a;--card:#1e293b;--line:#334155;--tx:#f1f5f9;--mut:#94a3b8;--acc:#22c55e;--warn:#fbbf24}
+  @media (prefers-color-scheme: light){:root{--bg:#f8fafc;--card:#fff;--line:#e2e8f0;--tx:#0f172a;--mut:#64748b}}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--tx);line-height:1.7}
+  .wrap{max-width:640px;margin:0 auto;padding:24px 16px 48px}
+  h1{font-size:26px;margin:8px 0 4px}
+  .sub{color:var(--mut)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-top:18px}
+  .btn{display:block;text-align:center;background:var(--acc);color:#052e16;font-weight:700;font-size:18px;
+       padding:14px;border-radius:12px;text-decoration:none;margin-top:12px}
+  .btn.alt{background:transparent;color:var(--acc);border:2px solid var(--acc)}
+  .btn small{display:block;font-weight:400;font-size:13px;opacity:.8}
+  .qr{text-align:center}
+  .qr img{width:200px;height:200px;background:#fff;padding:10px;border-radius:12px}
+  .step{display:flex;gap:12px;margin-top:14px}
+  .num{flex:0 0 32px;height:32px;border-radius:50%;background:var(--acc);color:#052e16;font-weight:700;
+       display:flex;align-items:center;justify-content:center}
+  .phone{border:2px solid var(--line);border-radius:20px;padding:14px 12px;margin-top:10px;background:var(--bg)}
+  .phone .bar{height:8px;border-radius:4px;background:var(--line);margin:8px 0}
+  .phone .bar.hot{background:var(--warn)}
+  .phone .bar.green{background:var(--acc)}
+  .note{border-inline-start:4px solid var(--warn);padding:6px 12px;margin-top:12px;color:var(--mut)}
+  .detected{outline:3px solid var(--acc)}
+  h2{font-size:20px;margin:0 0 6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>تنزيل ControlMe</h1>
+  <p class="sub">التطبيق اللي بيتركب على الجهاز المُدار (موبايل أو تابلت أو لابتوب). بعد التثبيت هيظهر كود ربط — اكتبه في لوحة التحكم ووافق من الجهاز.</p>
+
+  <div class="card">
+    <h2>اختر جهازك</h2>
+    <a class="btn" id="btnAndroid" href="https://github.com/fatmakhaled5445-glitch/controlme/releases/latest/download/controlme.apk">
+      📱 تنزيل للأندرويد<small>controlme.apk — للموبايل والتابلت</small>
+    </a>
+    <a class="btn alt" id="btnWindows" href="https://github.com/fatmakhaled5445-glitch/controlme/releases/latest/download/controlme-setup.exe">
+      💻 تنزيل للويندوز<small>controlme-setup.exe — للابتوب والكمبيوتر</small>
+    </a>
+    <p class="sub" id="detectNote"></p>
+  </div>
+
+  <div class="card qr">
+    <h2>افتح الصفحة دي على الموبايل</h2>
+    <img src="/download-qr.png" alt="QR لصفحة التنزيل">
+    <p class="sub">امسح الـ QR بكاميرا الموبايل عشان تنزّل التطبيق عليه مباشرة.</p>
+  </div>
+
+  <div class="card">
+    <h2>تثبيت الأندرويد — لو ظهر تحذير</h2>
+    <div class="step"><div class="num">١</div><div>نزّل الملف وافتحه. لو ظهر «التثبيت من مصادر غير معروفة»، دوس <b>الإعدادات</b> وفعّل «السماح من هذا المصدر».</div></div>
+    <div class="phone">
+      <div class="bar" style="width:60%"></div>
+      <div class="bar hot" style="width:85%"></div>
+      <div class="bar" style="width:40%"></div>
+      <p style="margin:4px 0" class="sub">«تم حظر التطبيق» من Play Protect؟ دوس «مزيد من التفاصيل» ثم «التثبيت على أي حال».</p>
+      <div class="bar green" style="width:55%"></div>
+    </div>
+    <div class="step"><div class="num">٢</div><div>لو إمكانية الوصول اترفضت: الإعدادات ← التطبيقات ← ControlMe ← التلات نقط ← «السماح بالإعدادات المقيدة»، وبعدين فعّلها من التطبيق.</div></div>
+    <div class="step"><div class="num">٣</div><div>افتح التطبيق وكمّل خطوات الربط والصلاحيات لحد «خلصنا ✓».</div></div>
+  </div>
+
+  <div class="card">
+    <h2>تثبيت الويندوز — تحذير SmartScreen</h2>
+    <div class="step"><div class="num">١</div><div>شغّل <b>controlme-setup.exe</b>. لو ظهرت شاشة زرقاء «Windows protected your PC»، دوس <b>More info</b> ثم <b>Run anyway</b>.</div></div>
+    <div class="note">التحذير ده بيظهر لأن البرنامج جديد ولسه مش موقّع بشهادة تجارية — مش معناه إن فيه فيروس. المثبّت بيحط البرنامج في حسابك بس ومش محتاج صلاحيات مدير.</div>
+    <div class="step"><div class="num">٢</div><div>لو سأل عن الشبكة (Firewall) اختار <b>Allow</b> عشان يقدر يوصل للخادم.</div></div>
+    <div class="step"><div class="num">٣</div><div>هيظهر كود الربط — اكتبه في اللوحة ووافق من النافذة.</div></div>
+  </div>
+
+  <p class="sub" style="text-align:center;margin-top:24px">
+    لوحة التحكم: <a href="/" style="color:var(--acc)">controlme-dashboard.vercel.app</a>
+  </p>
+</div>
+<script>
+  // Auto-detect: highlight the matching download button.
+  const ua = navigator.userAgent || "";
+  const isAndroid = /Android/i.test(ua);
+  const isWindows = /Windows/i.test(ua);
+  const note = document.getElementById("detectNote");
+  if (isAndroid) {
+    document.getElementById("btnAndroid").classList.add("detected");
+    note.textContent = "شكله جهاز أندرويد — الزرار الأول هو المناسب لك.";
+  } else if (isWindows) {
+    document.getElementById("btnWindows").classList.add("detected");
+    note.textContent = "شكله ويندوز — زرار الويندوز هو المناسب لك.";
+  }
+</script>
+</body>
+</html>
