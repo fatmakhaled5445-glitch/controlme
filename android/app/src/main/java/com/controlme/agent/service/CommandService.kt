@@ -53,9 +53,11 @@ class CommandService : Service() {
     override fun onCreate() {
         super.onCreate()
         prefs = getSharedPreferences("controlme", Context.MODE_PRIVATE)
-        // TODO: replace with a real token store (EncryptedSharedPreferences)
-        // populated by the Supabase Auth sign-in flow.
-        client = SupabaseClient(accessTokenProvider = { prefs.getString("access_token", null) })
+        // Option B: the device token (pasted once on the home screen,
+        // Keystore-encrypted) is this device's only credential.
+        client = SupabaseClient(
+            deviceTokenProvider = { com.controlme.agent.data.DeviceTokenStore.load(this) }
+        )
         executor = CommandExecutor(this)
         startForeground(1, notification("ControlMe agent is running"))
     }
@@ -76,16 +78,18 @@ class CommandService : Service() {
     }
 
     private fun pollOnce() {
-        val deviceId = prefs.getString("device_id", null) ?: return
+        // The device token names this device server-side; without one
+        // the agent is not linked yet and stays quiet (the home screen
+        // asks for the token). Pasting it takes effect next cycle.
         if (!client.isConfigured) return
         // 1. App rules (backend is source of truth; the executor
         // persists them so enforcement survives offline periods).
         // A failed fetch (null) keeps the last synced rules; a
         // successful empty fetch replaces them.
-        runCatching { client.fetchAppRules(deviceId) }
+        runCatching { client.fetchAppRules() }
             .getOrNull()?.let { rules -> runCatching { executor.syncBackendRules(rules) } }
         // 2. Actionable commands, oldest first.
-        val commands = runCatching { client.fetchActionableCommands(deviceId) }
+        val commands = runCatching { client.fetchActionableCommands() }
             .getOrElse { emptyList() }
         for (cmd in commands) execute(cmd)
         // 3. FCM token upload (best-effort): command-engine can only
@@ -95,14 +99,14 @@ class CommandService : Service() {
         // and starts landing once device auth (A/B) is in place.
         val fcmToken = prefs.getString("fcm_token", null)
         if (fcmToken != null && prefs.getString("fcm_token_uploaded", null) != fcmToken) {
-            val landed = runCatching { client.updateFcmToken(deviceId, fcmToken) }
+            val landed = runCatching { client.updateFcmToken(fcmToken) }
                 .getOrDefault(false)
             if (landed) {
                 prefs.edit().putString("fcm_token_uploaded", fcmToken).apply()
             }
         }
         // 4. Heartbeat last, so last_seen_at reflects a completed cycle.
-        runCatching { client.heartbeat(deviceId) }
+        runCatching { client.heartbeat() }
     }
 
     private fun execute(cmd: Command) {
