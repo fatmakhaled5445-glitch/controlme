@@ -20,9 +20,12 @@ class FcmService : FirebaseMessagingService() {
     }
 
     override fun onNewToken(token: String) {
-        // TODO: send the token to Supabase (devices.fcm_token) so the backend
-        // can target this device. Requires an authenticated session.
+        // Store the token and wake the poll loop: CommandService uploads
+        // it to devices.fcm_token on its next cycle (and retries until
+        // the upload verifiably lands — it needs the device-auth
+        // session, so under anon-only RLS it stays pending, honestly).
         getSharedPreferences("controlme", Context.MODE_PRIVATE)
             .edit().putString("fcm_token", token).apply()
+        CommandService.start(this)
     }
 }
