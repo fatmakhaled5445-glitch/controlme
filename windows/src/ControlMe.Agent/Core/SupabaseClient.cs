@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -27,6 +28,15 @@ namespace ControlMe.Agent.Core;
 /// </summary>
 public sealed class SupabaseClient : IDisposable
 {
+    /// <summary>Real version of this build ("windows-0.3.3"), read from the
+    /// assembly so the dashboard never shows a stale hardcoded number.</summary>
+    public static readonly string AgentVersion = "windows-" + (
+        System.Reflection.Assembly.GetExecutingAssembly()
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
+            .Select(a => a.InformationalVersion.Split('+')[0])
+            .FirstOrDefault() ?? "unknown");
+
     private readonly HttpClient _http;
     private readonly AgentConfig _config;
     private readonly AgentLogger _log;
@@ -180,7 +190,7 @@ public sealed class SupabaseClient : IDisposable
                 {
                     model = Environment.MachineName,
                     os_version = Environment.OSVersion.VersionString,
-                    agent_version = "windows-0.3.0",
+                    agent_version = AgentVersion,
                 },
             });
             var doc = await SendJsonAsync(req, "Pair start", ct);
@@ -240,7 +250,7 @@ public sealed class SupabaseClient : IDisposable
         try
         {
             using var req = NewRequest(HttpMethod.Post, "device/heartbeat",
-                new { agent_version = "windows-0.2.0" });
+                new { agent_version = AgentVersion });
             var doc = await SendJsonAsync(req, "Heartbeat", ct);
             return doc is not null &&
                    doc.Value.TryGetProperty("ok", out var ok) && ok.GetBoolean();
