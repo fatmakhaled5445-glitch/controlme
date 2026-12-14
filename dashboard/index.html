@@ -200,6 +200,13 @@
         <div class="quickgrid" id="quickGrid"></div>
         <p class="muted" id="lastCmd"></p>
       </div>
+      <div class="card" id="screenCard">
+        <div class="row"><div class="grow"><h3>شاشة الجهاز</h3></div>
+        <button class="secondary hidden" id="stopShareBtn" type="button">إيقاف المشاركة</button></div>
+        <p class="muted" id="screenHint">دوسي «مشاركة الشاشة» فوق عشان تشوفي شاشة الجهاز هنا. لازم صاحب الجهاز يكون مفعّل «مشاركة الشاشة» من إعدادات التطبيق على جهازه الأول.</p>
+        <img id="screenImg" class="hidden" style="width:100%;border-radius:12px;border:1px solid var(--line)" alt="شاشة الجهاز">
+        <p class="muted" id="screenTime"></p>
+      </div>
     </section>
 
     <section id="dtab-apps" class="hidden">
@@ -594,7 +601,13 @@ const CMD_STATUS = {pending:['منتظر الجهاز يستلمه','st-wait'],d
 window.sendCommand = async (type, payload = {}) => {
   if (!currentDeviceId) return null;
   const r = await api("/functions/v1/command-engine/commands", {method:"POST", body:{device_id: currentDeviceId, type, payload}});
-  if (!r.ok){ toast("إرسال الأمر فشل: " + (r.data?.error || ("HTTP " + r.status)), true); return null; }
+  if (!r.ok){
+    const err = r.data?.error || "";
+    if (err.includes("screen-share session"))
+      toast("مشاركة الشاشة محتاجة موافقة صاحب الجهاز الأول: من تطبيق ControlMe على جهازه ← الإعدادات ← فعّل «مشاركة الشاشة»، وبعدين دوسي مشاركة تاني.", true);
+    else toast("إرسال الأمر فشل: " + (err || ("HTTP " + r.status)), true);
+    return null;
+  }
   toast(`اتبعت «${CMD_LABEL[type] || type}» — منتظر تأكيد الجهاز.`);
   loadCommands();
   return r.data?.command?.id || null;
@@ -612,6 +625,23 @@ async function loadCommands(){
   const last = rows[0];
   $("lastCmd").textContent = last ? `آخر أمر: ${CMD_LABEL[last.type]||last.type} — ${(CMD_STATUS[last.status]||[last.status])[0]}` : "";
 }
+
+// ---------- screen viewer ----------
+async function pollScreenFrame(){
+  if (!currentDeviceId || !session) return;
+  const r = await api(`/functions/v1/command-engine/device/screen-frame?device_id=${currentDeviceId}`);
+  if (!r.ok) return;
+  const d = r.data || {};
+  if (d.jpeg_base64){
+    $("screenImg").src = "data:image/jpeg;base64," + d.jpeg_base64;
+    $("screenImg").classList.remove("hidden");
+    $("screenTime").textContent = "آخر تحديث: " + new Date(d.updated_at).toLocaleTimeString("ar-EG");
+    $("screenHint").textContent = d.sharing ? "المشاركة شغالة — الصورة بتتحدث كل ثواني." : "دي آخر لقطة وصلت من الجهاز.";
+  }
+  $("stopShareBtn").classList.toggle("hidden", !d.sharing);
+}
+setInterval(pollScreenFrame, 2500);
+$("stopShareBtn").onclick = () => sendCommand("STOP_SCREEN_SHARE", {});
 
 // ---------- apps tab ----------
 function normalizeApps(result){
