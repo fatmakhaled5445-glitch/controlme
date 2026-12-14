@@ -99,6 +99,10 @@ create table if not exists public.devices (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- FCM registration token (Android wake-up pushes). Written by the agent
+-- itself once device auth lands; read only by command-engine (service
+-- role) to target wake-up pushes. Null until the device registers one.
+alter table public.devices add column if not exists fcm_token text;
 create index if not exists devices_owner_id_idx on public.devices (owner_id);
 create index if not exists devices_platform_idx on public.devices (platform);
 create trigger devices_updated_at
