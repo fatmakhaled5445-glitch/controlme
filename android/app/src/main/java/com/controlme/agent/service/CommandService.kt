@@ -46,6 +46,7 @@ class CommandService : Service() {
 
     private val scope = CoroutineScope(Dispatchers.IO + Job())
     private var loopJob: Job? = null
+    private var frameJob: Job? = null
     private lateinit var client: SupabaseClient
     private lateinit var executor: CommandExecutor
     private lateinit var prefs: android.content.SharedPreferences
@@ -71,6 +72,25 @@ class CommandService : Service() {
                 while (isActive) {
                     pollOnce()
                     delay(POLL_INTERVAL_MS)
+                }
+            }
+        }
+        if (frameJob?.isActive != true) {
+            frameJob = scope.launch {
+                while (isActive) {
+                    val sharing = prefs.getBoolean("screen_sharing", false) &&
+                        prefs.getBoolean("screen_share_consent", false)
+                    if (sharing) {
+                        val since = prefs.getLong("screen_sharing_since", 0L)
+                        if (System.currentTimeMillis() - since > 10 * 60_000L) {
+                            prefs.edit().putBoolean("screen_sharing", false).apply()
+                        } else {
+                            captureAndUploadFrame()
+                        }
+                        delay(2_000)
+                    } else {
+                        delay(3_000)
+                    }
                 }
             }
         }
@@ -105,8 +125,41 @@ class CommandService : Service() {
                 prefs.edit().putString("fcm_token_uploaded", fcmToken).apply()
             }
         }
-        // 4. Heartbeat last, so last_seen_at reflects a completed cycle.
+        // 4. Screen-share consent sync: the engine refuses
+        // START_SCREEN_SHARE until the device records consent
+        // server-side, so mirror the in-app switch whenever it differs
+        // from the last value the server confirmed.
+        val consent = prefs.getBoolean("screen_share_consent", false)
+        if (prefs.getBoolean("screen_consent_synced", false) != consent) {
+            val landed = runCatching { client.setScreenConsent(consent) }.getOrDefault(false)
+            if (landed) prefs.edit().putBoolean("screen_consent_synced", consent).apply()
+        }
+        // 5. Screen frames: while sharing (max 10 min) or for a
+        // one-shot screenshot, capture via accessibility and upload.
+        val sharing = prefs.getBoolean("screen_sharing", false)
+        val once = prefs.getBoolean("screenshot_once", false)
+        if ((sharing || once) && consent) {
+            val since = prefs.getLong("screen_sharing_since", 0L)
+            if (sharing && System.currentTimeMillis() - since > 10 * 60_000L) {
+                prefs.edit().putBoolean("screen_sharing", false).apply()
+            } else {
+                captureAndUploadFrame()
+                if (once) prefs.edit().putBoolean("screenshot_once", false).apply()
+            }
+        }
+        // 6. Heartbeat last, so last_seen_at reflects a completed cycle.
         runCatching { client.heartbeat() }
+    }
+
+    private fun captureAndUploadFrame() {
+        val service = AppBlocker.instance ?: return
+        service.captureJpeg { jpeg ->
+            if (jpeg != null) {
+                scope.launch(Dispatchers.IO) {
+                    runCatching { client.uploadScreenFrame(jpeg) }
+                }
+            }
+        }
     }
 
     private fun execute(cmd: Command) {
