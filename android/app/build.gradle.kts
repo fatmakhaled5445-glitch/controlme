@@ -2,7 +2,14 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.serialization")
-    id("com.google.gms.google-services")
+}
+
+// FCM needs google-services.json from the owner's Firebase project.
+// Apply the plugin only when the file is present, so the agent still
+// builds (polling-only) before Firebase is set up instead of failing
+// the whole build on a missing optional file.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 android {
