@@ -27,6 +27,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
@@ -60,6 +61,7 @@ import com.controlme.agent.receiver.DeviceAdminReceiver
 import com.controlme.agent.service.AppBlocker
 import com.controlme.agent.service.CommandExecutor
 import com.controlme.agent.service.CommandService
+import com.controlme.agent.service.UsageTracker
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
@@ -103,9 +105,27 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AgentApp() {
         var linked by remember { mutableStateOf(DeviceTokenStore.hasToken(this@MainActivity)) }
-        MaterialTheme {
-            if (linked) MainTabs(onUnlinked = { linked = false })
-            else Wizard(onLinked = { linked = true })
+        val dark = androidx.compose.foundation.isSystemInDarkTheme()
+        val scheme = if (dark) androidx.compose.material3.darkColorScheme(
+            primary = Color(0xFF2DD4BF), onPrimary = Color(0xFF04211D),
+            secondaryContainer = Color(0xFF134E4A), primaryContainer = Color(0xFF134E4A)
+        ) else androidx.compose.material3.lightColorScheme(
+            primary = Color(0xFF0D9488), onPrimary = Color.White,
+            secondaryContainer = Color(0xFFCCFBF1), primaryContainer = Color(0xFFCCFBF1),
+            background = Color(0xFFF8FAFC), surface = Color(0xFFFFFFFF)
+        )
+        MaterialTheme(colorScheme = scheme, shapes = androidx.compose.material3.Shapes(
+            small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            medium = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            large = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+        )) {
+            // The whole UI is Arabic: always lay it out right-to-left.
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+            ) {
+                if (linked) MainTabs(onUnlinked = { linked = false })
+                else Wizard(onLinked = { linked = true })
+            }
         }
     }
 
@@ -398,11 +418,11 @@ class MainActivity : ComponentActivity() {
         Scaffold(
             bottomBar = {
                 NavigationBar {
-                    listOf("الرئيسية", "الصلاحيات", "الإعدادات").forEachIndexed { i, label ->
+                    listOf("الرئيسية", "استهلاكي", "الصلاحيات", "الإعدادات").forEachIndexed { i, label ->
                         NavigationBarItem(
                             selected = tab == i,
                             onClick = { tab = i },
-                            icon = { Text(listOf("🏠", "🔐", "⚙️")[i]) },
+                            icon = { Text(listOf("🏠", "📊", "🔐", "⚙️")[i]) },
                             label = { Text(label) }
                         )
                     }
@@ -462,18 +482,8 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    1 -> {
-                        Text("الصلاحيات", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        PermissionRow(accessibility, "إمكانية الوصول", "لقفل التطبيقات.", "تفعيل إمكانية الوصول") {
-                            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                        }
-                        PermissionRow(usageAccess, "إذن الاستخدام", "لمعرفة البرنامج الشغال دلوقتي.", "تفعيل إذن الاستخدام") {
-                            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                        }
-                        PermissionRow(deviceAdmin, "مسؤول الجهاز", "لقفل الشاشة عن بُعد.", "تفعيل مسؤول الجهاز") {
-                            openDeviceAdmin()
-                        }
-                    }
+                    1 -> MyUsageScreen()
+                    2 -> ProtectionWizard(accessibility, usageAccess, deviceAdmin)
                     else -> {
                         Text("الإعدادات", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         Card(Modifier.fillMaxWidth()) {
@@ -721,5 +731,229 @@ class MainActivity : ComponentActivity() {
             AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName
         )
         return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    // ------------------------------------------------------------------
+    // "استهلاكي": the managed user sees exactly what is collected and
+    // their own limits (transparency screen).
+    // ------------------------------------------------------------------
+    @Composable
+    private fun MyUsageScreen() {
+        val prefsLocal = getSharedPreferences("controlme", Context.MODE_PRIVATE)
+        var apps by remember { mutableStateOf<List<UsageTracker.AppUsage>>(emptyList()) }
+        var hasAccess by remember { mutableStateOf(UsageTracker.hasAccess(this@MainActivity)) }
+        var uploadedAt by remember { mutableStateOf(prefsLocal.getLong("usage_uploaded_at", 0L)) }
+        var limits by remember { mutableStateOf(executor.usageLimits()) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                hasAccess = UsageTracker.hasAccess(this@MainActivity)
+                apps = withContext(Dispatchers.IO) { UsageTracker.todayApps(this@MainActivity) }
+                uploadedAt = prefsLocal.getLong("usage_uploaded_at", 0L)
+                limits = executor.usageLimits()
+                delay(15_000)
+            }
+        }
+        Text("استهلاكي النهارده", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        if (!hasAccess) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("محتاج إذن «الوصول لبيانات الاستخدام»", fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
+                    Text("من غيره مفيش أرقام تتعرض ولا تتبعت. فعّله من تاب «الصلاحيات».", color = Color.Gray)
+                }
+            }
+            return
+        }
+        val total = apps.sumOf { it.seconds }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("وقت الشاشة", color = Color.Gray)
+                Text(fmtDuration(total), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (apps.isEmpty()) {
+            Text("مفيش استخدام متسجل لسه النهارده.", color = Color.Gray)
+        }
+        val top = apps.firstOrNull()?.seconds?.coerceAtLeast(1L) ?: 1L
+        apps.take(10).forEach { a ->
+            val lim = limits.firstOrNull { it.appKey == a.pkg }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row {
+                        Text(a.label, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Text(fmtDuration(a.seconds))
+                    }
+                    if (lim != null) {
+                        val limSec = lim.dailyMinutes * 60L
+                        val left = (limSec - a.seconds).coerceAtLeast(0L)
+                        LinearProgressIndicator(
+                            progress = { (a.seconds.toFloat() / limSec).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            if (left == 0L) "الحد اليومي (${lim.dailyMinutes} د) خلص"
+                            else "الحد اليومي ${lim.dailyMinutes} د — فاضل ${fmtDuration(left)}",
+                            color = if (left == 0L) Color(0xFFB91C1C) else Color.Gray, fontSize = 13.sp
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            progress = { a.seconds.toFloat() / top },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
+        // Limits for apps not used yet today are still shown.
+        val unused = limits.filter { l -> apps.none { it.pkg == l.appKey } }
+        if (unused.isNotEmpty()) {
+            Text("حدود على تطبيقات لسه ما اتفتحتش النهارده", fontWeight = FontWeight.Bold)
+            unused.forEach { l ->
+                Text("• ${l.appLabel ?: l.appKey}: ${l.dailyMinutes} د في اليوم", color = Color.Gray)
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("إيه اللي بيتجمع؟", fontWeight = FontWeight.Bold)
+                Text("اسم كل تطبيق + عدد الدقايق اللي اتفتح فيها النهارده، وبس. مفيش رسايل ولا ملفات ولا محتوى شاشة.", color = Color.Gray)
+                Text(
+                    if (uploadedAt > 0) "آخر مرة اتبعتت للمتحكم: " + SimpleDateFormat("HH:mm", Locale("ar", "EG")).format(Date(uploadedAt))
+                    else "لسه ما اتبعتتش للمتحكم.",
+                    color = Color.Gray, fontSize = 13.sp
+                )
+                Text("الأرقام تقريبية وممكن تفرق دقايق عن «الرفاهية الرقمية».", color = Color.Gray, fontSize = 12.sp)
+            }
+        }
+    }
+
+    private fun fmtDuration(sec: Long): String {
+        val h = sec / 3600; val m = (sec % 3600) / 60
+        return if (h > 0) "$h س $m د" else "$m د"
+    }
+
+    // ------------------------------------------------------------------
+    // One guided flow for every permission. The big button always opens
+    // the Settings screen of the NEXT missing step; states are re-read
+    // every 2 s and on resume, so ticks appear by themselves when the
+    // user comes back. (We cannot flip these switches for the user —
+    // Android requires the user's own tap — we only take them straight
+    // to the right screen.)
+    // ------------------------------------------------------------------
+    private data class Step(val title: String, val why: String, val done: Boolean, val open: () -> Unit)
+
+    private fun isIgnoringBattery(): Boolean =
+        (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+            .isIgnoringBatteryOptimizations(packageName)
+
+    private fun openAppDetails() {
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.parse("package:$packageName")))
+    }
+
+    private fun openBatteryExemption() {
+        val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            android.net.Uri.parse("package:$packageName"))
+        if (runCatching { startActivity(direct) }.isFailure) {
+            runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                .onFailure { openAppDetails() }
+        }
+    }
+
+    /** Best-effort jump to the maker's "autostart" screen; falls back to
+     *  the app's details page. Cannot be detected as done. */
+    private fun openAutostart() {
+        val candidates = listOf(
+            "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity",
+            "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
+            "com.oppo.safe" to "com.oppo.safe.permission.startup.StartupAppListActivity",
+            "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+            "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+            "com.samsung.android.lool" to "com.samsung.android.sm.ui.battery.BatteryActivity"
+        )
+        for ((pkg, cls) in candidates) {
+            val i = Intent().setClassName(pkg, cls)
+            if (runCatching { startActivity(i) }.isSuccess) return
+        }
+        openAppDetails()
+    }
+
+    @Composable
+    private fun ProtectionWizard(accessibility: Boolean, usageAccess: Boolean, deviceAdmin: Boolean) {
+        val prefsLocal = getSharedPreferences("controlme", Context.MODE_PRIVATE)
+        var battery by remember { mutableStateOf(isIgnoringBattery()) }
+        var autostartTapped by remember { mutableStateOf(prefsLocal.getBoolean("autostart_tapped", false)) }
+        OnResume { battery = isIgnoringBattery() }
+        LaunchedEffect(Unit) { while (true) { delay(2_000); battery = isIgnoringBattery() } }
+
+        val steps = listOf(
+            Step("بيانات الاستخدام", "عشان نعرض ونبعت وقت الشاشة، وعشان نعرف التطبيق الشغال.", usageAccess) {
+                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            },
+            Step("إمكانية الوصول", "عشان نقفل التطبيقات المحظورة ونطبّق حدود الوقت.", accessibility) {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            },
+            Step("مسؤول الجهاز", "عشان قفل الشاشة عن بُعد. تقدر تلغيه في أي وقت.", deviceAdmin) { openDeviceAdmin() },
+            Step("إيقاف توفير البطارية", "عشان التطبيق مايتقتلش في الخلفية وتفضل الأوامر توصل.", battery) { openBatteryExemption() }
+        )
+        val next = steps.indexOfFirst { !it.done }
+        val doneCount = steps.count { it.done }
+
+        Text("تفعيل الحماية", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (next == -1) {
+                    Text("كل الصلاحيات شغالة ✓", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
+                } else {
+                    Text("الخطوة ${doneCount + 1} من ${steps.size}: ${steps[next].title}", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(steps[next].why, color = Color.Gray)
+                    Text("هتتفتحلك شاشة الإعدادات الصح. فعّل ControlMe فيها وارجع هنا، وهنعرف لوحدنا إنها اشتغلت.", color = Color.Gray, fontSize = 13.sp)
+                    Button(onClick = { steps[next].open() }, modifier = Modifier.fillMaxWidth()) {
+                        Text("فعّل الحماية — ${steps[next].title}")
+                    }
+                }
+                LinearProgressIndicator(
+                    progress = { doneCount.toFloat() / steps.size },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        steps.forEach { st ->
+            Card(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text((if (st.done) "✓ " else "○ ") + st.title, fontWeight = FontWeight.Bold,
+                            color = if (st.done) Color(0xFF15803D) else Color.Unspecified)
+                        Text(st.why, color = Color.Gray, fontSize = 13.sp)
+                    }
+                    if (!st.done) TextButton(onClick = { st.open() }) { Text("افتح") }
+                }
+            }
+        }
+        // Android 13+: apps installed from outside the Play Store have
+        // "restricted settings"; the accessibility toggle is greyed out.
+        if (Build.VERSION.SDK_INT >= 33 && !accessibility) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("لو زرار إمكانية الوصول رمادي ومش بيتفعّل", fontWeight = FontWeight.Bold)
+                    Text("ده طبيعي في أندرويد 13+ لتطبيق متنزّل برّه المتجر. افتح معلومات التطبيق، اضغط ⋮ فوق على اليمين، واختار «السماح بالإعدادات المقيّدة»، وبعدين ارجع وفعّل إمكانية الوصول.", color = Color.Gray)
+                    OutlinedButton(onClick = { openAppDetails() }) { Text("فتح معلومات التطبيق") }
+                }
+            }
+        }
+        // Maker-specific autostart (cannot be detected, so it is optional
+        // and honestly marked as unconfirmed).
+        val maker = Build.MANUFACTURER.lowercase()
+        if (listOf("xiaomi", "redmi", "poco", "oppo", "realme", "oneplus", "vivo", "huawei", "honor", "samsung").any { maker.contains(it) }) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("التشغيل التلقائي (اختياري)", fontWeight = FontWeight.Bold)
+                    Text("جهازك (${Build.MANUFACTURER}) ممكن يقتل التطبيق في الخلفية. فعّل «التشغيل التلقائي» / «السماح بالعمل في الخلفية» لـ ControlMe. مقدرش أتأكد من الإعداد ده من جوه التطبيق.", color = Color.Gray)
+                    OutlinedButton(onClick = {
+                        prefsLocal.edit().putBoolean("autostart_tapped", true).apply()
+                        autostartTapped = true
+                        openAutostart()
+                    }) { Text(if (autostartTapped) "فتحته قبل كده — افتحه تاني" else "افتح إعداد التشغيل التلقائي") }
+                }
+            }
+        }
     }
 }
