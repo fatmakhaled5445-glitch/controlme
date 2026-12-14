@@ -9,8 +9,7 @@ import com.controlme.agent.service.CommandService
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            val linked = context.getSharedPreferences("controlme", Context.MODE_PRIVATE)
-                .contains("device_id")
+            val linked = com.controlme.agent.data.DeviceTokenStore.hasToken(context)
             if (linked) CommandService.start(context)
         }
     }
