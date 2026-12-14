@@ -88,7 +88,20 @@ class CommandService : Service() {
         val commands = runCatching { client.fetchActionableCommands(deviceId) }
             .getOrElse { emptyList() }
         for (cmd in commands) execute(cmd)
-        // 3. Heartbeat last, so last_seen_at reflects a completed cycle.
+        // 3. FCM token upload (best-effort): command-engine can only
+        // wake this device once devices.fcm_token holds the token
+        // FcmService stored. Marked uploaded only when the PATCH
+        // verifiably landed; under anon-only RLS it retries each cycle
+        // and starts landing once device auth (A/B) is in place.
+        val fcmToken = prefs.getString("fcm_token", null)
+        if (fcmToken != null && prefs.getString("fcm_token_uploaded", null) != fcmToken) {
+            val landed = runCatching { client.updateFcmToken(deviceId, fcmToken) }
+                .getOrDefault(false)
+            if (landed) {
+                prefs.edit().putString("fcm_token_uploaded", fcmToken).apply()
+            }
+        }
+        // 4. Heartbeat last, so last_seen_at reflects a completed cycle.
         runCatching { client.heartbeat(deviceId) }
     }
 
