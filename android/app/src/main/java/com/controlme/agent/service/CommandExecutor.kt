@@ -179,16 +179,36 @@ class CommandExecutor(private val context: Context) {
             CommandType.UNLOCK_DEVICE.name ->
                 error("NOT_SUPPORTED: unlocking a secured device remotely is not possible; the user must unlock on the device")
             CommandType.STOP_SCREEN_SHARE.name -> {
-                prefs.edit().putBoolean("screen_share_consent", false).apply()
+                prefs.edit()
+                    .putBoolean("screen_share_consent", false)
+                    .putBoolean("screen_sharing", false)
+                    .apply()
                 """{"screen_share":"stopped","consent_cleared":true}"""
             }
             CommandType.START_SCREEN_SHARE.name -> {
                 check(prefs.getBoolean("screen_share_consent", false)) {
                     "Screen share denied: device owner has not granted consent in the app."
                 }
-                // TODO: start MediaProjection flow (requires a user-facing
-                // MediaProjection permission prompt at session start).
-                """{"screen_share":"consented_pending_projection_prompt"}"""
+                val service = AppBlocker.instance
+                    ?: error("ENFORCEMENT_UNAVAILABLE: Accessibility service is not enabled on this device")
+                // CommandService's frame loop picks this up within a
+                // cycle and streams a frame every ~2s for up to 10 min.
+                prefs.edit()
+                    .putBoolean("screen_sharing", true)
+                    .putLong("screen_sharing_since", System.currentTimeMillis())
+                    .apply()
+                """{"screen_share":"started"}"""
+            }
+            CommandType.TAKE_SCREENSHOT.name -> {
+                check(prefs.getBoolean("screen_share_consent", false)) {
+                    "Screenshot denied: device owner has not granted screen consent in the app."
+                }
+                val service = AppBlocker.instance
+                    ?: error("ENFORCEMENT_UNAVAILABLE: Accessibility service is not enabled on this device")
+                // One-shot: flag for CommandService to capture+upload a
+                // single frame on its next cycle.
+                prefs.edit().putBoolean("screenshot_once", true).apply()
+                """{"screenshot":"capturing"}"""
             }
             else -> error("unknown command type: ${cmd.type}")
         }
