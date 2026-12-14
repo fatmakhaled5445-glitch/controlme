@@ -78,10 +78,18 @@ class CommandService : Service() {
     private fun pollOnce() {
         val deviceId = prefs.getString("device_id", null) ?: return
         if (!client.isConfigured) return
-        runCatching { client.heartbeat(deviceId) }
+        // 1. App rules (backend is source of truth; the executor
+        // persists them so enforcement survives offline periods).
+        // A failed fetch (null) keeps the last synced rules; a
+        // successful empty fetch replaces them.
+        runCatching { client.fetchAppRules(deviceId) }
+            .getOrNull()?.let { rules -> runCatching { executor.syncBackendRules(rules) } }
+        // 2. Actionable commands, oldest first.
         val commands = runCatching { client.fetchActionableCommands(deviceId) }
             .getOrElse { emptyList() }
         for (cmd in commands) execute(cmd)
+        // 3. Heartbeat last, so last_seen_at reflects a completed cycle.
+        runCatching { client.heartbeat(deviceId) }
     }
 
     private fun execute(cmd: Command) {
