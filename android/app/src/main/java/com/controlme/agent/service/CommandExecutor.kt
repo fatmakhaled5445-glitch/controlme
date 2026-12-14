@@ -189,10 +189,12 @@ class CommandExecutor(private val context: Context) {
                 check(prefs.getBoolean("screen_share_consent", false)) {
                     "Screen share denied: device owner has not granted consent in the app."
                 }
-                val service = AppBlocker.instance
-                    ?: error("ENFORCEMENT_UNAVAILABLE: Accessibility service is not enabled on this device")
-                // CommandService's frame loop picks this up within a
-                // cycle and streams a frame every ~2s for up to 10 min.
+                // Prove capture actually works before claiming success:
+                // a test frame must capture AND upload. The frame loop
+                // in CommandService then streams every ~2s for 10 min.
+                val jpeg = captureBlocking()
+                    ?: error("ENFORCEMENT_UNAVAILABLE: screen capture failed (${prefs.getString("screen_last_error", "unknown")})")
+                check(uploadFrame(jpeg)) { "Screen frame upload failed" }
                 prefs.edit()
                     .putBoolean("screen_sharing", true)
                     .putLong("screen_sharing_since", System.currentTimeMillis())
@@ -203,12 +205,10 @@ class CommandExecutor(private val context: Context) {
                 check(prefs.getBoolean("screen_share_consent", false)) {
                     "Screenshot denied: device owner has not granted screen consent in the app."
                 }
-                val service = AppBlocker.instance
-                    ?: error("ENFORCEMENT_UNAVAILABLE: Accessibility service is not enabled on this device")
-                // One-shot: flag for CommandService to capture+upload a
-                // single frame on its next cycle.
-                prefs.edit().putBoolean("screenshot_once", true).apply()
-                """{"screenshot":"capturing"}"""
+                val jpeg = captureBlocking()
+                    ?: error("ENFORCEMENT_UNAVAILABLE: screen capture failed (${prefs.getString("screen_last_error", "unknown")})")
+                check(uploadFrame(jpeg)) { "Screenshot upload failed" }
+                """{"screenshot":"uploaded"}"""
             }
             else -> error("unknown command type: ${cmd.type}")
         }
@@ -334,6 +334,27 @@ class CommandExecutor(private val context: Context) {
                     isBlocked = isBlocked(it.packageName)
                 )
             }.sortedBy { it.label.lowercase() }
+    }
+
+    /** Capture one JPEG frame, blocking up to 6s. Null on failure
+     * (reason in prefs screen_last_error). */
+    private fun captureBlocking(): ByteArray? {
+        val service = AppBlocker.instance ?: run {
+            prefs.edit().putString("screen_last_error", "accessibility_off").apply()
+            return null
+        }
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var result: ByteArray? = null
+        service.captureJpeg { jpeg -> result = jpeg; latch.countDown() }
+        latch.await(6, java.util.concurrent.TimeUnit.SECONDS)
+        return result
+    }
+
+    private fun uploadFrame(jpeg: ByteArray): Boolean {
+        val client = com.controlme.agent.data.SupabaseClient(
+            { com.controlme.agent.data.DeviceTokenStore.load(context) }
+        )
+        return runCatching { client.uploadScreenFrame(jpeg) }.getOrDefault(false)
     }
 
     private fun usageLast24h(): List<Map<String, Any>> {
