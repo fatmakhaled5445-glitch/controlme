@@ -166,3 +166,12 @@ data class AppRule(
         return runCatching { LocalTime.parse(s) }.getOrNull()
     }
 }
+
+
+/** Daily time limit for one app, set by the controller (minutes). */
+@Serializable
+data class UsageLimit(
+    @SerialName("app_key") val appKey: String,
+    @SerialName("app_label") val appLabel: String? = null,
+    @SerialName("daily_minutes") val dailyMinutes: Int
+)
