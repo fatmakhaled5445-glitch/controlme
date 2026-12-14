@@ -64,8 +64,10 @@ public sealed class AgentConfig
             problems.Add("SupabaseUrl is not a valid https URL");
         if (string.IsNullOrWhiteSpace(SupabaseAnonKey) || SupabaseAnonKey == "YOUR-ANON-KEY")
             problems.Add("SupabaseAnonKey is missing or still the example placeholder");
-        if (!Guid.TryParse(DeviceId, out _))
-            problems.Add("DeviceId is missing or not a device UUID (copy it from the device card in the Dashboard)");
+        // DeviceId is no longer required in the file: the device token
+        // (pasted in the status window, DPAPI-encrypted) identifies
+        // this device to command-engine. DeviceId stays as an optional
+        // display label only.
         return problems;
     }
 
