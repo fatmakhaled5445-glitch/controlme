@@ -10,11 +10,20 @@ using System.Threading.Tasks;
 namespace ControlMe.Agent.Core;
 
 /// <summary>
-/// Minimal Supabase REST client (PostgREST). No SDK dependency: the agent
-/// polls `commands` for this device and PATCHes status transitions back.
-/// Credentials come from AgentConfig (appsettings.json / env) — never
-/// hardcoded. Realtime (websocket) replaces polling in a later milestone;
-/// polling is the honest MVP transport.
+/// ControlMe backend client via the command-engine Edge Function.
+///
+/// Option B authentication: this device holds only its own device token
+/// (cm_live_…, pasted once into the status window, DPAPI-encrypted at
+/// rest — see DeviceTokenStore). It never holds the owner's credentials
+/// and never talks to PostgREST tables directly: poll, ack, heartbeat
+/// and rules all go through command-engine, which verifies the token
+/// belongs to this device and acts with the service role behind RLS.
+/// The anon key is sent as the Supabase gateway `apikey` header only.
+///
+/// Honest-status rules carried over from the PostgREST era: a poll that
+/// fails returns null (never mistaken for "no commands"), and an ack /
+/// heartbeat counts only when the function confirms the row changed —
+/// a 401 (revoked/unknown token) is logged as such, never swallowed.
 /// </summary>
 public sealed class SupabaseClient : IDisposable
 {
@@ -23,7 +32,9 @@ public sealed class SupabaseClient : IDisposable
     private readonly AgentLogger _log;
     private readonly JsonSerializerOptions _json = new() { PropertyNameCaseInsensitive = true };
 
-    public bool IsConfigured => _config.ConfigProblems().Count == 0;
+    /// <summary>Linked = server config present AND a device token saved.</summary>
+    public bool IsConfigured =>
+        _config.ConfigProblems().Count == 0 && DeviceTokenStore.HasToken;
 
     public SupabaseClient(AgentConfig config, AgentLogger log)
     {
@@ -31,27 +42,59 @@ public sealed class SupabaseClient : IDisposable
         _log = log;
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         if (config.SupabaseUrl.Length > 0)
-            _http.BaseAddress = new Uri(config.SupabaseUrl.TrimEnd('/') + "/rest/v1/");
-        _http.DefaultRequestHeaders.Add("apikey", config.SupabaseAnonKey);
-        _http.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", config.SupabaseAnonKey);
+            _http.BaseAddress = new Uri(
+                config.SupabaseUrl.TrimEnd('/') + "/functions/v1/command-engine/");
+        if (config.SupabaseAnonKey.Length > 0)
+            _http.DefaultRequestHeaders.Add("apikey", config.SupabaseAnonKey);
+    }
+
+    private HttpRequestMessage NewRequest(HttpMethod method, string path, object? body = null)
+    {
+        var req = new HttpRequestMessage(method, path);
+        // Read the token per request: pasting it in the status window
+        // takes effect on the next cycle, no restart needed.
+        var token = DeviceTokenStore.Load();
+        if (token is not null)
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (body is not null)
+            req.Content = JsonContent.Create(body);
+        return req;
+    }
+
+    private async Task<JsonElement?> SendJsonAsync(HttpRequestMessage req, string what,
+        CancellationToken ct)
+    {
+        using var resp = await _http.SendAsync(req, ct);
+        if (resp.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            _log.Error($"{what}: device token rejected (401) — it may have been " +
+                       "revoked in the Dashboard. Paste a current token in the status window.");
+            return null;
+        }
+        if (!resp.IsSuccessStatusCode)
+        {
+            _log.Error($"{what} failed: {(int)resp.StatusCode}");
+            return null;
+        }
+        return await resp.Content.ReadFromJsonAsync<JsonElement>(_json, ct);
     }
 
     /// <summary>Fetch commands this device still has to act on, oldest
     /// first: pending, plus delivered/executing left behind by a previous
-    /// run that stopped before the terminal ack (fetching only pending
-    /// stranded those rows non-terminal forever). Returns null when the
-    /// fetch itself failed, so "backend unreachable / not authorised" is
+    /// run that stopped before the terminal ack. Returns null when the
+    /// fetch itself failed, so "backend unreachable / token rejected" is
     /// never mistaken for "no commands".</summary>
     public async Task<List<Command>?> FetchActionableCommandsAsync(CancellationToken ct = default)
     {
         if (!IsConfigured) return null;
         try
         {
-            var url = $"commands?device_id=eq.{Uri.EscapeDataString(_config.DeviceId)}" +
-                      "&status=in.(pending,delivered,executing)&order=created_at.asc&limit=20";
-            var list = await _http.GetFromJsonAsync<List<Command>>(url, _json, ct);
-            return list ?? new();
+            using var req = NewRequest(HttpMethod.Get,
+                "commands?status=pending,delivered,executing");
+            var doc = await SendJsonAsync(req, "Command poll", ct);
+            if (doc is null) return null;
+            if (!doc.Value.TryGetProperty("commands", out var arr)) return new();
+            return arr.Deserialize<List<Command>>(_json) ?? new();
         }
         catch (Exception ex)
         {
@@ -60,8 +103,10 @@ public sealed class SupabaseClient : IDisposable
         }
     }
 
-    /// <summary>Report a status transition. Returns false on network error
-    /// (caller retries); the backend is the source of truth.</summary>
+    /// <summary>Report a status transition through the engine. Returns
+    /// true only when the function confirms the transition was applied
+    /// (200). A 409 means the engine rejected the transition (e.g. the
+    /// command already reached a terminal state) — logged, not hidden.</summary>
     public async Task<bool> AckCommandAsync(Guid commandId, CommandStatus status,
         string? message = null, Dictionary<string, object>? result = null,
         CancellationToken ct = default)
@@ -72,10 +117,7 @@ public sealed class SupabaseClient : IDisposable
             var body = new Dictionary<string, object>
             {
                 ["status"] = status.ToString().ToLowerInvariant(),
-                ["updated_at"] = DateTimeOffset.UtcNow,
             };
-            // Schema has `result` (jsonb) and `error` (text) — there is no
-            // result_message column; sending one made every ack fail.
             if (status is CommandStatus.Failed or CommandStatus.Expired)
             {
                 if (message is not null) body["error"] = message;
@@ -89,27 +131,16 @@ public sealed class SupabaseClient : IDisposable
                 if (message is not null) merged["message"] = message;
                 body["result"] = merged;
             }
-            // Ask PostgREST to return the updated row: a PATCH that RLS
-            // filters to zero rows still returns a success status, so the
-            // status code alone would claim an ack that never landed and
-            // the command would stay pending and re-execute every poll.
-            using var req = new HttpRequestMessage(HttpMethod.Patch,
-                $"commands?id=eq.{commandId}")
-            {
-                Content = JsonContent.Create(body),
-            };
-            req.Headers.Add("Prefer", "return=representation");
+            using var req = NewRequest(HttpMethod.Post, $"commands/{commandId}/ack", body);
             using var resp = await _http.SendAsync(req, ct);
+            if (resp.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            {
+                _log.Error($"Ack {commandId}: device token rejected (401).");
+                return false;
+            }
             if (!resp.IsSuccessStatusCode)
             {
                 _log.Error($"Ack {commandId} -> {status} failed: {(int)resp.StatusCode}");
-                return false;
-            }
-            var rows = await resp.Content.ReadFromJsonAsync<List<JsonElement>>(_json, ct);
-            if (rows is null || rows.Count == 0)
-            {
-                _log.Error($"Ack {commandId} -> {status} updated no row " +
-                           "(RLS/auth: agent is not recognised as device owner).");
                 return false;
             }
             return true;
@@ -121,38 +152,19 @@ public sealed class SupabaseClient : IDisposable
         }
     }
 
-    /// <summary>Heartbeat: update last_seen_at so the dashboard shows the
-    /// device online. Returns true only when a device row actually
-    /// changed: like the ack PATCH, a heartbeat filtered to zero rows by
-    /// RLS (anon key, expired sign-in, wrong DeviceId) still returns a
-    /// success status, and ignoring that left the dashboard showing the
-    /// device offline while the agent claimed Connected.</summary>
+    /// <summary>Heartbeat via the engine: it stamps this device online
+    /// only for the token's own device. True only on the function's
+    /// explicit {ok:true} confirmation.</summary>
     public async Task<bool> HeartbeatAsync(CancellationToken ct = default)
     {
         if (!IsConfigured) return false;
         try
         {
-            var body = new { status = "online", last_seen_at = DateTimeOffset.UtcNow };
-            using var req = new HttpRequestMessage(HttpMethod.Patch,
-                $"devices?id=eq.{Uri.EscapeDataString(_config.DeviceId)}")
-            {
-                Content = JsonContent.Create(body),
-            };
-            req.Headers.Add("Prefer", "return=representation");
-            using var resp = await _http.SendAsync(req, ct);
-            if (!resp.IsSuccessStatusCode)
-            {
-                _log.Error($"Heartbeat failed: {(int)resp.StatusCode}");
-                return false;
-            }
-            var rows = await resp.Content.ReadFromJsonAsync<List<JsonElement>>(_json, ct);
-            if (rows is null || rows.Count == 0)
-            {
-                _log.Error("Heartbeat updated no device row " +
-                           "(RLS/auth: agent is not recognised as device owner, or DeviceId is wrong).");
-                return false;
-            }
-            return true;
+            using var req = NewRequest(HttpMethod.Post, "device/heartbeat",
+                new { agent_version = "windows-0.2.0" });
+            var doc = await SendJsonAsync(req, "Heartbeat", ct);
+            return doc is not null &&
+                   doc.Value.TryGetProperty("ok", out var ok) && ok.GetBoolean();
         }
         catch (Exception ex)
         {
@@ -164,16 +176,17 @@ public sealed class SupabaseClient : IDisposable
     /// <summary>Fetch the current app rules for this device. Returns null
     /// when the fetch failed (caller keeps enforcing the local rules);
     /// an empty list is a real answer — the backend has no rules — and
-    /// must replace the local set, or deleting the last rule in the
-    /// dashboard would never unblock the app on this device.</summary>
+    /// must replace the local set.</summary>
     public async Task<List<AppRule>?> FetchAppRulesAsync(CancellationToken ct = default)
     {
         if (!IsConfigured) return null;
         try
         {
-            var url = $"app_rules?device_id=eq.{Uri.EscapeDataString(_config.DeviceId)}&select=*";
-            var list = await _http.GetFromJsonAsync<List<AppRule>>(url, _json, ct);
-            return list ?? new();
+            using var req = NewRequest(HttpMethod.Get, "device/rules");
+            var doc = await SendJsonAsync(req, "App-rule fetch", ct);
+            if (doc is null) return null;
+            if (!doc.Value.TryGetProperty("rules", out var arr)) return new();
+            return arr.Deserialize<List<AppRule>>(_json) ?? new();
         }
         catch (Exception ex)
         {
