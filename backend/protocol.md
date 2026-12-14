@@ -268,3 +268,19 @@ Pairing is not a command; it uses `device_links` directly:
    `pairing_code` cleared, `approved_at` set, owner-chosen `permissions`.
 4. Owner can revoke at any time → `status = 'revoked'`, `revoked_at` set;
    revoked links grant nothing.
+
+
+## Cancelling a command (owner only)
+
+`POST /commands/:id/cancel` (user JWT of the device owner).
+
+- Only `pending` commands can be cancelled (the device has not acked
+  `delivered` yet). Any other status returns `409`.
+- A cancelled command is stored as `status = expired` with
+  `error = CANCELLED_BY_CONTROLLER`; the dashboard shows it as cancelled.
+- Race: if the device had already fetched the command a moment before the
+  cancel and then reports `success`/`failed`, the engine records that real
+  outcome with `error = RAN_AFTER_CANCEL`. A cancel never hides something
+  that actually ran.
+- `POST /commands` also runs `expire_stale_commands()` best-effort, so
+  commands past `expires_at` do not stay `pending` when pg_cron is off.
