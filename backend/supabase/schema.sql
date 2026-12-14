@@ -99,6 +99,29 @@ create table if not exists public.devices (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- Per-device authentication tokens (Option B). The managed device holds
+-- one token (cm_live_...); only its SHA-256 hash is stored here. The
+-- Dashboard (owner JWT) manages rows; command-engine reads them with the
+-- service role. No anon access: RLS is owner-only via is_device_owner.
+create table if not exists public.device_tokens (
+  id uuid primary key default gen_random_uuid(),
+  device_id uuid not null references public.devices (id) on delete cascade,
+  token_hash text not null unique,
+  label text,
+  created_by uuid not null references auth.users (id),
+  created_at timestamptz not null default now(),
+  last_used_at timestamptz,
+  expires_at timestamptz,
+  revoked_at timestamptz
+);
+create index if not exists device_tokens_device_idx
+  on public.device_tokens (device_id);
+alter table public.device_tokens enable row level security;
+drop policy if exists device_tokens_owner on public.device_tokens;
+create policy device_tokens_owner on public.device_tokens
+  for all using (public.is_device_owner(device_id))
+  with check (public.is_device_owner(device_id));
+
 -- FCM registration token (Android wake-up pushes). Written by the agent
 -- itself once device auth lands; read only by command-engine (service
 -- role) to target wake-up pushes. Null until the device registers one.
