@@ -836,6 +836,114 @@ async function deviceFcmToken(
   return json(200, { ok: true });
 }
 
+// ---------------------------------------------------------------------
+// Screen sharing. Consent is recorded ONLY by the managed device
+// (its in-app switch calls /device/screen-consent with its device
+// token). Frames flow device -> engine -> owner dashboard while a
+// consented session is active; only the latest frame is kept.
+// ---------------------------------------------------------------------
+
+async function activeConsentedSession(client: SupabaseClient, deviceId: string) {
+  const { data } = await client
+    .from("screen_sessions")
+    .select("id")
+    .eq("device_id", deviceId)
+    .eq("status", "active")
+    .not("consent_granted_at", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data;
+}
+
+async function deviceScreenConsent(
+  req: Request,
+  client: SupabaseClient,
+  device: DeviceAuth,
+): Promise<Response> {
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json(400, { error: "Invalid JSON body" });
+  }
+  const granted = body.granted === true;
+  const now = new Date().toISOString();
+  if (granted) {
+    const existing = await activeConsentedSession(client, device.deviceId);
+    if (existing) return json(200, { ok: true, session_id: existing.id });
+    const { data: dev } = await client
+      .from("devices").select("owner_id").eq("id", device.deviceId).single();
+    if (!dev) return json(404, { error: "Device not found" });
+    const { data, error } = await client
+      .from("screen_sessions")
+      .insert({
+        device_id: device.deviceId,
+        requested_by: dev.owner_id,
+        status: "active",
+        consent_required: true,
+        consent_granted_at: now,
+        started_at: now,
+      })
+      .select("id")
+      .single();
+    if (error || !data) return json(500, { error: "Consent record failed", detail: error?.message });
+    return json(200, { ok: true, session_id: data.id });
+  }
+  const { error } = await client
+    .from("screen_sessions")
+    .update({ status: "ended", ended_at: now })
+    .eq("device_id", device.deviceId)
+    .eq("status", "active");
+  if (error) return json(500, { error: "Consent revoke failed", detail: error.message });
+  await client.from("screen_frames").delete().eq("device_id", device.deviceId);
+  return json(200, { ok: true });
+}
+
+async function deviceScreenFrameUpload(
+  req: Request,
+  client: SupabaseClient,
+  device: DeviceAuth,
+): Promise<Response> {
+  const session = await activeConsentedSession(client, device.deviceId);
+  if (!session) return json(409, { error: "No active consented screen-share session for this device" });
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json(400, { error: "Invalid JSON body" });
+  }
+  const jpeg = body.jpeg_base64 as string | undefined;
+  if (!jpeg || jpeg.length < 100 || jpeg.length > 2_000_000) {
+    return json(400, { error: "jpeg_base64 missing or too large" });
+  }
+  const { error } = await client
+    .from("screen_frames")
+    .upsert({ device_id: device.deviceId, jpeg_base64: jpeg, updated_at: new Date().toISOString() });
+  if (error) return json(500, { error: "Frame store failed", detail: error.message });
+  return json(200, { ok: true });
+}
+
+async function deviceScreenFrameRead(
+  req: Request,
+  client: SupabaseClient,
+  userId: string,
+): Promise<Response> {
+  const deviceId = new URL(req.url).searchParams.get("device_id") ?? "";
+  if (!deviceId) return json(400, { error: "device_id is required" });
+  const { data: dev } = await client
+    .from("devices").select("id").eq("id", deviceId).eq("owner_id", userId).maybeSingle();
+  if (!dev) return json(403, { error: "Not your device" });
+  const session = await activeConsentedSession(client, deviceId);
+  const { data } = await client
+    .from("screen_frames").select("jpeg_base64, updated_at").eq("device_id", deviceId).maybeSingle();
+  return json(200, {
+    sharing: !!session,
+    jpeg_base64: data?.jpeg_base64 ?? null,
+    updated_at: data?.updated_at ?? null,
+  });
+}
+
 async function requireOwnedDevice(
   client: SupabaseClient,
   userId: string,
@@ -1299,6 +1407,18 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (tail[0] === "device" && tail[1] === "fcm-token" && req.method === "POST") {
       if (!deviceAuth) return json(403, { error: "Device token required" });
       return await deviceFcmToken(req, client, deviceAuth);
+    }
+    if (tail[0] === "device" && tail[1] === "screen-consent" && req.method === "POST") {
+      if (!deviceAuth) return json(403, { error: "Device token required" });
+      return await deviceScreenConsent(req, client, deviceAuth);
+    }
+    if (tail[0] === "device" && tail[1] === "screen-frame" && req.method === "POST") {
+      if (!deviceAuth) return json(403, { error: "Device token required" });
+      return await deviceScreenFrameUpload(req, client, deviceAuth);
+    }
+    if (tail[0] === "device" && tail[1] === "screen-frame" && req.method === "GET") {
+      if (!userId) return json(403, { error: "Owner sign-in required" });
+      return await deviceScreenFrameRead(req, client, userId);
     }
     if (tail[0] === "device" && tail[1] === "tokens" && tail.length === 2) {
       if (!userId) return json(403, { error: "Owner sign-in required" });
