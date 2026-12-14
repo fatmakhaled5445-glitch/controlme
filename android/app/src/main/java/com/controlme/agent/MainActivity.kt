@@ -13,15 +13,18 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,19 +34,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.controlme.agent.data.AppInfo
+import com.controlme.agent.data.DeviceTokenStore
+import com.controlme.agent.receiver.DeviceAdminReceiver
+import com.controlme.agent.service.AppBlocker
 import com.controlme.agent.service.CommandExecutor
 import com.controlme.agent.service.CommandService
 
 /**
- * Agent home screen (managed device).
+ * Agent home screen (managed device) — simple Arabic UI.
  *
- * Shows: link status, device status, installed apps + block state, and the
- * explicit on-device consent toggles (screen sharing). The agent never
- * shares the screen or blocks apps silently: blocking requires the
- * Accessibility service + Usage Access the user grants here, and screen
- * sharing requires the consent switch below.
+ * One screen, top to bottom:
+ * 1) Big status: linked or not.
+ * 2) If not linked: paste-token field + one big button.
+ * 3) Permissions checklist with ✓/✗ and a button for each missing one.
+ * 4) Screen-share consent switch (explicit, on-device).
+ * 5) Installed apps list (informational).
  */
 class MainActivity : ComponentActivity() {
 
@@ -58,123 +68,218 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AgentScreen() {
         val prefs = getSharedPreferences("controlme", Context.MODE_PRIVATE)
-        var linked by remember {
-            mutableStateOf(com.controlme.agent.data.DeviceTokenStore.hasToken(this@MainActivity))
-        }
+        var linked by remember { mutableStateOf(DeviceTokenStore.hasToken(this@MainActivity)) }
+        var changingToken by remember { mutableStateOf(false) }
         var tokenInput by remember { mutableStateOf("") }
+        var tokenError by remember { mutableStateOf("") }
         var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
-        var consent by remember {
-            mutableStateOf(prefs.getBoolean("screen_share_consent", false))
-        }
+        var consent by remember { mutableStateOf(prefs.getBoolean("screen_share_consent", false)) }
         var usageAccess by remember { mutableStateOf(hasUsageAccess()) }
-        var deviceAdmin by remember {
-            mutableStateOf(
-                com.controlme.agent.receiver.DeviceAdminReceiver.isActive(this@MainActivity)
-            )
+        var accessibility by remember { mutableStateOf(AppBlocker.instance != null) }
+        var deviceAdmin by remember { mutableStateOf(DeviceAdminReceiver.isActive(this@MainActivity)) }
+
+        fun refreshStates() {
+            usageAccess = hasUsageAccess()
+            accessibility = AppBlocker.instance != null
+            deviceAdmin = DeviceAdminReceiver.isActive(this@MainActivity)
+            linked = DeviceTokenStore.hasToken(this@MainActivity)
         }
 
         MaterialTheme {
             Column(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text("ControlMe — Device Agent", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "ControlMe",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "التطبيق ده بيربط الجهاز بلوحة التحكم عشان الأوامر توصله. " +
+                        "الجهاز: ${Build.MANUFACTURER} ${Build.MODEL}",
+                    color = Color.Gray
+                )
+
+                // ---- 1) Status ----
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (linked && !changingToken) {
+                            Text(
+                                "✓ الجهاز مربوط",
+                                fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                                color = Color(0xFF15803D)
+                            )
+                            Text("التوكن محفوظ على الجهاز ده بس، والأوامر بتوصل تلقائيًا طول ما النت شغال.")
+                            Spacer(Modifier.height(4.dp))
+                            OutlinedButton(onClick = {
+                                changingToken = true
+                                tokenInput = ""
+                                tokenError = ""
+                            }) { Text("تغيير التوكن") }
+                        } else {
+                            Text(
+                                "الجهاز لسه مش مربوط",
+                                fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                                color = Color(0xFFB45309)
+                            )
+                            Text("١) من لوحة التحكم، اعملي توكن للجهاز ده وانسخيه.")
+                            Text("٢) الصقي التوكن في الخانة اللي تحت.")
+                            Text("٣) دوسي «ربط الجهاز».")
+                            Spacer(Modifier.height(4.dp))
+                            OutlinedTextField(
+                                value = tokenInput,
+                                onValueChange = { tokenInput = it },
+                                label = { Text("التوكن (بيبدأ بـ cm_live_)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (tokenError.isNotEmpty()) {
+                                Text(tokenError, color = Color(0xFFB91C1C))
+                            }
+                            Button(
+                                onClick = {
+                                    val token = tokenInput.trim()
+                                    if (token.startsWith("cm_live_")) {
+                                        DeviceTokenStore.save(this@MainActivity, token)
+                                        tokenInput = ""
+                                        tokenError = ""
+                                        changingToken = false
+                                        linked = true
+                                        CommandService.start(this@MainActivity)
+                                    } else {
+                                        tokenError = "التوكن مش صح — لازم يبدأ بـ cm_live_. انسخيه من اللوحة زي ما هو."
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("ربط الجهاز", fontSize = 18.sp) }
+                            if (changingToken) {
+                                OutlinedButton(onClick = { changingToken = false }) {
+                                    Text("إلغاء — خلي التوكن القديم")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ---- 2) Permissions checklist ----
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("الصلاحيات المطلوبة", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text("فعّلي التلاتة دول مرة واحدة، وكل واحدة بتاخد ثواني:", color = Color.Gray)
+
+                        PermissionRow(
+                            done = accessibility,
+                            title = "إمكانية الوصول",
+                            why = "عشان قفل التطبيقات يشتغل. لو الأندرويد منعها: الإعدادات ← التطبيقات ← ControlMe ← التلات نقط ← السماح بالإعدادات المقيدة.",
+                            buttonText = "تفعيل إمكانية الوصول"
+                        ) {
+                            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
+                        PermissionRow(
+                            done = usageAccess,
+                            title = "إذن الاستخدام",
+                            why = "عشان التطبيق يعرف أنهي برنامج شغال دلوقتي.",
+                            buttonText = "تفعيل إذن الاستخدام"
+                        ) {
+                            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                        }
+                        PermissionRow(
+                            done = deviceAdmin,
+                            title = "مسؤول الجهاز",
+                            why = "عشان أمر قفل الشاشة يشتغل. تقدر تلغيها في أي وقت من الإعدادات.",
+                            buttonText = "تفعيل مسؤول الجهاز"
+                        ) {
+                            startActivity(
+                                Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                                    putExtra(
+                                        DevicePolicyManager.EXTRA_DEVICE_ADMIN,
+                                        DeviceAdminReceiver.component(this@MainActivity)
+                                    )
+                                    putExtra(
+                                        DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                        "ControlMe بيستخدم مسؤول الجهاز لقفل الشاشة بس عند وصول أمر قفل. تقدر تلغيه في أي وقت من الإعدادات."
+                                    )
+                                }
+                            )
+                        }
+                        OutlinedButton(onClick = { refreshStates() }) {
+                            Text("تحديث حالة الصلاحيات")
+                        }
+                    }
+                }
+
+                // ---- 3) Screen-share consent ----
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
-                        Text("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
-                        Text("Status: ${if (linked) "Linked (device token saved)" else "Not linked"}")
-                        Text("Usage access: ${if (usageAccess) "granted" else "NOT granted"}")
-                        Text("Device Admin (device lock): ${if (deviceAdmin) "enabled" else "NOT enabled"}")
-                        Text("Screen-share consent: ${if (consent) "allowed" else "off"}")
-                    }
-                }
-                if (!linked) {
-                    Text("Link this device: in the ControlMe Dashboard open this " +
-                        "device's card, create a device token, then paste it here. " +
-                        "The token is stored encrypted on this device only.")
-                    androidx.compose.material3.OutlinedTextField(
-                        value = tokenInput,
-                        onValueChange = { tokenInput = it },
-                        label = { Text("Device token (cm_live_…)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Button(onClick = {
-                        val token = tokenInput.trim()
-                        if (token.startsWith("cm_live_")) {
-                            com.controlme.agent.data.DeviceTokenStore
-                                .save(this@MainActivity, token)
-                            tokenInput = ""
-                            linked = true
-                            CommandService.start(this@MainActivity)
-                        }
-                    }) {
-                        Text("Save token & link device")
-                    }
-                } else {
-                    Button(onClick = { CommandService.start(this@MainActivity) }) {
-                        Text("Start agent service")
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Allow screen sharing (consent)", Modifier.weight(1f))
-                    Switch(
-                        checked = consent,
-                        onCheckedChange = {
-                            consent = it
-                            prefs.edit().putBoolean("screen_share_consent", it).apply()
-                        }
-                    )
-                }
-                if (!usageAccess) {
-                    OutlinedButton(onClick = {
-                        startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                    }) { Text("Grant Usage Access") }
-                }
-                OutlinedButton(onClick = {
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }) { Text("Enable ControlMe in Accessibility (app blocking)") }
-                if (!deviceAdmin) {
-                    OutlinedButton(onClick = {
-                        startActivity(
-                            Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                                putExtra(
-                                    DevicePolicyManager.EXTRA_DEVICE_ADMIN,
-                                    com.controlme.agent.receiver.DeviceAdminReceiver
-                                        .component(this@MainActivity)
-                                )
-                                putExtra(
-                                    DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                    "ControlMe uses Device Admin only to lock this " +
-                                        "device's screen on a LOCK_DEVICE command. " +
-                                        "You can revoke it any time in Settings."
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("مشاركة الشاشة", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (consent) "مسموحة — لوحة التحكم تقدر تطلب تشوف الشاشة."
+                                    else "مقفولة — الشاشة مش بتتشارك أبدًا.",
+                                    color = Color.Gray
                                 )
                             }
-                        )
-                    }) { Text("Enable Device Admin (remote device lock)") }
-                }
-                Button(onClick = {
-                    apps = executor.installedApps()
-                    usageAccess = hasUsageAccess()
-                    deviceAdmin = com.controlme.agent.receiver.DeviceAdminReceiver
-                        .isActive(this@MainActivity)
-                }) { Text("Refresh installed apps") }
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(apps) { app ->
-                        Card(Modifier.fillMaxWidth()) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(app.label, style = MaterialTheme.typography.bodyLarge)
-                                    Text(app.packageName, style = MaterialTheme.typography.bodySmall)
+                            Switch(
+                                checked = consent,
+                                onCheckedChange = {
+                                    consent = it
+                                    prefs.edit().putBoolean("screen_share_consent", it).apply()
                                 }
-                                Text(if (app.isBlocked) "Blocked" else "Allowed")
-                            }
+                            )
                         }
                     }
                 }
+
+                // ---- 4) Installed apps (informational) ----
+                OutlinedButton(onClick = {
+                    apps = executor.installedApps()
+                    refreshStates()
+                }) { Text("عرض البرامج المثبتة وحالتها") }
+                apps.forEach { app ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(app.label, style = MaterialTheme.typography.bodyLarge)
+                                Text(app.packageName, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                            }
+                            Text(
+                                if (app.isBlocked) "مقفول" else "مفتوح",
+                                color = if (app.isBlocked) Color(0xFFB91C1C) else Color(0xFF15803D)
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+
+    @Composable
+    private fun PermissionRow(
+        done: Boolean,
+        title: String,
+        why: String,
+        buttonText: String,
+        onClick: () -> Unit
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                (if (done) "✓ " else "✗ ") + title + if (done) " — مفعّلة" else " — لسه مش مفعّلة",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (done) Color(0xFF15803D) else Color(0xFFB45309)
+            )
+            Text(why, color = Color.Gray)
+            if (!done) {
+                Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(buttonText) }
             }
         }
     }
