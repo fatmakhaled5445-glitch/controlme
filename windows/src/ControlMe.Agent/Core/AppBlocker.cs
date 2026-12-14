@@ -28,7 +28,7 @@ namespace ControlMe.Agent.Core;
 public sealed class AppBlocker : IDisposable
 {
     private readonly AgentLogger _log;
-    private readonly Timer _timer;
+    private readonly System.Threading.Timer _timer;
     private readonly string _dbPath;
     private readonly object _lock = new();
     private List<AppRule> _rules = new();
