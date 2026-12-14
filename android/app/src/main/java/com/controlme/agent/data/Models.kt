@@ -2,7 +2,14 @@ package com.controlme.agent.data
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import java.time.LocalDateTime
+import java.time.LocalTime
 
 /**
  * Backend `command_status` enum values are lowercase ('pending', ...).
@@ -75,3 +82,87 @@ data class UsageEntry(
     val foregroundTimeMs: Long,
     val lastUsedMs: Long
 )
+
+/**
+ * One backend `app_rules` row: persistent per-device app policy.
+ *
+ * Columns are snake_case (package_name / app_id / app_label); without
+ * @SerialName a synced rule would decode with no package and never
+ * enforce. Android keys on package_name; app_id is the Windows spelling
+ * and only a fallback (a rule for this device carries package_name).
+ *
+ * `action` is the backend rule_action enum: lock/block enforce,
+ * unlock/allow do not. `schedule` is optional jsonb, e.g.
+ * {"type":"daily","start":"22:00","end":"07:00","days":[1,2,3,4,5]} —
+ * the window in which the rule is ACTIVE (null = always active).
+ * "days" uses ISO numbering (Mon=1 .. Sun=7) and names the day the
+ * window STARTS, so an overnight Mon 22:00-07:00 window covers
+ * Tue 06:00. Omit days for every day; a present-but-empty/invalid
+ * days array means the rule is never active. Evaluated in device
+ * local time, exactly like the Windows agent's AppRule.IsActiveAt.
+ */
+@Serializable
+data class AppRule(
+    val id: String? = null,
+    @SerialName("device_id") val deviceId: String? = null,
+    @SerialName("package_name") val packageName: String? = null,
+    @SerialName("app_id") val appId: String? = null,
+    @SerialName("app_label") val appLabel: String? = null,
+    val action: String = "block",
+    val schedule: JsonElement? = null
+) {
+    /** The Android package this rule governs, if it names one. */
+    val pkg: String?
+        get() = packageName?.takeIf { it.isNotBlank() }
+            ?: appId?.takeIf { it.isNotBlank() }
+
+    val isBlocking: Boolean get() = action == "lock" || action == "block"
+
+    fun isActiveNow(): Boolean = isActiveAt(LocalDateTime.now())
+
+    fun isActiveAt(now: LocalDateTime): Boolean {
+        if (!isBlocking) return false
+        var start: LocalTime? = null
+        var end: LocalTime? = null
+        var days: Set<Int>? = null // null = every day
+        val obj = schedule as? JsonObject
+        if (obj != null) {
+            val parsedStart = parseTime(obj["start"])
+            val parsedEnd = parseTime(obj["end"])
+            // Both ends must parse, like the Windows agent; otherwise
+            // the rule has no time window and applies all day.
+            if (parsedStart != null && parsedEnd != null) {
+                start = parsedStart
+                end = parsedEnd
+            }
+            val daysEl = obj["days"]
+            if (daysEl is JsonArray) {
+                days = daysEl.mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+                    .filter { it in 1..7 }.toSet()
+            }
+        }
+        val time = now.toLocalTime()
+        var windowStartDay = now.toLocalDate()
+        val inWindow = when {
+            start == null || end == null -> true
+            // Overnight window (e.g. blocked 22:00-07:00): the
+            // early-morning part belongs to the previous day's window.
+            start > end -> when {
+                time < end -> { windowStartDay = windowStartDay.minusDays(1); true }
+                else -> time >= start
+            }
+            // Same-day window; start == end is a zero-length window
+            // and is never active.
+            else -> time >= start && time < end
+        }
+        if (!inWindow) return false
+        if (days == null) return true
+        // java.time DayOfWeek.value is ISO: Mon=1 .. Sun=7.
+        return days.contains(windowStartDay.dayOfWeek.value)
+    }
+
+    private fun parseTime(el: JsonElement?): LocalTime? {
+        val s = (el as? JsonPrimitive)?.contentOrNull ?: return null
+        return runCatching { LocalTime.parse(s) }.getOrNull()
+    }
+}
