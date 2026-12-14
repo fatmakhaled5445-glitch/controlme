@@ -931,6 +931,302 @@ async function revokeDeviceToken(
 }
 
 // ---------------------------------------------------------------------------
+// Pairing: link a device with a 6-digit code + on-device approval
+// ---------------------------------------------------------------------------
+//
+// Flow: the device calls POST /pair/start (no account) and shows the
+// returned 6-digit code (and a QR of it). The controller claims the
+// code in the Dashboard (POST /pair/claim, owner JWT, rate-limited).
+// The device polls GET /pair/status with its pair secret; when claimed
+// it shows "account X wants to link this device" and only an explicit
+// POST /pair/approve on the device completes pairing. The next status
+// poll then delivers the device token exactly once (the pairing row is
+// deleted right after). Codes expire after 10 minutes and are deleted
+// on expiry, rejection, or delivery. The old manual token endpoints
+// stay available (Dashboard "advanced" area).
+
+// BEGIN pairing-logic (extracted verbatim by the node test harness)
+const PAIR_CODE_TTL_MS = 10 * 60_000;
+const PAIR_MAX_FAILED_CLAIMS = 5;
+const PAIR_CLAIM_WINDOW_MS = 10 * 60_000;
+
+function isPairExpired(expiresAt: string, nowMs: number): boolean {
+  return new Date(expiresAt).getTime() <= nowMs;
+}
+
+function decideClaim(
+  row: { status: string; expires_at: string } | null,
+  nowMs: number,
+): { ok: boolean; reason: string } {
+  if (!row) return { ok: false, reason: "unknown-code" };
+  if (isPairExpired(row.expires_at, nowMs)) return { ok: false, reason: "expired" };
+  if (row.status === "claimed") return { ok: false, reason: "already-claimed" };
+  if (row.status !== "waiting") return { ok: false, reason: "not-waiting" };
+  return { ok: true, reason: "ready" };
+}
+
+function decideApprove(
+  row: { status: string; expires_at: string } | null,
+  nowMs: number,
+): { ok: boolean; reason: string } {
+  if (!row) return { ok: false, reason: "unknown-pairing" };
+  if (isPairExpired(row.expires_at, nowMs)) return { ok: false, reason: "expired" };
+  if (row.status !== "claimed") return { ok: false, reason: "not-claimed" };
+  return { ok: true, reason: "ready" };
+}
+
+function decideDeliverToken(
+  row: { status: string; token_delivered_at: string | null } | null,
+): boolean {
+  return !!row && row.status === "approved" && !row.token_delivered_at;
+}
+
+function isClaimRateLimited(failedAttemptsInWindow: number): boolean {
+  return failedAttemptsInWindow >= PAIR_MAX_FAILED_CLAIMS;
+}
+
+function isValidPairCode(code: unknown): boolean {
+  return typeof code === "string" && /^[0-9]{6}$/.test(code);
+}
+// END pairing-logic
+
+function randomPairCode(): string {
+  const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
+  return String(n).padStart(6, "0");
+}
+
+async function cleanupPairings(client: SupabaseClient): Promise<void> {
+  await client
+    .from("pairing_codes")
+    .delete()
+    .lt("expires_at", new Date().toISOString())
+    .in("status", ["waiting", "claimed", "rejected", "expired"]);
+}
+
+async function pairStart(req: Request, client: SupabaseClient): Promise<Response> {
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json(400, { error: "Invalid JSON body" });
+  }
+  const platform = body.platform as string | undefined;
+  if (platform !== "android" && platform !== "windows") {
+    return json(400, { error: "platform must be android or windows" });
+  }
+  const deviceInfo = (body.device_info as Record<string, unknown> | undefined) ?? {};
+  await cleanupPairings(client);
+  const pairSecret = "cm_pair_" + base64Url(crypto.getRandomValues(new Uint8Array(24)));
+  const pairSecretHash = await sha256Hex(pairSecret);
+  const expiresAt = new Date(Date.now() + PAIR_CODE_TTL_MS).toISOString();
+  // Retry on the (rare) active-code collision.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = randomPairCode();
+    const codeHash = await sha256Hex(code);
+    const { data, error } = await client
+      .from("pairing_codes")
+      .insert({
+        code_hash: codeHash,
+        pair_secret_hash: pairSecretHash,
+        platform,
+        device_info: deviceInfo,
+        expires_at: expiresAt,
+      })
+      .select("id")
+      .single();
+    if (!error && data) {
+      return json(201, {
+        pairing_id: data.id,
+        code,
+        pair_secret: pairSecret,
+        expires_at: expiresAt,
+      });
+    }
+  }
+  return json(500, { error: "Could not allocate a pairing code" });
+}
+
+async function pairClaim(req: Request, client: SupabaseClient, userId: string): Promise<Response> {
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json(400, { error: "Invalid JSON body" });
+  }
+  const code = body.code;
+  const deviceName = (body.device_name as string | undefined)?.trim();
+  if (!isValidPairCode(code)) return json(400, { error: "code must be 6 digits" });
+  if (!deviceName) return json(400, { error: "device_name is required" });
+
+  const since = new Date(Date.now() - PAIR_CLAIM_WINDOW_MS).toISOString();
+  const { count } = await client
+    .from("pair_claim_attempts")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("success", false)
+    .gte("created_at", since);
+  if (isClaimRateLimited(count ?? 0)) {
+    return json(429, { error: "Too many failed attempts — wait a few minutes and try again" });
+  }
+
+  await cleanupPairings(client);
+  const codeHash = await sha256Hex(code as string);
+  const { data: row } = await client
+    .from("pairing_codes")
+    .select("id, status, expires_at, platform, device_info")
+    .eq("code_hash", codeHash)
+    .in("status", ["waiting", "claimed"])
+    .maybeSingle();
+  const decision = decideClaim(row ?? null, Date.now());
+  await client.from("pair_claim_attempts").insert({ user_id: userId, success: decision.ok });
+  if (!decision.ok || !row) {
+    return json(404, { error: "Code not found or no longer valid", reason: decision.reason });
+  }
+  const { error } = await client
+    .from("pairing_codes")
+    .update({ status: "claimed", claimed_by: userId, device_name: deviceName })
+    .eq("id", row.id)
+    .eq("status", "waiting");
+  if (error) return json(500, { error: error.message });
+  return json(200, {
+    pairing_id: row.id,
+    platform: row.platform,
+    device_info: row.device_info,
+    status: "claimed",
+  });
+}
+
+interface PairingRow {
+  id: string;
+  status: string;
+  expires_at: string;
+  platform: string;
+  device_info: Record<string, unknown>;
+  claimed_by: string | null;
+  device_name: string | null;
+  device_id: string | null;
+  token_delivered_at: string | null;
+}
+
+async function authenticatePairing(
+  req: Request,
+  client: SupabaseClient,
+): Promise<PairingRow | null> {
+  const secret = req.headers.get("x-pair-secret") ?? "";
+  if (!secret.startsWith("cm_pair_")) return null;
+  const url = new URL(req.url);
+  let pairingId = url.searchParams.get("pairing_id") ?? "";
+  if (!pairingId && req.method === "POST") {
+    try {
+      const body = await req.clone().json();
+      pairingId = (body.pairing_id as string | undefined) ?? "";
+    } catch { /* handled by caller */ }
+  }
+  if (!pairingId) return null;
+  const { data: row } = await client
+    .from("pairing_codes")
+    .select("id, status, expires_at, platform, device_info, claimed_by, device_name, device_id, token_delivered_at, pair_secret_hash")
+    .eq("id", pairingId)
+    .maybeSingle();
+  if (!row) return null;
+  if ((await sha256Hex(secret)) !== row.pair_secret_hash) return null;
+  return row as unknown as PairingRow;
+}
+
+async function pairStatus(req: Request, client: SupabaseClient): Promise<Response> {
+  const row = await authenticatePairing(req, client);
+  if (!row) return json(401, { error: "Missing or invalid pair secret" });
+  if (isPairExpired(row.expires_at, Date.now()) && row.status !== "approved") {
+    await client.from("pairing_codes").delete().eq("id", row.id);
+    return json(200, { status: "expired" });
+  }
+  if (row.status === "waiting") return json(200, { status: "waiting" });
+  if (row.status === "rejected") return json(200, { status: "rejected" });
+  if (row.status === "claimed") {
+    let controllerEmail: string | null = null;
+    if (row.claimed_by) {
+      const { data } = await client.auth.admin.getUserById(row.claimed_by);
+      controllerEmail = data?.user?.email ?? null;
+    }
+    return json(200, {
+      status: "claimed",
+      controller_email: controllerEmail,
+      device_name: row.device_name,
+    });
+  }
+  // approved: deliver the device token exactly once.
+  if (!decideDeliverToken(row)) {
+    return json(200, { status: "approved", delivered: true, device_id: row.device_id });
+  }
+  const { data: device, error: devErr } = await client
+    .from("devices")
+    .insert({
+      owner_id: row.claimed_by,
+      platform: row.platform,
+      name: row.device_name ?? "جهاز جديد",
+      model: (row.device_info?.model as string | undefined) ?? null,
+      os_version: (row.device_info?.os_version as string | undefined) ?? null,
+      status: "offline",
+    })
+    .select("id")
+    .single();
+  if (devErr || !device) return json(500, { error: "Failed to create device", detail: devErr?.message });
+  const token = DEVICE_TOKEN_PREFIX + base64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const { data: tokRow, error: tokErr } = await client
+    .from("device_tokens")
+    .insert({
+      device_id: device.id,
+      token_hash: await sha256Hex(token),
+      label: "pairing",
+      created_by: row.claimed_by,
+    })
+    .select("id")
+    .single();
+  if (tokErr || !tokRow) return json(500, { error: "Failed to create token", detail: tokErr?.message });
+  // Claim the one-time delivery slot; if another poll beat us, revoke ours.
+  const { data: claimed } = await client
+    .from("pairing_codes")
+    .update({ token_delivered_at: new Date().toISOString(), device_id: device.id })
+    .eq("id", row.id)
+    .is("token_delivered_at", null)
+    .select("id");
+  if (!claimed || claimed.length === 0) {
+    await client.from("device_tokens").update({ revoked_at: new Date().toISOString() }).eq("id", tokRow.id);
+    return json(200, { status: "approved", delivered: true, device_id: row.device_id });
+  }
+  await logActivity(client, {
+    user_id: row.claimed_by,
+    device_id: device.id as string,
+    action: "device_paired",
+    details: { platform: row.platform },
+  });
+  // The code has served its purpose; delete the pairing row.
+  await client.from("pairing_codes").delete().eq("id", row.id);
+  return json(200, { status: "approved", delivered: true, device_id: device.id, token });
+}
+
+async function pairApprove(req: Request, client: SupabaseClient): Promise<Response> {
+  const row = await authenticatePairing(req, client);
+  if (!row) return json(401, { error: "Missing or invalid pair secret" });
+  const decision = decideApprove(row, Date.now());
+  if (!decision.ok) return json(409, { error: "Pairing is not awaiting approval", reason: decision.reason });
+  const { error } = await client
+    .from("pairing_codes")
+    .update({ status: "approved" })
+    .eq("id", row.id)
+    .eq("status", "claimed");
+  if (error) return json(500, { error: error.message });
+  return json(200, { ok: true, status: "approved" });
+}
+
+async function pairReject(req: Request, client: SupabaseClient): Promise<Response> {
+  const row = await authenticatePairing(req, client);
+  if (!row) return json(401, { error: "Missing or invalid pair secret" });
+  await client.from("pairing_codes").delete().eq("id", row.id);
+  return json(200, { ok: true, status: "rejected" });
+}
+
+// ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
 
@@ -946,12 +1242,6 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json(500, { error: (e as Error).message });
   }
 
-  const userId = await authenticate(req, client);
-  const deviceAuth = userId ? null : await authenticateDevice(req, client);
-  if (!userId && !deviceAuth) {
-    return json(401, { error: "Missing or invalid Authorization token" });
-  }
-
   const url = new URL(req.url);
   const path = url.pathname.replace(/\/+$/, ""); // strip trailing slash
   // Function is deployed as `command-engine`; Supabase serves it under
@@ -962,6 +1252,26 @@ Deno.serve(async (req: Request): Promise<Response> => {
     : segments.slice(segments.indexOf("command-engine") + 1);
 
   try {
+    // Pairing routes: start/status/approve/reject authenticate with the
+    // device-held pair secret (or nothing, for start); claim needs the
+    // controller's JWT.
+    if (tail[0] === "pair" && tail.length === 2) {
+      if (tail[1] === "start" && req.method === "POST") return await pairStart(req, client);
+      if (tail[1] === "status" && req.method === "GET") return await pairStatus(req, client);
+      if (tail[1] === "approve" && req.method === "POST") return await pairApprove(req, client);
+      if (tail[1] === "reject" && req.method === "POST") return await pairReject(req, client);
+      if (tail[1] === "claim" && req.method === "POST") {
+        const claimUser = await authenticate(req, client);
+        if (!claimUser) return json(401, { error: "Owner sign-in required" });
+        return await pairClaim(req, client, claimUser);
+      }
+    }
+
+    const userId = await authenticate(req, client);
+    const deviceAuth = userId ? null : await authenticateDevice(req, client);
+    if (!userId && !deviceAuth) {
+      return json(401, { error: "Missing or invalid Authorization token" });
+    }
     const auth = userId ? { userId } : { device: deviceAuth! };
     if (req.method === "POST" && tail.length === 1 && tail[0] === "commands") {
       if (!userId) return json(403, { error: "Device tokens cannot issue commands" });
@@ -1014,6 +1324,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
         "POST /device/tokens",
         "GET /device/tokens?device_id=...",
         "POST /device/tokens/:id/revoke",
+        "POST /pair/start",
+        "POST /pair/claim",
+        "GET /pair/status?pairing_id=...",
+        "POST /pair/approve",
+        "POST /pair/reject",
       ],
     });
   } catch (e) {
