@@ -951,13 +951,55 @@ async function deviceUsageUpload(
       .upsert(rows, { onConflict: "device_id,day,app_key" });
     if (error) return json(500, { error: "Usage upload failed", detail: error.message });
   }
+  // Optional per-day details (counts/seconds only). Validated and
+  // clamped; a failure here must not fail the main upload.
+  let statsStored = false;
+  const st = body.stats as Record<string, unknown> | undefined;
+  if (st && typeof st === "object") {
+    const num = (v: unknown, max: number) => {
+      const n = Math.floor(Number(v));
+      return Number.isFinite(n) && n >= 0 ? Math.min(n, max) : 0;
+    };
+    const countMap = (v: unknown) => {
+      const out: Record<string, number> = {};
+      if (v && typeof v === "object" && !Array.isArray(v)) {
+        for (const [k, c] of Object.entries(v as Record<string, unknown>).slice(0, 100)) {
+          const key = k.trim().slice(0, 200);
+          if (key) out[key] = num(c, 100_000);
+        }
+      }
+      return out;
+    };
+    const hourly = Array.isArray(st.hourly) && st.hourly.length === 24
+      ? (st.hourly as unknown[]).map((x) => num(x, 3600))
+      : null;
+    const ts = (v: unknown) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 ? new Date(n).toISOString() : null;
+    };
+    const { error: stErr } = await client.from("usage_day_stats").upsert({
+      device_id: device.deviceId,
+      day,
+      unlocks: num(st.unlocks, 100_000),
+      screen_ons: num(st.screen_ons, 100_000),
+      first_use: ts(st.first_use_ms),
+      last_use: ts(st.last_use_ms),
+      hourly,
+      opens: countMap(st.opens),
+      blocked: countMap(st.blocked),
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "device_id,day" });
+    statsStored = !stErr;
+  }
   // Retention: keep 90 days (best effort).
   const cutoff = new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10);
   try {
     await client.from("usage_daily").delete()
       .eq("device_id", device.deviceId).lt("day", cutoff);
+    await client.from("usage_day_stats").delete()
+      .eq("device_id", device.deviceId).lt("day", cutoff);
   } catch { /* ignore */ }
-  return json(200, { ok: true, stored: rows.length });
+  return json(200, { ok: true, stored: rows.length, stats_stored: statsStored });
 }
 
 async function deviceFcmToken(
