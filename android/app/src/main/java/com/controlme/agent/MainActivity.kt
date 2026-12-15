@@ -744,10 +744,14 @@ class MainActivity : ComponentActivity() {
         var hasAccess by remember { mutableStateOf(UsageTracker.hasAccess(this@MainActivity)) }
         var uploadedAt by remember { mutableStateOf(prefsLocal.getLong("usage_uploaded_at", 0L)) }
         var limits by remember { mutableStateOf(executor.usageLimits()) }
+        var snap by remember { mutableStateOf(UsageTracker.Snapshot()) }
+        var blocked by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
         LaunchedEffect(Unit) {
             while (true) {
                 hasAccess = UsageTracker.hasAccess(this@MainActivity)
                 apps = withContext(Dispatchers.IO) { UsageTracker.todayApps(this@MainActivity) }
+                snap = withContext(Dispatchers.IO) { UsageTracker.snapshot(this@MainActivity) }
+                blocked = UsageTracker.blockedToday(this@MainActivity)
                 uploadedAt = prefsLocal.getLong("usage_uploaded_at", 0L)
                 limits = executor.usageLimits()
                 delay(15_000)
@@ -770,6 +774,17 @@ class MainActivity : ComponentActivity() {
                 Text(fmtDuration(total), fontSize = 30.sp, fontWeight = FontWeight.Bold)
             }
         }
+        val hhmm = SimpleDateFormat("HH:mm", Locale("ar", "EG"))
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("تفاصيل النهارده", fontWeight = FontWeight.Bold)
+                Text("فتحت الشاشة ${snap.screenOns} مرة، وفتحت القفل ${snap.unlocks} مرة.")
+                if (snap.firstUseMs > 0) Text("أول استخدام: ${hhmm.format(Date(snap.firstUseMs))} — آخر استخدام: ${hhmm.format(Date(snap.lastUseMs))}")
+                val topHour = snap.hourly.indices.maxByOrNull { snap.hourly[it] } ?: 0
+                if (snap.hourly[topHour] > 0) Text("أكتر ساعة استخدام: ${topHour}:00 (${fmtDuration(snap.hourly[topHour].toLong())})")
+                if (blocked.isNotEmpty()) Text("محاولات فتح تطبيقات مقفولة: ${blocked.values.sum()}", color = Color(0xFFB45309))
+            }
+        }
         if (apps.isEmpty()) {
             Text("مفيش استخدام متسجل لسه النهارده.", color = Color.Gray)
         }
@@ -780,7 +795,7 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row {
                         Text(a.label, Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                        Text(fmtDuration(a.seconds))
+                        Text(fmtDuration(a.seconds) + if (a.opens > 0) " · ${a.opens} مرة" else "")
                     }
                     if (lim != null) {
                         val limSec = lim.dailyMinutes * 60L
@@ -814,7 +829,7 @@ class MainActivity : ComponentActivity() {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("إيه اللي بيتجمع؟", fontWeight = FontWeight.Bold)
-                Text("اسم كل تطبيق + عدد الدقايق اللي اتفتح فيها النهارده، وبس. مفيش رسايل ولا ملفات ولا محتوى شاشة.", color = Color.Gray)
+                Text("أرقام بس: دقايق كل تطبيق، وكام مرة اتفتح، وساعات الاستخدام، وعدد مرات فتح الشاشة والقفل، وأول وآخر استخدام، ومحاولات فتح تطبيق مقفول. مفيش رسايل ولا ملفات ولا محتوى شاشة.", color = Color.Gray)
                 Text(
                     if (uploadedAt > 0) "آخر مرة اتبعتت للمتحكم: " + SimpleDateFormat("HH:mm", Locale("ar", "EG")).format(Date(uploadedAt))
                     else "لسه ما اتبعتتش للمتحكم.",
