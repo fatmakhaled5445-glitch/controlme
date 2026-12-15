@@ -119,9 +119,25 @@ class SupabaseClient(
      * Upload this device's own screen time for [day]. True only when the
      * engine confirms ({ok:true}); callers record "uploaded" only then.
      */
-    fun uploadUsage(day: String, apps: List<com.controlme.agent.service.UsageTracker.AppUsage>): Boolean {
+    fun uploadUsage(
+        day: String,
+        apps: List<com.controlme.agent.service.UsageTracker.AppUsage>,
+        snap: com.controlme.agent.service.UsageTracker.Snapshot? = null,
+        blocked: Map<String, Int> = emptyMap()
+    ): Boolean {
         val obj = buildJsonObject {
             put("day", day)
+            if (snap != null) put("stats", buildJsonObject {
+                put("unlocks", snap.unlocks)
+                put("screen_ons", snap.screenOns)
+                put("first_use_ms", snap.firstUseMs)
+                put("last_use_ms", snap.lastUseMs)
+                put("hourly", kotlinx.serialization.json.buildJsonArray {
+                    snap.hourly.forEach { add(JsonPrimitive(it)) }
+                })
+                put("opens", buildJsonObject { snap.opens.forEach { (k, v) -> put(k, v) } })
+                put("blocked", buildJsonObject { blocked.forEach { (k, v) -> put(k, v) } })
+            })
             put("items", kotlinx.serialization.json.buildJsonArray {
                 apps.take(100).forEach { a ->
                     add(buildJsonObject {
