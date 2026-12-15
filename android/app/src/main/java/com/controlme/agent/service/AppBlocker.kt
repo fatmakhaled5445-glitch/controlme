@@ -118,7 +118,12 @@ class AppBlocker : AccessibilityService() {
         // while it is already showing.
         lastForegroundPkg = pkg
         if (pkg == packageName) return // ignore our own screens
-        if (executor.isBlocked(pkg)) showBlockScreen(pkg)
+        if (executor.isBlocked(pkg)) {
+            // Count only a real open (window event), never the 5 s re-check,
+            // so the number means "times the user tried to open it".
+            runCatching { UsageTracker.recordBlockedAttempt(this, pkg) }
+            showBlockScreen(pkg)
+        }
     }
 
     private fun showBlockScreen(pkg: String) {
