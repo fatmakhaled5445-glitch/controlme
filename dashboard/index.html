@@ -266,6 +266,16 @@
         <div class="wk" id="usageWeek"></div>
       </div>
       <div class="card">
+        <h3>تفاصيل النهارده</h3>
+        <div class="row" id="usageDetailStats"></div>
+        <p class="muted" id="usageDetailNote"></p>
+        <h3 style="margin-top:16px">الاستخدام على مدار الساعات</h3>
+        <div class="wk" id="usageHourly" style="height:100px"></div>
+        <div class="row muted" style="justify-content:space-between;font-size:11px"><span>12 ص</span><span>6 ص</span><span>12 ظ</span><span>6 م</span><span>11 م</span></div>
+        <h3 style="margin-top:16px">محاولات فتح تطبيقات مقفولة</h3>
+        <div id="usageBlocked" class="muted"></div>
+      </div>
+      <div class="card">
         <h3>أكتر التطبيقات النهارده</h3>
         <div id="usageTop" class="muted">جارٍ التحميل…</div>
       </div>
@@ -913,16 +923,17 @@ let usageState = {rows:[], limits:[]};
 async function loadUsage(){
   if (!currentDeviceId) return;
   const since = dayStr(-6);
-  const [r, l] = await Promise.all([
+  const [r, l, st] = await Promise.all([
     api(`/rest/v1/usage_daily?select=day,app_key,app_label,seconds,updated_at&device_id=eq.${currentDeviceId}&day=gte.${since}&limit=3000`),
-    api(`/rest/v1/usage_limits?select=*&device_id=eq.${currentDeviceId}&order=created_at.asc`)
+    api(`/rest/v1/usage_limits?select=*&device_id=eq.${currentDeviceId}&order=created_at.asc`),
+    api(`/rest/v1/usage_day_stats?select=*&device_id=eq.${currentDeviceId}&day=gte.${since}`)
   ]);
   if (!r.ok){
     $("usageNote").textContent = "جدول الاستهلاك لسه مش متعمل في Supabase — شغّلي ملف SQL الجديد (20261215_usage_limits.sql) الأول.";
     $("usageStats").innerHTML = ""; $("usageWeek").innerHTML = ""; $("usageTop").textContent = "";
     return;
   }
-  usageState = {rows: r.data || [], limits: l.ok ? (l.data || []) : []};
+  usageState = {rows: r.data || [], limits: l.ok ? (l.data || []) : [], stats: st.ok ? (st.data || []) : [], statsMissing: !st.ok};
   renderUsage(); loadUsageCompare();
 }
 function renderUsage(){
@@ -946,13 +957,15 @@ function renderUsage(){
     const nm = new Date(d + "T12:00:00").toLocaleDateString("ar-EG",{weekday:"short"});
     return `<div class="col" title="${fmtDur(v)}"><div class="b" style="height:${Math.round(v/max*100)}%"></div><small>${esc(nm)}</small></div>`;
   }).join("");
+  renderUsageDetails();
   const limMap = {}; limits.forEach(x => limMap[x.app_key] = x);
   const todayRows = rows.filter(x => x.day === today).sort((a,b) => b.seconds - a.seconds);
+  const opensToday = ((usageState.stats||[]).find(x => x.day === today) || {}).opens || {};
   const topMax = Math.max(1, ...todayRows.map(x => x.seconds));
   $("usageTop").innerHTML = todayRows.length ? todayRows.slice(0,10).map(x => {
     const lim = limMap[x.app_key];
     const over = lim && x.seconds >= lim.daily_minutes*60;
-    return `<div class="ubar ${over?"over":""}"><div class="t"><span>${esc(x.app_label || x.app_key)}</span><span>${fmtDur(x.seconds)}${lim?` / ${lim.daily_minutes} د`:""}</span></div><div class="tr"><div class="f" style="width:${Math.round(x.seconds/topMax*100)}%"></div></div></div>`;
+    return `<div class="ubar ${over?"over":""}"><div class="t"><span>${esc(x.app_label || x.app_key)}</span><span>${fmtDur(x.seconds)}${opensToday[x.app_key]?` · ${opensToday[x.app_key]} مرة`:""}${lim?` / ${lim.daily_minutes} د`:""}</span></div><div class="tr"><div class="f" style="width:${Math.round(x.seconds/topMax*100)}%"></div></div></div>`;
   }).join("") : "مفيش استخدام متسجل النهارده لسه.";
   const overs = todayRows.filter(x => limMap[x.app_key] && x.seconds >= limMap[x.app_key].daily_minutes*60);
   $("usageAlerts").innerHTML = overs.map(x => `<div class="alertbox">⚠️ «${esc(x.app_label||x.app_key)}» وصل لحده اليومي (${limMap[x.app_key].daily_minutes} د).</div>`).join("");
@@ -965,6 +978,34 @@ function renderUsage(){
   (appsCache[currentDeviceId]?.apps || []).forEach(a => opts.set(a.id, a.label));
   rows.forEach(x => { if (!opts.has(x.app_key)) opts.set(x.app_key, x.app_label || x.app_key); });
   $("limitAppSel").innerHTML = opts.size ? [...opts].map(([k,v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("") : `<option value="">— مفيش تطبيقات لسه (حدّثي قائمة التطبيقات) —</option>`;
+}
+
+function renderUsageDetails(){
+  const today = dayStr(0);
+  const st = (usageState.stats || []).find(x => x.day === today);
+  if (usageState.statsMissing){
+    $("usageDetailStats").innerHTML = ""; $("usageHourly").innerHTML = ""; $("usageBlocked").textContent = "";
+    $("usageDetailNote").textContent = "جدول التفاصيل لسه مش متعمل — شغّلي ملف SQL الجديد (20261216_usage_details.sql).";
+    return;
+  }
+  if (!st){
+    $("usageDetailStats").innerHTML = ""; $("usageHourly").innerHTML = ""; $("usageBlocked").textContent = "لسه مفيش.";
+    $("usageDetailNote").textContent = "التفاصيل لسه ما وصلتش من الجهاز (محتاج إصدار التطبيق 0.4.1 أو أحدث).";
+    return;
+  }
+  const t = v => v ? new Date(v).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}) : "—";
+  $("usageDetailStats").innerHTML =
+    `<div class="stat">مرات فتح الشاشة<b>${st.screen_ons ?? 0}</b></div>` +
+    `<div class="stat">مرات فتح القفل<b>${st.unlocks ?? 0}</b></div>` +
+    `<div class="stat">أول استخدام<b>${t(st.first_use)}</b></div>` +
+    `<div class="stat">آخر استخدام<b>${t(st.last_use)}</b></div>`;
+  $("usageDetailNote").textContent = "آخر تحديث: " + new Date(st.updated_at).toLocaleString("ar-EG");
+  const h = Array.isArray(st.hourly) ? st.hourly : [];
+  const hm = Math.max(1, ...h);
+  $("usageHourly").innerHTML = h.map((v,i) => `<div class="col" title="${i}:00 — ${fmtDur(v)}"><div class="b" style="height:${Math.round(v/hm*100)}%"></div></div>`).join("");
+  const labelOf = {}; (usageState.rows||[]).forEach(x => labelOf[x.app_key] = x.app_label);
+  const bl = Object.entries(st.blocked || {}).sort((a,b) => b[1]-a[1]);
+  $("usageBlocked").innerHTML = bl.length ? bl.map(([k,v]) => `<div class="ubar"><div class="t"><span>${esc(labelOf[k] || k)}</span><span>${v} محاولة</span></div></div>`).join("") : "مفيش محاولات النهارده.";
 }
 async function loadUsageCompare(){
   const r = await api(`/rest/v1/usage_daily?select=device_id,seconds&day=eq.${dayStr(0)}&limit=5000`);
