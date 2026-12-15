@@ -157,7 +157,9 @@ class CommandService : Service() {
         if (sinceUsage > 5 * 60_000L && UsageTracker.hasAccess(this)) {
             prefs.edit().putLong("usage_upload_attempt_at", System.currentTimeMillis()).apply()
             val apps = UsageTracker.todayApps(this, forceFresh = true)
-            val landed = runCatching { client.uploadUsage(UsageTracker.todayString(), apps) }
+            val snap = UsageTracker.snapshot(this)
+            val blocked = UsageTracker.blockedToday(this)
+            val landed = runCatching { client.uploadUsage(UsageTracker.todayString(), apps, snap, blocked) }
                 .getOrDefault(false)
             if (landed) prefs.edit().putLong("usage_uploaded_at", System.currentTimeMillis()).apply()
         }
