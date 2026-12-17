@@ -1440,7 +1440,18 @@ async function authenticatePairing(
 
 async function pairStatus(req: Request, client: SupabaseClient): Promise<Response> {
   const row = await authenticatePairing(req, client);
-  if (!row) return json(401, { error: "Missing or invalid pair secret" });
+  // Expired codes are cleaned up, so a device still holding one finds no
+  // row: tell it "expired" so it shows a fresh code instead of a dead one.
+  if (!row) {
+    const pairingId = new URL(req.url).searchParams.get("pairing_id") ?? "";
+    const hasSecret = (req.headers.get("x-pair-secret") ?? "").startsWith("cm_pair_");
+    if (hasSecret && /^[0-9a-f-]{36}$/i.test(pairingId)) {
+      const { data: still } = await client
+        .from("pairing_codes").select("id").eq("id", pairingId).maybeSingle();
+      if (!still) return json(200, { status: "expired" });
+    }
+    return json(401, { error: "Missing or invalid pair secret" });
+  }
   if (isPairExpired(row.expires_at, Date.now()) && row.status !== "approved") {
     await client.from("pairing_codes").delete().eq("id", row.id);
     return json(200, { status: "expired" });
