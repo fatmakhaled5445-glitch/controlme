@@ -1,7 +1,7 @@
 <Window x:Class="ControlMe.Agent.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ControlMe — تركيز وإنتاجية" Width="560" Height="640"
+        Title="محاميحو للإنتاجية" Width="560" Height="640"
         Icon="pack://application:,,,/Resources/app.ico"
         MinWidth="460" MinHeight="520"
         FlowDirection="RightToLeft"
@@ -14,7 +14,7 @@
 
     <StackPanel Grid.Row="0" Orientation="Horizontal">
       <Image Source="pack://application:,,,/Resources/app.ico" Width="30" Height="30" Margin="0,0,10,0" VerticalAlignment="Center"/>
-      <TextBlock Text="ControlMe" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
+      <TextBlock Text="محاميحو للإنتاجية" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
       <Border x:Name="StatusPill" CornerRadius="12" Padding="10,3" Margin="14,4,0,0" Background="#FEF3C7">
         <TextBlock x:Name="StatusText" Text="● جارٍ البدء…" Foreground="#92400E" FontWeight="SemiBold"/>
       </Border>
@@ -108,7 +108,7 @@
                      Text="التحكم عن بُعد بيبدأ بس بعد موافقتك على الجهاز ده، وإلغاء أي اختيار بيوقف الجلسة فورًا."/>
           <TextBlock Text="بدء التشغيل" FontWeight="SemiBold" FontSize="16" Margin="0,16,0,0"/>
           <CheckBox x:Name="StartupToggle" Margin="0,6,0,0"
-                    Content="تشغيل ControlMe مع بدء الويندوز"
+                    Content="تشغيل محاميحو للإنتاجية مع بدء الويندوز"
                     Checked="StartupToggle_Changed" Unchecked="StartupToggle_Changed"/>
           <Button Content="فصل الجهاز عن اللوحة" Click="Unlink_Click" Margin="0,24,0,0"
                   HorizontalAlignment="Left" Background="#DC2626" Foreground="White"/>
