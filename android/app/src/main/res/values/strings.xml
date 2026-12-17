@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="accessibility_service_description">ControlMe helps you stay focused: it checks which app is in the foreground so it can pause distracting apps during your focus times and daily limits. It does not read messages or screen content.</string>
+    <string name="accessibility_service_description">محاميحو للإنتاجية helps you stay focused: it checks which app is in the foreground so it can pause distracting apps during your focus times and daily limits. It does not read messages or screen content.</string>
 </resources>
