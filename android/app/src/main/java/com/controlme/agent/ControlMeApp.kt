@@ -15,9 +15,9 @@ class ControlMeApp : Application() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "ControlMe commands",
+                "حالة التطبيق",
                 NotificationManager.IMPORTANCE_LOW
-            ).apply { description = "Shows that the ControlMe agent is running and executing commands." }
+            ).apply { description = "بيوضح إن التطبيق شغال، وإمتى الشاشة بتتشارك." }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
