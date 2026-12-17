@@ -1,5 +1,6 @@
 -- ControlMe — PostgreSQL schema for Supabase
--- Apply with: supabase db push  (or run in the Supabase SQL editor)
+-- Apply with: supabase db push  (or run in the Supabase SQL editor).
+-- Safe to run more than once. Run the files in migrations/ after it.
 -- Requires: pgcrypto extension, Supabase Auth (auth.uid()).
 
 -- ---------------------------------------------------------------------------
@@ -78,6 +79,7 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+drop trigger if exists profiles_updated_at on public.profiles;
 create trigger profiles_updated_at
   before update on public.profiles
   for each row execute function public.set_updated_at();
@@ -117,10 +119,9 @@ create table if not exists public.device_tokens (
 create index if not exists device_tokens_device_idx
   on public.device_tokens (device_id);
 alter table public.device_tokens enable row level security;
-drop policy if exists device_tokens_owner on public.device_tokens;
-create policy device_tokens_owner on public.device_tokens
-  for all using (public.is_device_owner(device_id))
-  with check (public.is_device_owner(device_id));
+-- (its policy is created in the RLS section below, after the
+--  is_device_owner() helper exists — creating it here failed on a
+--  fresh database: "function public.is_device_owner(uuid) does not exist")
 
 -- FCM registration token (Android wake-up pushes). Written by the agent
 -- itself once device auth lands; read only by command-engine (service
@@ -128,6 +129,7 @@ create policy device_tokens_owner on public.device_tokens
 alter table public.devices add column if not exists fcm_token text;
 create index if not exists devices_owner_id_idx on public.devices (owner_id);
 create index if not exists devices_platform_idx on public.devices (platform);
+drop trigger if exists devices_updated_at on public.devices;
 create trigger devices_updated_at
   before update on public.devices
   for each row execute function public.set_updated_at();
@@ -158,6 +160,7 @@ create index if not exists device_links_device_id_idx on public.device_links (de
 create index if not exists device_links_user_id_idx on public.device_links (user_id);
 create index if not exists device_links_pairing_code_idx on public.device_links (pairing_code)
   where pairing_code is not null;
+drop trigger if exists device_links_updated_at on public.device_links;
 create trigger device_links_updated_at
   before update on public.device_links
   for each row execute function public.set_updated_at();
@@ -191,6 +194,7 @@ create index if not exists commands_device_status_idx
 create index if not exists commands_issued_by_idx on public.commands (issued_by);
 create index if not exists commands_pending_idx on public.commands (device_id, created_at)
   where status = 'pending';
+drop trigger if exists commands_updated_at on public.commands;
 create trigger commands_updated_at
   before update on public.commands
   for each row execute function public.set_updated_at();
@@ -221,6 +225,7 @@ create table if not exists public.app_rules (
 create index if not exists app_rules_device_id_idx on public.app_rules (device_id);
 create index if not exists app_rules_device_app_idx
   on public.app_rules (device_id, package_name, app_id);
+drop trigger if exists app_rules_updated_at on public.app_rules;
 create trigger app_rules_updated_at
   before update on public.app_rules
   for each row execute function public.set_updated_at();
@@ -241,6 +246,7 @@ create table if not exists public.schedules (
   updated_at timestamptz not null default now()
 );
 create index if not exists schedules_device_id_idx on public.schedules (device_id);
+drop trigger if exists schedules_updated_at on public.schedules;
 create trigger schedules_updated_at
   before update on public.schedules
   for each row execute function public.set_updated_at();
@@ -282,6 +288,7 @@ create table if not exists public.screen_sessions (
 );
 create index if not exists screen_sessions_device_id_idx
   on public.screen_sessions (device_id, created_at desc);
+drop trigger if exists screen_sessions_updated_at on public.screen_sessions;
 create trigger screen_sessions_updated_at
   before update on public.screen_sessions
   for each row execute function public.set_updated_at();
@@ -348,6 +355,12 @@ create or replace function public.has_approved_link(p_device_id uuid)
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.device_links l where l.device_id = p_device_id and l.user_id = auth.uid() and l.status = 'approved');
 $$;
+
+-- device_tokens: owner-only (command-engine reads them with the service role)
+drop policy if exists device_tokens_owner on public.device_tokens;
+create policy device_tokens_owner on public.device_tokens
+  for all using (public.is_device_owner(device_id))
+  with check (public.is_device_owner(device_id));
 
 -- profiles: a user sees/updates only their own row
 drop policy if exists profiles_self on public.profiles;
