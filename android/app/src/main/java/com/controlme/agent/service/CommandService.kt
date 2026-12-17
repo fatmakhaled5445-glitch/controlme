@@ -45,6 +45,7 @@ class CommandService : Service() {
     }
 
     private val scope = CoroutineScope(Dispatchers.IO + Job())
+    @Volatile private var shownSharing = false
     private var loopJob: Job? = null
     private var frameJob: Job? = null
     private lateinit var client: SupabaseClient
@@ -60,7 +61,7 @@ class CommandService : Service() {
             deviceTokenProvider = { com.controlme.agent.data.DeviceTokenStore.load(this) }
         )
         executor = CommandExecutor(this)
-        startForeground(1, notification("ControlMe agent is running"))
+        startForeground(1, notification(false))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -80,6 +81,16 @@ class CommandService : Service() {
                 while (isActive) {
                     val sharing = prefs.getBoolean("screen_sharing", false) &&
                         prefs.getBoolean("screen_share_consent", false)
+                    // Transparency: while the screen is shared, the
+                    // ongoing notification says so (and taps open the
+                    // app, where sharing can be stopped at once).
+                    if (sharing != shownSharing) {
+                        shownSharing = sharing
+                        runCatching {
+                            getSystemService(android.app.NotificationManager::class.java)
+                                .notify(1, notification(sharing))
+                        }
+                    }
                     if (sharing) {
                         val since = prefs.getLong("screen_sharing_since", 0L)
                         if (System.currentTimeMillis() - since > 10 * 60_000L) {
@@ -162,6 +173,27 @@ class CommandService : Service() {
             val landed = runCatching { client.uploadUsage(UsageTracker.todayString(), apps, snap, blocked) }
                 .getOrDefault(false)
             if (landed) prefs.edit().putLong("usage_uploaded_at", System.currentTimeMillis()).apply()
+            // Finish the previous days: today's last upload happens
+            // minutes before midnight (or not at all when the phone was
+            // off), so send each of the last 2 days once more after it
+            // ended, with its final numbers. The server accepts up to
+            // 3 days back.
+            val finished = prefs.getStringSet("usage_final_days", emptySet())!!.toMutableSet()
+            var changed = false
+            for (daysAgo in 1..2) {
+                val day = UsageTracker.dayString(daysAgo)
+                if (day in finished) continue
+                val past = UsageTracker.snapshotFor(this, daysAgo)
+                val ok = runCatching {
+                    client.uploadUsage(day, UsageTracker.appsOf(this, past), past, UsageTracker.blockedOn(this, day))
+                }.getOrDefault(false)
+                if (ok) { finished.add(day); changed = true }
+            }
+            if (changed) {
+                // remember only the last week of finished days
+                val keep = (0..7).map { UsageTracker.dayString(it) }.toSet()
+                prefs.edit().putStringSet("usage_final_days", finished.filter { it in keep }.toSet()).apply()
+            }
         }
         // 6. Heartbeat last, so last_seen_at reflects a completed cycle.
         val ok = runCatching { client.heartbeat() }.getOrDefault(false)
@@ -264,14 +296,17 @@ class CommandService : Service() {
         )
     }
 
-    private fun notification(text: String): Notification {
+    private fun notification(sharing: Boolean): Notification {
         val pi = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, ControlMeApp.CHANNEL_ID)
-            .setContentTitle("ControlMe")
-            .setContentText(text)
+            .setContentTitle(if (sharing) "الشاشة بتتشارك دلوقتي" else com.controlme.agent.ui.APP_NAME)
+            .setContentText(
+                if (sharing) "المتحكم شايف شاشتك. دوس هنا عشان توقفها."
+                else "شغال — القواعد والأوامر بتوصل تلقائيًا."
+            )
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentIntent(pi)
             .setOngoing(true)
