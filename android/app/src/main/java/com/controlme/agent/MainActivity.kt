@@ -280,7 +280,7 @@ class MainActivity : ComponentActivity() {
                 }
                 2 -> PermissionStep(
                     title = "إمكانية الوصول",
-                    why = "دي اللي بتخلي قفل التطبيقات يشتغل. دوس الزرار، اختار ControlMe من القائمة وفعّلها. لو الأندرويد منعها: الإعدادات ← التطبيقات ← ControlMe ← التلات نقط ← السماح بالإعدادات المقيدة.",
+                    why = "دي اللي بتخلي قفل التطبيقات يشتغل. دوس الزرار، اختار محاميحو للإنتاجية من القائمة وفعّلها. لو الأندرويد منعها: الإعدادات ← التطبيقات ← محاميحو للإنتاجية ← التلات نقط ← السماح بالإعدادات المقيدة.",
                     done = accessibility,
                     buttonText = "فتح إعدادات إمكانية الوصول"
                 ) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
@@ -310,7 +310,7 @@ class MainActivity : ComponentActivity() {
                 6 -> {
                     Text("التشغيل التلقائي", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        "خلي ControlMe يشتغل لوحده بعد إعادة تشغيل الموبايل. دوس الزرار، دور على ControlMe وفعّله، وبعدين ارجع ودوس «تم».",
+                        "خلي محاميحو للإنتاجية يشتغل لوحده بعد إعادة تشغيل الموبايل. دوس الزرار، دور على محاميحو للإنتاجية وفعّله، وبعدين ارجع ودوس «تم».",
                         fontSize = 16.sp
                     )
                     Button(onClick = { openAutostartSettings() }, modifier = Modifier.fillMaxWidth()) {
@@ -436,7 +436,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 when (tab) {
                     0 -> {
-                        Text("ControlMe", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        Text("محاميحو للإنتاجية", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 val lastOk = prefs.getLong("last_server_ok_at", 0L)
@@ -656,7 +656,7 @@ class MainActivity : ComponentActivity() {
             putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, DeviceAdminReceiver.component(this@MainActivity))
             putExtra(
                 DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "ControlMe بيستخدم مسؤول الجهاز لقفل الشاشة بس عند وصول أمر قفل. تقدر تلغيه في أي وقت من الإعدادات."
+                "محاميحو للإنتاجية بيستخدم مسؤول الجهاز لقفل الشاشة بس عند وصول أمر قفل. تقدر تلغيه في أي وقت من الإعدادات."
             )
         }
         if (runCatching { startActivity(direct) }.isSuccess) return
@@ -667,7 +667,7 @@ class MainActivity : ComponentActivity() {
         }.isSuccess
         android.widget.Toast.makeText(
             this,
-            if (opened) "دور على «تطبيقات مسؤول الجهاز» وفعّل ControlMe" else "افتح الإعدادات ← الأمان ← تطبيقات مسؤول الجهاز وفعّل ControlMe",
+            if (opened) "دور على «تطبيقات مسؤول الجهاز» وفعّل محاميحو للإنتاجية" else "افتح الإعدادات ← الأمان ← تطبيقات مسؤول الجهاز وفعّل محاميحو للإنتاجية",
             android.widget.Toast.LENGTH_LONG
         ).show()
     }
@@ -920,7 +920,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     Text("الخطوة ${doneCount + 1} من ${steps.size}: ${steps[next].title}", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Text(steps[next].why, color = Color.Gray)
-                    Text("هتتفتحلك شاشة الإعدادات الصح. فعّل ControlMe فيها وارجع هنا، وهنعرف لوحدنا إنها اشتغلت.", color = Color.Gray, fontSize = 13.sp)
+                    Text("هتتفتحلك شاشة الإعدادات الصح. فعّل محاميحو للإنتاجية فيها وارجع هنا، وهنعرف لوحدنا إنها اشتغلت.", color = Color.Gray, fontSize = 13.sp)
                     Button(onClick = { steps[next].open() }, modifier = Modifier.fillMaxWidth()) {
                         Text("فعّل الحماية — ${steps[next].title}")
                     }
@@ -961,7 +961,7 @@ class MainActivity : ComponentActivity() {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("التشغيل التلقائي (اختياري)", fontWeight = FontWeight.Bold)
-                    Text("جهازك (${Build.MANUFACTURER}) ممكن يقتل التطبيق في الخلفية. فعّل «التشغيل التلقائي» / «السماح بالعمل في الخلفية» لـ ControlMe. مقدرش أتأكد من الإعداد ده من جوه التطبيق.", color = Color.Gray)
+                    Text("جهازك (${Build.MANUFACTURER}) ممكن يقتل التطبيق في الخلفية. فعّل «التشغيل التلقائي» / «السماح بالعمل في الخلفية» لـ محاميحو للإنتاجية. مقدرش أتأكد من الإعداد ده من جوه التطبيق.", color = Color.Gray)
                     OutlinedButton(onClick = {
                         prefsLocal.edit().putBoolean("autostart_tapped", true).apply()
                         autostartTapped = true
