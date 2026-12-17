@@ -344,6 +344,46 @@ class CommandExecutor(private val context: Context) {
         if (set.remove(value)) prefs.edit().putStringSet(key, set).apply()
     }
 
+    /** One thing that currently stops an app, for the device owner's
+     *  own home screen (transparency: they always see what is locked
+     *  and why, and until when). */
+    data class Restriction(
+        val pkg: String,
+        val label: String,
+        val kind: String,          // "temp" | "lock" | "block" | "rule" | "limit"
+        val untilMs: Long = 0L,    // temp locks: when it opens again
+        val limitMinutes: Int = 0  // daily limits
+    )
+
+    fun activeRestrictions(): List<Restriction> {
+        val out = LinkedHashMap<String, Restriction>()
+        fun label(pkg: String) = UsageTracker.labelOf(context, pkg)
+        val now = System.currentTimeMillis()
+        for ((key, value) in prefs.all) {
+            if (key.startsWith(TEMP_PREFIX) && value is Long && value > now) {
+                val pkg = key.removePrefix(TEMP_PREFIX)
+                out[pkg] = Restriction(pkg, label(pkg), "temp", untilMs = value)
+            }
+        }
+        prefs.getStringSet(COMMAND_LOCKS, emptySet())!!.forEach { pkg ->
+            out.getOrPut(pkg) { Restriction(pkg, label(pkg), "lock") }
+        }
+        prefs.getStringSet(LOCAL_BLOCKS, emptySet())!!.forEach { pkg ->
+            out.getOrPut(pkg) { Restriction(pkg, label(pkg), "block") }
+        }
+        backendRules().filter { it.isActiveNow() }.mapNotNull { it.pkg }.forEach { pkg ->
+            out.getOrPut(pkg) { Restriction(pkg, label(pkg), "rule") }
+        }
+        usageLimits().forEach { lim ->
+            if (isLimitReached(lim.appKey)) {
+                out.getOrPut(lim.appKey) {
+                    Restriction(lim.appKey, lim.appLabel ?: label(lim.appKey), "limit", limitMinutes = lim.dailyMinutes)
+                }
+            }
+        }
+        return out.values.toList()
+    }
+
     companion object {
         private const val LEGACY_BLOCKED = "blocked_packages"
         private const val COMMAND_LOCKS = "command_locks"
