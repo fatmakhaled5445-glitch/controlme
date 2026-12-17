@@ -107,11 +107,11 @@ class MainActivity : ComponentActivity() {
         var linked by remember { mutableStateOf(DeviceTokenStore.hasToken(this@MainActivity)) }
         val dark = androidx.compose.foundation.isSystemInDarkTheme()
         val scheme = if (dark) androidx.compose.material3.darkColorScheme(
-            primary = Color(0xFF2DD4BF), onPrimary = Color(0xFF04211D),
-            secondaryContainer = Color(0xFF134E4A), primaryContainer = Color(0xFF134E4A)
+            primary = Color(0xFFA5B4FC), onPrimary = Color(0xFF1E1B4B),
+            secondaryContainer = Color(0xFF312E81), primaryContainer = Color(0xFF312E81)
         ) else androidx.compose.material3.lightColorScheme(
-            primary = Color(0xFF0D9488), onPrimary = Color.White,
-            secondaryContainer = Color(0xFFCCFBF1), primaryContainer = Color(0xFFCCFBF1),
+            primary = Color(0xFF4F46E5), onPrimary = Color.White,
+            secondaryContainer = Color(0xFFE0E7FF), primaryContainer = Color(0xFFE0E7FF),
             background = Color(0xFFF8FAFC), surface = Color(0xFFFFFFFF)
         )
         MaterialTheme(colorScheme = scheme, shapes = androidx.compose.material3.Shapes(
