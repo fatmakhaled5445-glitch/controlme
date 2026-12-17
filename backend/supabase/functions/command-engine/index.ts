@@ -98,6 +98,7 @@ const COMMAND_TYPES = new Set([
   "GET_USAGE",
   "START_SCREEN_SHARE",
   "STOP_SCREEN_SHARE",
+  "TAKE_SCREENSHOT",
   "PING",
 ]);
 
@@ -120,6 +121,7 @@ const REQUIRED_PAYLOAD: Record<string, string[]> = {
   PRESS_BACK: [],
   START_SCREEN_SHARE: [],
   STOP_SCREEN_SHARE: [],
+  TAKE_SCREENSHOT: [],
   PING: [],
 };
 
@@ -472,7 +474,13 @@ async function createCommand(
 
   const deviceId = body.device_id as string | undefined;
   const type = body.type as string | undefined;
-  const payload = (body.payload ?? {}) as Record<string, unknown>;
+  const rawPayload = body.payload ?? {};
+  // Agents parse payload as a JSON object; a string/array/number would
+  // crash or confuse them, so refuse it here.
+  if (typeof rawPayload !== "object" || rawPayload === null || Array.isArray(rawPayload)) {
+    return json(400, { error: "payload must be a JSON object" });
+  }
+  const payload = rawPayload as Record<string, unknown>;
   const expiresInSeconds = Number(body.expires_in_seconds ?? 300);
 
   if (!deviceId || !type) {
