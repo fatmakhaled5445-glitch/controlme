@@ -183,7 +183,15 @@ class MainActivity : ComponentActivity() {
         // Poll pairing status while waiting (steps 0-1).
         LaunchedEffect(pair, step) {
             val p = pair ?: return@LaunchedEffect
+            // The server forgets a code after 10 minutes. Renew it a little
+            // early so the code on screen is always one the dashboard accepts.
+            val renewAtMs = runCatching { java.time.Instant.parse(p.expiresAt).toEpochMilli() }
+                .getOrDefault(System.currentTimeMillis() + 10 * 60_000L) - 30_000L
             while (step <= 1) {
+                if (step == 0 && System.currentTimeMillis() >= renewAtMs) {
+                    startPairing()
+                    break
+                }
                 val st = withContext(Dispatchers.IO) {
                     runCatching { pairClient.pairStatus(p.pairingId, p.pairSecret) }.getOrNull()
                 }
@@ -203,8 +211,13 @@ class MainActivity : ComponentActivity() {
                         }
                         break
                     }
-                    "expired", "rejected" -> {
-                        pairError = "الكود انتهت صلاحيته. دوس «كود جديد»."
+                    "expired" -> {
+                        // Nobody used the code in time: show a fresh one.
+                        startPairing()
+                        break
+                    }
+                    "rejected" -> {
+                        pairError = "اترفض الطلب. دوس «كود جديد» لو عايز تربط تاني."
                         pair = null
                         break
                     }
