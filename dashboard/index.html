@@ -184,6 +184,34 @@ html[data-theme="dark"] .seg button.active{background:var(--surface-3)}
 .chart .c small{font-size:11px;color:var(--muted)}
 .chart.h24{height:90px;gap:2px}
 .chart.h24 .c i{border-radius:3px 3px 1px 1px}
+.vchart{position:relative;display:flex;gap:4px;align-items:flex-end;height:150px;margin-top:var(--s4);border-bottom:1px solid var(--line)}
+.vchart .b{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}
+.vchart .b i{display:block;width:100%;max-width:34px;border-radius:5px 5px 2px 2px;background:var(--primary);opacity:.4;min-height:2px;transition:height .4s}
+.vchart .b.hl i{opacity:1}
+.vchart .b.none i{background:var(--surface-3);opacity:1}
+.vchart .b em{font-style:normal;font-size:10px;color:var(--muted);white-space:nowrap}
+.vchart.dense .b em{display:none}
+.vchart .avg{position:absolute;inset-inline:0;border-top:1.5px dashed var(--warn);pointer-events:none}
+.vchart .avg span{position:absolute;inset-inline-end:0;top:-19px;font-size:11px;color:var(--warn);background:var(--surface);padding:0 4px;border-radius:4px}
+.vlabels{display:flex;gap:4px;margin-top:6px}
+.vlabels span{flex:1;min-width:0;text-align:center;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden}
+.stackbar{display:flex;height:14px;border-radius:99px;overflow:hidden;background:var(--surface-3)}
+.stackbar i{display:block;height:100%}
+.legend .li2{display:flex;align-items:center;gap:var(--s2);padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.legend .li2:last-child{border-bottom:0}
+.legend .dot{width:10px;height:10px;border-radius:3px;flex:none}
+.legend .li2 b{font-weight:600}
+.legend .li2 .grow{flex:1}
+.insights{margin:var(--s2) 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.insights li{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.6}
+.insights li::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--primary);margin-top:8px;flex:none}
+.insights li.warn::before{background:var(--warn)}
+.insights li.ok::before{background:var(--ok)}
+.delta{font-weight:600}
+.delta.up{color:var(--warn)}
+.delta.down{color:var(--ok)}
+.mini{height:6px;margin-top:4px}
+.cat{font-size:11.5px;padding:2px 8px}
 
 .quick{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:var(--s3)}
 .quick button{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:var(--s4);border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);font-weight:600;font-size:13.5px;transition:border-color .15s,background .15s}
@@ -505,19 +533,42 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
         </section>
 
         <section id="dtab-usage" class="hidden">
+          <div class="row between wrap" style="gap:var(--s3);margin-bottom:var(--s4)">
+            <div class="seg" id="usageRange" role="tablist" aria-label="الفترة">
+              <button type="button" data-range="1" class="active">النهارده</button>
+              <button type="button" data-range="y">امبارح</button>
+              <button type="button" data-range="7">آخر ٧ أيام</button>
+              <button type="button" data-range="30">آخر ٣٠ يوم</button>
+            </div>
+            <div class="row" style="gap:var(--s2)">
+              <span class="muted small" id="usageNote"></span>
+              <button class="btn btn-secondary btn-sm" id="usageExport" type="button">تصدير CSV</button>
+            </div>
+          </div>
           <div id="usageAlerts" class="stack"></div>
-          <div class="grid grid-4" id="usageStats" style="margin-bottom:var(--s4)"></div>
-          <div class="card">
-            <div class="card-head"><div><h3>آخر ٧ أيام</h3><p class="muted" id="usageNote"></p></div></div>
-            <div class="chart" id="usageWeek"></div>
+          <div class="grid grid-4" id="usageStats"></div>
+          <div class="card" id="usageInsightsCard" style="margin-top:var(--s4)">
+            <h3>ملاحظات على الفترة دي</h3>
+            <ul class="insights" id="usageInsights"></ul>
           </div>
           <div class="grid grid-2" style="margin-top:var(--s4)">
-            <div class="card"><h3>أكتر التطبيقات النهارده</h3><div id="usageTop" style="margin-top:var(--s2)"></div></div>
-            <div class="card"><h3>على مدار اليوم</h3><p class="muted small" id="usageDetailNote"></p>
-              <div class="chart h24" id="usageHourly"></div>
-              <div class="row between muted small" style="margin-top:4px"><span>١٢ ص</span><span>٦ ص</span><span>١٢ ظ</span><span>٦ م</span><span>١١ م</span></div>
-              <h3 style="margin-top:var(--s5)">محاولات فتح تطبيقات موقوفة</h3><div id="usageBlocked" class="muted" style="margin-top:var(--s2)"></div>
-            </div>
+            <div class="card"><div class="card-head"><div><h3 id="usageTrendTitle">آخر ٧ أيام</h3><p class="muted small">الخط المتقطع = المتوسط</p></div></div>
+              <div id="usageWeek"></div></div>
+            <div class="card"><div class="card-head"><div><h3>على مدار اليوم</h3><p class="muted small" id="usageDetailNote"></p></div></div>
+              <div id="usageHourly"></div></div>
+          </div>
+          <div class="grid grid-2" style="margin-top:var(--s4)">
+            <div class="card"><h3>الوقت راح فين</h3><p class="muted small">التطبيقات متقسمة حسب نوعها.</p><div id="usageCats" style="margin-top:var(--s3)"></div></div>
+            <div class="card"><h3>أكتر تغيير عن الفترة اللي فاتت</h3><p class="muted small" id="usageMoversNote"></p><div id="usageMovers" style="margin-top:var(--s2)"></div></div>
+          </div>
+          <div class="card hidden" id="usageWeekdayCard" style="margin-top:var(--s4)"><h3>حسب يوم الأسبوع</h3><p class="muted small">متوسط وقت الشاشة لكل يوم.</p><div id="usageWeekday"></div></div>
+          <div class="card" style="margin-top:var(--s4)">
+            <div class="card-head"><div><h3>التطبيقات</h3><p class="muted small">الوقت، والنسبة، ومرات الفتح، ومتوسط القعدة، والتغيير.</p></div></div>
+            <div id="usageTop"></div>
+          </div>
+          <div class="grid grid-2" style="margin-top:var(--s4)">
+            <div class="card"><h3>محاولات فتح تطبيقات موقوفة</h3><div id="usageBlocked" class="muted" style="margin-top:var(--s2)"></div></div>
+            <div class="card"><h3>مقارنة الأجهزة</h3><p class="muted small" id="usageCompareNote"></p><div id="usageCompare" style="margin-top:var(--s2)"></div></div>
           </div>
           <div class="card" style="margin-top:var(--s4)">
             <div class="card-head"><div><h3>حدود الوقت اليومية</h3><p class="muted">التطبيق بيقف لما يوصل للحد، وصاحب الجهاز بيشوف الوقت المتبقي.</p></div></div>
@@ -528,7 +579,6 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
             </div>
             <button class="btn btn-primary" id="limitAddBtn" type="button" style="margin-top:var(--s4)">حفظ الحد</button>
           </div>
-          <div class="card"><h3>مقارنة الأجهزة النهارده</h3><div id="usageCompare" style="margin-top:var(--s2)"></div></div>
         </section>
 
         <section id="dtab-apps" class="hidden">
@@ -818,6 +868,7 @@ document.addEventListener("click", (e) => {
     "focus-pick": focusPick,
     "focus-stop": () => focusStop(d.id),
     "goto-apps": () => setDTab("apps"),
+    "usage-all": () => { usageShowAll = !usageShowAll; renderUsage(); },
   };
   if (actions[a]){ e.preventDefault(); actions[a](); }
 });
@@ -837,7 +888,7 @@ function ago(iso){
 }
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString("ar-EG", {hour:"numeric", minute:"2-digit"});
 const fmtDateTime = (iso) => new Date(iso).toLocaleString("ar-EG", {day:"numeric", month:"short", hour:"numeric", minute:"2-digit"});
-const dayStr = (offset=0) => { const d = new Date(Date.now() + offset*86400000); const p = n => String(n).padStart(2,"0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
+const dayStr = (offset=0) => { const d = new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate() + offset); const p = n => String(n).padStart(2,"0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
 const fmtDur = (sec) => { sec = Math.round(sec||0); const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60); return h ? `${nf.format(h)} س ${nf.format(m)} د` : `${nf.format(m)} د`; };
 const isOnline = (d) => !!d.last_seen_at && (Date.now() - new Date(d.last_seen_at).getTime()) < 120000;
 const appColor = (k) => { let h = 0; for (const c of String(k)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 55% 48%)`; };
@@ -1462,92 +1513,290 @@ async function modeOff(k, btn){
   });
 }
 
-// ---------------- usage ----------------
-let usageState = {rows:[], limits:[], stats:[]};
-async function loadUsage(){
+// ---------------- usage (analytics) ----------------
+// Categories: same keyword list as the Android app (AppCategories.kt), so
+// both sides group apps the same way. Unknown apps go to "تانية".
+const CATS = [
+  {k:"messaging", label:"رسايل ومكالمات", color:"#10b981", re:/whatsapp|telegram|messenger|messaging|signal|viber|\bimo\b|skype|dialer|contacts|\bmms\b|line\./i},
+  {k:"social", label:"سوشيال ميديا", color:"#6366f1", re:/facebook|instagram|twitter|com\.x\.|snapchat|musically|tiktok|zhiliaoapp|pinterest|reddit|threads|linkedin|tumblr|likee|bigo|discord/i},
+  {k:"video", label:"فيديو وأفلام", color:"#ef4444", re:/youtube|netflix|shahid|watchit|\bosn\b|primevideo|disney|twitch|vimeo|mxtech|videoplayer|anghami|spotify|soundcloud|music/i},
+  {k:"games", label:"ألعاب", color:"#f59e0b", re:/game|pubg|tencent\.ig|freefire|supercell|roblox|minecraft|mojang|king\.|miniclip|activision|garena|ea\.gp|rockstar|ludo|candy|steam|epicgames/i},
+  {k:"browser", label:"تصفح", color:"#0ea5e9", re:/chrome|browser|firefox|opera|brave|duckduckgo|msedge|sbrowser/i},
+  {k:"learning", label:"مذاكرة وشغل", color:"#14b8a6", re:/classroom|docs|sheets|slides|office|word|excel|powerpoint|notion|evernote|keep|drive|duolingo|coursera|udemy|khan|quizlet|zoom|teams|meet|calendar|gmail|outlook|pdf|notes|todo|trello|slack|photomath|brainly|code|studio/i},
+  {k:"shopping", label:"تسوق", color:"#ec4899", re:/amazon|noon|jumia|aliexpress|shein|temu|talabat|olx|dubizzle/i},
+];
+const CAT_OTHER = {k:"other", label:"تانية", color:"#94a3b8"};
+const DISTRACT_CATS = new Set(["social","video","games","shopping"]);
+// Readable name for a package we have no label for yet (e.g. blocked apps).
+const KNOWN_PKGS = {"com.zhiliaoapp.musically":"TikTok","com.ss.android.ugc.trill":"TikTok","com.instagram.android":"Instagram","com.facebook.katana":"Facebook","com.facebook.orca":"Messenger","com.whatsapp":"WhatsApp","com.snapchat.android":"Snapchat","com.google.android.youtube":"YouTube","com.twitter.android":"X","com.netflix.mediaclient":"Netflix","com.tencent.ig":"PUBG","org.telegram.messenger":"Telegram"};
+const prettyPkg = (k) => KNOWN_PKGS[k] || (() => { const parts = String(k).replace(/\.exe$/i, "").split(".").filter(x => !/^(com|org|net|android|app|apps|mobile|www)$/i.test(x)); const w = parts.at(-1) || k; return w.charAt(0).toUpperCase() + w.slice(1); })();
+const catOf = (key, label) => { const t = (key||"") + " " + (label||""); return CATS.find(c => c.re.test(t)) || CAT_OTHER; };
+const hourName = (h) => `${nf.format(h % 12 === 0 ? 12 : h % 12)} ${h < 5 ? "بالليل" : h < 12 ? "الصبح" : h < 15 ? "الضهر" : h < 18 ? "العصر" : "بالليل"}`;
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+const changeTxt = (now, before) => {
+  if (!before) return now ? `<span class="muted">جديد</span>` : "—";
+  const d = Math.round((now - before) / before * 100);
+  if (Math.abs(d) < 3) return `<span class="muted">زي ما هو</span>`;
+  return `<span class="delta ${d > 0 ? "up" : "down"}">${d > 0 ? "▲" : "▼"} ${nf.format(Math.abs(d))}%</span>`;
+};
+
+let usageState = {rows:[], limits:[], stats:[], allRows:null};
+let usageRange = "1";
+let usageShowAll = false;
+let usageLoadedAt = 0;
+
+function rangeDays(r){
+  if (r === "1") return [dayStr(0)];
+  if (r === "y") return [dayStr(-1)];
+  const n = r === "30" ? 30 : 7;
+  return [...Array(n)].map((_, i) => dayStr(i - n + 1));
+}
+function prevDays(r){
+  if (r === "1") return [dayStr(-1)];
+  if (r === "y") return [dayStr(-2)];
+  const n = r === "30" ? 30 : 7;
+  return [...Array(n)].map((_, i) => dayStr(i - 2*n + 1));
+}
+const RANGE_NAME = {"1":"النهارده", "y":"امبارح", "7":"آخر ٧ أيام", "30":"آخر ٣٠ يوم"};
+const PREV_NAME = {"1":"امبارح", "y":"اليوم اللي قبله", "7":"الأسبوع اللي قبله", "30":"الشهر اللي قبله"};
+
+/** Everything the screens need for a list of days, in one pass. */
+function aggregate(days){
+  const set = new Set(days), {rows, stats} = usageState;
+  const a = {days, perDay:{}, apps:{}, total:0, hourly:Array(24).fill(0), unlocks:0, opens:0, blocked:{}, first:null, last:null, statDays:0};
+  days.forEach(d => a.perDay[d] = 0);
+  // per-session numbers only use days that also have opens/unlocks, so they don't mix
+  const statSet = new Set(stats.filter(st => set.has(st.day)).map(st => st.day));
+  a.statSec = 0;
+  rows.forEach(x => {
+    if (!set.has(x.day)) return;
+    a.perDay[x.day] += x.seconds; a.total += x.seconds;
+    const o = a.apps[x.app_key] ||= {key:x.app_key, label:x.app_label || x.app_key, sec:0, opens:0, days:0};
+    o.sec += x.seconds; o.days++; if (x.app_label) o.label = x.app_label;
+    if (statSet.has(x.day)){ o.statSec = (o.statSec || 0) + x.seconds; a.statSec += x.seconds; }
+  });
+  stats.forEach(st => {
+    if (!set.has(st.day)) return;
+    a.statDays++;
+    (Array.isArray(st.hourly) ? st.hourly : []).forEach((v, i) => { if (i < 24) a.hourly[i] += v || 0; });
+    a.unlocks += st.unlocks || 0;
+    Object.entries(st.opens || {}).forEach(([k, v]) => { a.opens += v; if (a.apps[k]) a.apps[k].opens += v; });
+    Object.entries(st.blocked || {}).forEach(([k, v]) => a.blocked[k] = (a.blocked[k] || 0) + v);
+    if (st.first_use && (!a.first || st.first_use < a.first)) a.first = st.first_use;
+    if (st.last_use && (!a.last || st.last_use > a.last)) a.last = st.last_use;
+  });
+  a.active = days.filter(d => a.perDay[d] > 0).length;
+  a.div = Math.max(1, a.active);                  // average over days that have data
+  a.statDiv = Math.max(1, a.statDays);
+  a.list = Object.values(a.apps).sort((x, y) => y.sec - x.sec);
+  a.cats = {};
+  a.list.forEach(o => { const c = catOf(o.key, o.label); o.cat = c; (a.cats[c.k] ||= {c, sec:0}).sec += o.sec; });
+  a.distract = a.list.filter(o => DISTRACT_CATS.has(o.cat.k)).reduce((s, o) => s + o.sec, 0);
+  a.night = [23,0,1,2,3,4].reduce((s, h) => s + a.hourly[h], 0);
+  a.peak = a.hourly.indexOf(Math.max(...a.hourly));
+  a.blockedTotal = Object.values(a.blocked).reduce((s, v) => s + v, 0);
+  return a;
+}
+
+async function loadUsage(force = true){
   if (!currentDeviceId) return;
-  const since = dayStr(-6), id = enc(currentDeviceId);
+  if (!force && Date.now() - usageLoadedAt < 55000) return;
+  usageLoadedAt = Date.now();
+  const since = dayStr(-59), id = enc(currentDeviceId);
   const [r, l, st] = await Promise.all([
-    api(`/rest/v1/usage_daily?select=day,app_key,app_label,seconds,updated_at&device_id=eq.${id}&day=gte.${since}&limit=3000`),
+    api(`/rest/v1/usage_daily?select=day,app_key,app_label,seconds,updated_at&device_id=eq.${id}&day=gte.${since}&limit=20000`),
     api(`/rest/v1/usage_limits?select=*&device_id=eq.${id}&order=created_at.asc`),
     api(`/rest/v1/usage_day_stats?select=*&device_id=eq.${id}&day=gte.${since}`)
   ]);
   if (!r.ok){
-    setHTML("usageStats", ""); setHTML("usageWeek", ""); setHTML("usageTop", "");
+    ["usageStats","usageWeek","usageTop","usageHourly","usageCats","usageMovers","usageInsights"].forEach(x => setHTML(x, ""));
     $("usageNote").textContent = "بيانات الاستخدام مش متاحة على الخادم لسه (محتاج تشغيل ملف SQL الخاص بالاستخدام).";
     return;
   }
-  usageState = {rows: r.data || [], limits: l.ok ? (l.data || []) : [], stats: st.ok ? (st.data || []) : [], statsMissing: !st.ok};
+  usageState = {rows: r.data || [], limits: l.ok ? (l.data || []) : [], stats: st.ok ? (st.data || []) : [], statsMissing: !st.ok, allRows: null};
   renderUsage(); loadUsageCompare();
 }
+
+document.querySelectorAll("#usageRange [data-range]").forEach(b => b.onclick = () => {
+  usageRange = b.dataset.range; usageShowAll = false;
+  document.querySelectorAll("#usageRange [data-range]").forEach(x => x.classList.toggle("active", x === b));
+  renderUsage(); loadUsageCompare();
+});
+
 function renderUsage(){
-  const {rows, limits} = usageState, today = dayStr(0), byDay = {};
-  rows.forEach(x => byDay[x.day] = (byDay[x.day]||0) + x.seconds);
-  const todayTotal = byDay[today] || 0;
-  const days = [...Array(7)].map((_,i) => dayStr(i-6));
-  const weekTotal = days.reduce((a,d) => a + (byDay[d]||0), 0);
-  const yesterday = byDay[dayStr(-1)] || 0;
-  const delta = yesterday ? Math.round((todayTotal - yesterday) / yesterday * 100) : null;
-  const st = (usageState.stats || []).find(x => x.day === today) || {};
-  const blocked = Object.values(st.blocked || {}).reduce((a,b) => a+b, 0);
-  const k = (lbl, val, sub) => `<div class="kpi"><div class="lbl">${lbl}</div><div class="val">${val}</div><div class="sub">${sub}</div></div>`;
+  const r = usageRange, multi = r === "7" || r === "30";
+  const cur = aggregate(rangeDays(r)), prev = aggregate(prevDays(r));
+  const {limits} = usageState, today = dayStr(0);
+  const avg = cur.total / cur.div, prevAvg = prev.total / prev.div;
+  const k = (lbl, val, sub, title = "") => `<div class="kpi"${title ? ` title="${esc(title)}"` : ""}><div class="lbl">${lbl}</div><div class="val">${val}</div><div class="sub">${sub}</div></div>`;
+  const per = multi ? " في اليوم" : "";
+  const best = multi ? cur.days.filter(d => cur.perDay[d] > 0).sort((a, b) => cur.perDay[b] - cur.perDay[a]) : [];
+  const dname = (d) => new Date(d + "T12:00:00").toLocaleDateString("ar-EG", {weekday:"long", day:"numeric", month:"short"});
+  const statsNote = cur.statDays ? "" : " (مستنيين التفاصيل من الجهاز)";
   setHTML("usageStats",
-    k("النهارده", fmtDur(todayTotal), delta == null ? "—" : `${delta > 0 ? "▲" : "▼"} ${nf.format(Math.abs(delta))}% عن امبارح`) +
-    k("المتوسط اليومي", fmtDur(weekTotal/7), "آخر ٧ أيام") +
-    k("فتح القفل", nf.format(st.unlocks ?? 0), st.first_use ? `أول استخدام ${fmtTime(st.first_use)}` : "النهارده") +
-    k("تشتيت اتمنع", nf.format(blocked), "محاولات فتح تطبيقات موقوفة"));
-  const last = rows.reduce((m,x) => x.updated_at > m ? x.updated_at : m, "");
-  $("usageNote").textContent = rows.length ? "آخر تحديث من الجهاز: " + ago(last) + " (الأرقام بتوصل كل كام دقيقة)" : "لسه مفيش أرقام. محتاج إذن «الوصول لبيانات الاستخدام» على الجهاز.";
-  const max = Math.max(1, ...days.map(d => byDay[d]||0));
-  setHTML("usageWeek", days.map(d => {
-    const v = byDay[d]||0, nm = new Date(d + "T12:00:00").toLocaleDateString("ar-EG",{weekday:"short"});
-    return `<div class="c ${d === today ? "today" : ""}" title="${esc(nm)}: ${fmtDur(v)}"><span class="muted" style="font-size:10.5px">${v ? fmtDur(v) : ""}</span><i style="height:${Math.round(v/max*100)}%"></i><small>${esc(nm)}</small></div>`;
-  }).join(""));
-  renderUsageDetails();
+    k(multi ? "متوسط وقت الشاشة" : "وقت الشاشة", fmtDur(avg), prev.total ? `${changeTxt(avg, prevAvg)} عن ${PREV_NAME[r]}` : (multi ? `في ${nf.format(cur.active)} يوم فيهم بيانات` : "—")) +
+    k("وقت المشتتات", `${nf.format(pct(cur.distract, cur.total))}%`, `${fmtDur(cur.distract / cur.div)}${per} سوشيال وفيديو وألعاب`) +
+    k("فتح القفل", nf.format(Math.round(cur.unlocks / cur.statDiv)), cur.unlocks ? `متوسط القعدة ${fmtDur(cur.statSec / Math.max(1, cur.unlocks))}` : "مرة" + statsNote) +
+    k("مرات فتح التطبيقات", nf.format(Math.round(cur.opens / cur.statDiv)), multi ? "في اليوم" : "مرة") +
+    k("أكتر ساعة", cur.hourly[cur.peak] ? hourName(cur.peak) : "—", cur.hourly[cur.peak] ? `${fmtDur(cur.hourly[cur.peak] / cur.statDiv)}${per}` : "مفيش تفاصيل ساعات" + statsNote) +
+    k("استخدام بالليل", fmtDur(cur.night / cur.statDiv), `من ١١ بالليل لـ ٥ الفجر${per}`) +
+    (multi
+      ? k("أكتر يوم", best.length ? fmtDur(cur.perDay[best[0]]) : "—", best.length ? dname(best[0]) : "—") +
+        k("أقل يوم", best.length ? fmtDur(cur.perDay[best.at(-1)]) : "—", best.length ? dname(best.at(-1)) : "—")
+      : k("أول وآخر استخدام", cur.first ? fmtTime(cur.first) : "—", cur.last ? `آخر استخدام ${fmtTime(cur.last)}` : "—")) +
+    (multi ? "" : k("تشتيت اتمنع", nf.format(cur.blockedTotal), "محاولات فتح تطبيقات موقوفة")));
+  const last = usageState.rows.reduce((m, x) => x.updated_at > m ? x.updated_at : m, "");
+  $("usageNote").textContent = usageState.rows.length ? "آخر تحديث: " + ago(last) : "";
+
+  // insights
+  const ins = [];
+  if (!usageState.rows.length) ins.push(["", "لسه مفيش أرقام. على الجهاز: تاب «الصلاحيات» ← «بيانات الاستخدام»."]);
+  else if (!cur.total) ins.push(["", `مفيش استخدام متسجل ${RANGE_NAME[r]}.`]);
+  else {
+    if (prev.total){
+      const d = Math.round((avg - prevAvg) / prevAvg * 100);
+      if (Math.abs(d) >= 5) ins.push([d > 0 ? "warn" : "ok", `وقت الشاشة ${d > 0 ? "زاد" : "قلّ"} ${nf.format(Math.abs(d))}% عن ${PREV_NAME[r]} (${fmtDur(prevAvg)} ← ${fmtDur(avg)}${per}).`]);
+      else ins.push(["", `وقت الشاشة تقريبًا زي ${PREV_NAME[r]}.`]);
+    }
+    const top = cur.list[0];
+    if (top && pct(top.sec, cur.total) >= 20) ins.push([DISTRACT_CATS.has(top.cat.k) ? "warn" : "", `«${esc(top.label)}» واخد ${nf.format(pct(top.sec, cur.total))}% من الوقت (${fmtDur(top.sec / cur.div)}${per}).`]);
+    const dp = pct(cur.distract, cur.total);
+    if (dp >= 50) ins.push(["warn", `أكتر من نص الوقت (${nf.format(dp)}%) على تطبيقات مشتتة. جلسة تركيز أو حد يومي ممكن يساعدوا.`]);
+    else if (dp > 0 && dp <= 25) ins.push(["ok", `وقت المشتتات قليل (${nf.format(dp)}%).`]);
+    if (cur.hourly[cur.peak]) ins.push(["", `أكتر وقت استخدام حوالين الساعة ${hourName(cur.peak)}.`]);
+    if (cur.night / cur.statDiv >= 15 * 60) ins.push(["warn", `فيه ${fmtDur(cur.night / cur.statDiv)}${per} استخدام بعد ١١ بالليل — ده بيأثر على النوم والتركيز تاني يوم.`]);
+    const movers = cur.list.map(o => ({o, before: (prev.apps[o.key]?.sec || 0) / prev.div, now: o.sec / cur.div}))
+      .filter(m => m.before >= 600 && m.now >= 600).sort((a, b) => (b.now - b.before) - (a.now - a.before));
+    const up = movers[0];
+    if (up && up.now > up.before * 1.3) ins.push(["warn", `«${esc(up.o.label)}» زاد من ${fmtDur(up.before)} لـ ${fmtDur(up.now)}${per}.`]);
+    if (cur.unlocks && cur.statSec / cur.unlocks < 120 && cur.unlocks / cur.statDiv > 40) ins.push(["", `الموبايل بيتفتح كتير لفترات قصيرة (${nf.format(Math.round(cur.unlocks / cur.statDiv))} مرة${per}) — ده غالبًا عادة أكتر منه احتياج.`]);
+    if (r === "30"){
+      const wk = [0,0,0,0,0,0,0], wn = [0,0,0,0,0,0,0];
+      cur.days.forEach(d => { if (cur.perDay[d] > 0){ const w = new Date(d + "T12:00:00").getDay(); wk[w] += cur.perDay[d]; wn[w]++; } });
+      const we = (wk[5] + wk[6]) / Math.max(1, wn[5] + wn[6]), wd = (wk.slice(0,5).reduce((a,b)=>a+b,0)) / Math.max(1, wn.slice(0,5).reduce((a,b)=>a+b,0));
+      if (wn[5] + wn[6] && wd && Math.abs(we - wd) / wd > 0.2) ins.push(["", `الويك إند (جمعة وسبت) ${we > wd ? "أعلى" : "أقل"} من باقي الأسبوع بـ ${nf.format(Math.round(Math.abs(we - wd) / wd * 100))}%.`]);
+    }
+    const gaps = multi ? cur.days.filter(d => d !== today && !cur.perDay[d]).length : 0;
+    if (gaps) ins.push(["", `فيه ${nf.format(gaps)} يوم من غير بيانات (الجهاز كان مقفول أو من غير نت أو الصلاحية مقفولة).`]);
+  }
+  setHTML("usageInsights", ins.slice(0, 6).map(([c, t]) => `<li class="${c}">${t}</li>`).join(""));
+
+  // trend chart: 7 days for short ranges, 30 for the month
+  const tDays = r === "30" ? rangeDays("30") : rangeDays("7");
+  const tAgg = r === "30" ? cur : aggregate(tDays);
+  const sel = new Set(cur.days);
+  $("usageTrendTitle").textContent = r === "30" ? "آخر ٣٠ يوم" : "آخر ٧ أيام";
+  setHTML("usageWeek", vchart(tDays.map(d => ({
+    v: tAgg.perDay[d] || 0, hl: sel.has(d) && (multi ? d === today : true),
+    tip: `${dname(d)}: ${fmtDur(tAgg.perDay[d] || 0)}`,
+    lbl: r === "30" ? (new Date(d + "T12:00:00").getDate() % 5 === 1 ? nf.format(new Date(d + "T12:00:00").getDate()) : "") : new Date(d + "T12:00:00").toLocaleDateString("ar-EG", {weekday:"short"})
+  })), tAgg.total / tAgg.div, r === "30"));
+
+  // hourly
+  $("usageDetailNote").textContent = usageState.statsMissing ? "تفاصيل الساعات مش متاحة على الخادم لسه." :
+    !cur.statDays ? "التفاصيل لسه ما وصلتش من الجهاز." : multi ? `متوسط ${nf.format(cur.statDays)} يوم` : "";
+  setHTML("usageHourly", cur.statDays ? vchart(cur.hourly.map((v, i) => ({v: v / cur.statDiv, hl: i === cur.peak, tip: `${hourName(i)}: ${fmtDur(v / cur.statDiv)}`, lbl: i % 6 === 0 ? ["١٢ ص","٦ ص","١٢ ظ","٦ م"][i/6] : ""})), 0, true) : "");
+
+  // categories
+  const cats = Object.values(cur.cats).sort((a, b) => b.sec - a.sec);
+  setHTML("usageCats", cats.length ? `<div class="stackbar">${cats.map(x => `<i style="width:${pct(x.sec, cur.total)}%;background:${x.c.color}" title="${esc(x.c.label)}"></i>`).join("")}</div>
+    <div class="legend" style="margin-top:var(--s3)">${cats.map(x => `<div class="li2"><span class="dot" style="background:${x.c.color}"></span><span class="grow">${esc(x.c.label)}</span><b>${fmtDur(x.sec / cur.div)}</b><span class="muted small" style="min-width:42px;text-align:end">${nf.format(pct(x.sec, cur.total))}%</span><span class="small" style="min-width:64px;text-align:end">${changeTxt(x.sec / cur.div, (prev.cats[x.c.k]?.sec || 0) / prev.div)}</span></div>`).join("")}</div>` : `<p class="muted">مفيش بيانات.</p>`);
+
+  // movers
+  $("usageMoversNote").textContent = `مقارنة ${RANGE_NAME[r]} بـ ${PREV_NAME[r]}${multi ? " (متوسط اليوم)" : ""}.`;
+  const mv = [...new Set([...Object.keys(cur.apps), ...Object.keys(prev.apps)])].map(key => {
+    const o = cur.apps[key] || prev.apps[key];
+    return {label: o.label, key, now: (cur.apps[key]?.sec || 0) / cur.div, before: (prev.apps[key]?.sec || 0) / prev.div};
+  }).filter(m => Math.abs(m.now - m.before) >= 300).sort((a, b) => Math.abs(b.now - b.before) - Math.abs(a.now - a.before)).slice(0, 6);
+  setHTML("usageMovers", !prev.total ? `<p class="muted">مفيش بيانات للفترة اللي فاتت عشان نقارن.</p>` : mv.length ? `<div class="legend">${mv.map(m => `<div class="li2">${appAvatar(m.label, m.key).replace('class="av"', 'class="av av-sm"')}<span class="grow">${esc(m.label)}</span><span class="muted small">${fmtDur(m.before)} ← ${fmtDur(m.now)}</span><span class="small" style="min-width:64px;text-align:end">${changeTxt(m.now, m.before)}</span></div>`).join("")}</div>` : `<p class="muted">مفيش تغيير كبير — الاستخدام ثابت تقريبًا.</p>`);
+
+  // weekday pattern (30 days only)
+  $("usageWeekdayCard").classList.toggle("hidden", r !== "30");
+  if (r === "30"){
+    const order = [6,0,1,2,3,4,5], names = ["الأحد","الاتنين","التلات","الأربع","الخميس","الجمعة","السبت"];
+    const wk = Array(7).fill(0), wn = Array(7).fill(0);
+    cur.days.forEach(d => { if (cur.perDay[d] > 0){ const w = new Date(d + "T12:00:00").getDay(); wk[w] += cur.perDay[d]; wn[w]++; } });
+    setHTML("usageWeekday", vchart(order.map(w => ({v: wn[w] ? wk[w] / wn[w] : 0, hl: false, tip: `${names[w]}: ${fmtDur(wn[w] ? wk[w] / wn[w] : 0)}`, lbl: names[w]})), cur.total / cur.div, false));
+  }
+
+  // apps table
   const limMap = {}; limits.forEach(x => limMap[x.app_key] = x);
-  const todayRows = rows.filter(x => x.day === today).sort((a,b) => b.seconds - a.seconds);
-  const opens = st.opens || {};
-  const topMax = Math.max(1, ...todayRows.map(x => x.seconds));
-  setHTML("usageTop", todayRows.length ? todayRows.slice(0,10).map(x => {
-    const lim = limMap[x.app_key], over = lim && x.seconds >= lim.daily_minutes*60;
-    return `<div class="urow"><div class="h"><span>${esc(x.app_label || x.app_key)}</span><span>${fmtDur(x.seconds)}${lim ? ` من ${nf.format(lim.daily_minutes)} د` : ""}${opens[x.app_key] ? ` · اتفتح ${nf.format(opens[x.app_key])} مرة` : ""}</span></div><div class="bar ${over ? "over" : ""}"><i style="width:${Math.round(x.seconds/topMax*100)}%"></i></div></div>`;
-  }).join("") : `<p class="muted">مفيش استخدام متسجل النهارده لسه.</p>`);
-  const overs = todayRows.filter(x => limMap[x.app_key] && x.seconds >= limMap[x.app_key].daily_minutes*60);
-  setHTML("usageAlerts", overs.map(x => `<div class="alert warn" style="margin-bottom:var(--s3)">${I.warn}<span>«${esc(x.app_label||x.app_key)}» وصل لحده اليومي (${nf.format(limMap[x.app_key].daily_minutes)} د) واتوقف.</span></div>`).join(""));
+  const todayAgg = r === "1" ? cur : aggregate([today]);
+  const shown = usageShowAll ? cur.list : cur.list.slice(0, 12);
+  const topSec = Math.max(1, ...cur.list.map(o => o.sec));
+  setHTML("usageTop", cur.list.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>التطبيق</th><th>الوقت${per}</th><th>النسبة</th><th>مرات الفتح</th><th>متوسط القعدة</th><th>التغيير</th><th>الحد</th></tr></thead><tbody>` +
+    shown.map(o => {
+      const lim = limMap[o.key], usedToday = todayAgg.apps[o.key]?.sec || 0;
+      const limCell = lim ? `${nf.format(lim.daily_minutes)} د${r === "1" ? `<div class="bar mini ${usedToday >= lim.daily_minutes*60 ? "over" : ""}"><i style="width:${Math.min(100, pct(usedToday, lim.daily_minutes*60))}%"></i></div>` : ""}` : `<span class="muted">—</span>`;
+      return `<tr><td><div class="row" style="gap:10px;flex-wrap:nowrap">${appAvatar(o.label, o.key).replace('class="av"', 'class="av av-sm"')}<div style="min-width:0"><div style="font-weight:600">${esc(o.label)}</div><span class="badge plain cat" style="background:${o.cat.color}22;color:${o.cat.color}">${esc(o.cat.label)}</span></div></div></td>
+        <td style="white-space:nowrap;font-weight:600">${fmtDur(o.sec / cur.div)}<div class="bar mini"><i style="width:${Math.round(o.sec / topSec * 100)}%"></i></div></td>
+        <td>${nf.format(pct(o.sec, cur.total))}%</td>
+        <td>${o.opens ? nf.format(Math.round(o.opens / cur.statDiv)) : "—"}</td>
+        <td>${o.opens ? fmtDur((o.statSec || 0) / o.opens) : "—"}</td>
+        <td style="white-space:nowrap">${changeTxt(o.sec / cur.div, (prev.apps[o.key]?.sec || 0) / prev.div)}</td>
+        <td style="min-width:90px">${limCell}</td></tr>`;
+    }).join("") + `</tbody></table></div>` + (cur.list.length > 12 ? `<button class="btn btn-ghost btn-sm" type="button" data-action="usage-all" style="margin-top:var(--s2)">${usageShowAll ? "اعرض أقل" : `اعرض كل التطبيقات (${nf.format(cur.list.length)})`}</button>` : "")
+    : `<p class="muted">مفيش استخدام متسجل ${RANGE_NAME[r]}.</p>`);
+
+  // limit alerts (always about today)
+  const overs = Object.values(todayAgg.apps).filter(o => limMap[o.key] && o.sec >= limMap[o.key].daily_minutes*60);
+  setHTML("usageAlerts", overs.map(o => `<div class="alert warn" style="margin-bottom:var(--s3)">${I.warn}<span>«${esc(o.label)}» وصل لحده اليومي النهارده (${nf.format(limMap[o.key].daily_minutes)} د) واتوقف.</span></div>`).join(""));
+
+  // blocked attempts
+  const labelOf = {}; (getApps(currentDeviceId).apps || []).forEach(a => labelOf[a.id] = a.label); usageState.rows.forEach(x => { if (x.app_label) labelOf[x.app_key] = x.app_label; });
+  const bl = Object.entries(cur.blocked).sort((a, b) => b[1] - a[1]);
+  setHTML("usageBlocked", usageState.statsMissing ? "التفاصيل مش متاحة على الخادم لسه." : bl.length ? `<div class="legend">` + bl.map(([key, v]) => `<div class="li2"><span class="grow" title="${esc(key)}">${esc(labelOf[key] || prettyPkg(key))}</span><b>${nf.format(v)}</b><span class="muted small">محاولة</span></div>`).join("") + `</div>` : `مفيش محاولات ${RANGE_NAME[r]} 👏`);
+
+  // limits table + app picker
   setHTML("limitsList", limits.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>التطبيق</th><th>الحد</th><th>استُخدم النهارده</th><th></th></tr></thead><tbody>` + limits.map(x => {
-    const u = (todayRows.find(r => r.app_key === x.app_key)||{}).seconds || 0, pct = Math.min(100, Math.round(u / (x.daily_minutes*60) * 100));
-    return `<tr><td style="font-weight:600">${esc(x.app_label||x.app_key)}</td><td>${nf.format(x.daily_minutes)} د</td><td style="min-width:140px">${fmtDur(u)}<div class="bar ${pct>=100?"over":""}"><i style="width:${pct}%"></i></div></td>
+    const u = todayAgg.apps[x.app_key]?.sec || 0, p = Math.min(100, pct(u, x.daily_minutes*60));
+    return `<tr><td style="font-weight:600">${esc(x.app_label||x.app_key)}</td><td>${nf.format(x.daily_minutes)} د</td><td style="min-width:140px">${fmtDur(u)}<div class="bar ${p>=100?"over":""}"><i style="width:${p}%"></i></div></td>
       <td><button class="btn btn-ghost btn-sm" type="button" data-action="del-limit" data-id="${esc(x.id)}">حذف</button></td></tr>`;
   }).join("") + "</tbody></table></div>" : `<p class="muted">لسه مفيش حدود.</p>`);
   const opts = new Map();
   (getApps(currentDeviceId).apps || []).forEach(a => opts.set(a.id, a.label));
-  rows.forEach(x => { if (!opts.has(x.app_key)) opts.set(x.app_key, x.app_label || x.app_key); });
-  const sel = $("limitAppSel"), v = sel.value;
-  setHTML(sel, opts.size ? [...opts].sort((a,b) => String(a[1]).localeCompare(String(b[1]), "ar")).map(([k,v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("") : `<option value="">— مفيش تطبيقات لسه —</option>`);
-  if (v) sel.value = v;
+  usageState.rows.forEach(x => { if (!opts.has(x.app_key)) opts.set(x.app_key, x.app_label || x.app_key); });
+  const selEl = $("limitAppSel"), v = selEl.value;
+  setHTML(selEl, opts.size ? [...opts].sort((a,b) => String(a[1]).localeCompare(String(b[1]), "ar")).map(([k,v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("") : `<option value="">— مفيش تطبيقات لسه —</option>`);
+  if (v) selEl.value = v;
 }
-function renderUsageDetails(){
-  const st = (usageState.stats || []).find(x => x.day === dayStr(0));
-  if (usageState.statsMissing || !st){
-    setHTML("usageHourly", ""); setHTML("usageBlocked", "—");
-    $("usageDetailNote").textContent = usageState.statsMissing ? "تفاصيل اليوم مش متاحة على الخادم لسه." : "التفاصيل لسه ما وصلتش من الجهاز (محتاج إصدار 0.4.1 أو أحدث).";
-    return;
-  }
-  $("usageDetailNote").textContent = "آخر تحديث: " + ago(st.updated_at);
-  const h = Array.isArray(st.hourly) ? st.hourly : [], hm = Math.max(1, ...h);
-  setHTML("usageHourly", h.map((v,i) => `<div class="c" title="${i}:00 — ${fmtDur(v)}"><i style="height:${Math.round(v/hm*100)}%"></i></div>`).join(""));
-  const labelOf = {}; (getApps(currentDeviceId).apps||[]).forEach(a => labelOf[a.id] = a.label); (usageState.rows||[]).forEach(x => { if (x.app_label) labelOf[x.app_key] = x.app_label; });
-  const bl = Object.entries(st.blocked || {}).sort((a,b) => b[1]-a[1]);
-  setHTML("usageBlocked", bl.length ? bl.map(([k,v]) => `<div class="urow"><div class="h"><span>${esc(labelOf[k] || k)}</span><span>${nf.format(v)} محاولة</span></div></div>`).join("") : "مفيش محاولات النهارده 👏");
+
+/** Bar chart: items [{v, hl, tip, lbl}], optional average line. */
+function vchart(items, avg, dense){
+  const max = Math.max(1, ...items.map(x => x.v), avg || 0);
+  const bars = items.map(x => `<div class="b ${x.hl ? "hl" : ""} ${x.v ? "" : "none"}" title="${esc(x.tip)}"><em>${x.v >= 60 ? (x.v >= 3600 ? nf.format(Math.round(x.v/360)/10) + "س" : nf.format(Math.round(x.v/60)) + "د") : ""}</em><i style="height:${Math.max(x.v ? 3 : 2, Math.round(x.v / max * 100))}%"></i></div>`).join("");
+  const line = avg ? `<div class="avg" style="bottom:${Math.round(avg / max * 100)}%"><span>المتوسط ${fmtDur(avg)}</span></div>` : "";
+  return `<div class="vchart ${dense ? "dense" : ""}">${bars}${line}</div><div class="vlabels">${items.map(x => `<span>${esc(x.lbl || "")}</span>`).join("")}</div>`;
 }
+
 async function loadUsageCompare(){
-  const r = await api(`/rest/v1/usage_daily?select=device_id,seconds&day=eq.${dayStr(0)}&limit=5000`);
+  const days = rangeDays(usageRange);
+  const r = await api(`/rest/v1/usage_daily?select=device_id,seconds,day&day=gte.${days[0]}&limit=20000`);
   if (!r.ok) return;
-  const tot = {}; (r.data||[]).forEach(x => tot[x.device_id] = (tot[x.device_id]||0) + x.seconds);
-  const max = Math.max(1, ...Object.values(tot));
-  setHTML("usageCompare", devices.map(d => { const v = tot[d.id] || 0;
+  const set = new Set(days), tot = {}, act = {};
+  (r.data||[]).forEach(x => { if (!set.has(x.day)) return; tot[x.device_id] = (tot[x.device_id]||0) + x.seconds; (act[x.device_id] ||= new Set()).add(x.day); });
+  const per = Object.fromEntries(Object.keys(tot).map(k => [k, tot[k] / Math.max(1, act[k].size)]));
+  const max = Math.max(1, ...Object.values(per));
+  $("usageCompareNote").textContent = days.length > 1 ? "متوسط اليوم في الفترة دي." : RANGE_NAME[usageRange] + ".";
+  setHTML("usageCompare", devices.map(d => { const v = per[d.id] || 0;
     return `<div class="urow"><div class="h"><span>${esc(d.name)}${d.id === currentDeviceId ? ' <span class="badge brand plain">الحالي</span>' : ""}</span><span>${v ? fmtDur(v) : "مفيش بيانات"}</span></div><div class="bar"><i style="width:${Math.round(v/max*100)}%"></i></div></div>`; }).join(""));
 }
+
+$("usageExport").onclick = () => {
+  const days = new Set(rangeDays(usageRange));
+  const rows = usageState.rows.filter(x => days.has(x.day)).sort((a, b) => a.day.localeCompare(b.day) || b.seconds - a.seconds);
+  if (!rows.length){ toast("مفيش بيانات في الفترة دي.", "bad"); return; }
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = "\ufeff" + ["اليوم,التطبيق,المعرّف,النوع,الدقايق"].concat(rows.map(x => [x.day, q(x.app_label || x.app_key), q(x.app_key), q(catOf(x.app_key, x.app_label).label), Math.round(x.seconds / 60)].join(","))).join("\n");
+  const dev = devices.find(d => d.id === currentDeviceId);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv;charset=utf-8"}));
+  a.download = `usage-${(dev?.name || "device").replace(/[^\p{L}\p{N}_-]+/gu, "-")}-${[...days][0]}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+// keep numbers fresh while the analytics tab is open
+setInterval(() => { if (currentDeviceId && currentDTab === "usage" && !document.hidden) loadUsage(false); }, 60000);
 $("limitAddBtn").onclick = () => withBusy($("limitAddBtn"), async () => {
   const key = $("limitAppSel").value, mins = parseInt($("limitMinutes").value, 10);
   if (!key){ toast("اختار تطبيق الأول.", "bad"); return; }
