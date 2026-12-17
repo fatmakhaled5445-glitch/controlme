@@ -77,11 +77,11 @@ public partial class MainWindow : Window
             // back to the stock shield if it cannot be read.
             Icon = (Environment.ProcessPath is { } exe ? System.Drawing.Icon.ExtractAssociatedIcon(exe) : null)
                    ?? System.Drawing.SystemIcons.Shield,
-            Text = "ControlMe",
+            Text = "محاميحو للإنتاجية",
             Visible = true,
         };
         var menu = new System.Windows.Forms.ContextMenuStrip();
-        menu.Items.Add("فتح ControlMe", null, (_, _) => { Show(); WindowState = WindowState.Normal; Activate(); });
+        menu.Items.Add("فتح محاميحو للإنتاجية", null, (_, _) => { Show(); WindowState = WindowState.Normal; Activate(); });
         menu.Items.Add("مزامنة دلوقتي", null, async (_, _) => await _service.SyncOnceAsync());
         menu.Items.Add("إنهاء", null, (_, _) => { _reallyClose = true; Close(); });
         _tray.ContextMenuStrip = menu;
@@ -94,7 +94,7 @@ public partial class MainWindow : Window
         {
             e.Cancel = true;
             Hide();
-            _tray?.ShowBalloonTip(2000, "ControlMe", "الوكيل شغال في الخلفية. دوس على الأيقونة عشان تفتحه.", System.Windows.Forms.ToolTipIcon.Info);
+            _tray?.ShowBalloonTip(2000, "محاميحو للإنتاجية", "الوكيل شغال في الخلفية. دوس على الأيقونة عشان تفتحه.", System.Windows.Forms.ToolTipIcon.Info);
             return;
         }
         _tray?.Dispose();
@@ -263,7 +263,7 @@ public partial class MainWindow : Window
         var token = TokenBox.Password.Trim();
         if (!token.StartsWith("cm_live_"))
         {
-            MessageBox.Show("التوكن مش صح — لازم يبدأ بـ cm_live_.", "ControlMe");
+            MessageBox.Show("التوكن مش صح — لازم يبدأ بـ cm_live_.", "محاميحو للإنتاجية");
             return;
         }
         DeviceTokenStore.Save(token);
@@ -329,7 +329,7 @@ public partial class MainWindow : Window
 
     private async void Unlink_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show("فصل الجهاز عن ControlMe؟ التحكم عن بُعد هيقف فورًا.",
+        if (MessageBox.Show("فصل الجهاز عن محاميحو للإنتاجية؟ التحكم عن بُعد هيقف فورًا.",
                 "فصل الجهاز", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;
         _service.Unlink();
