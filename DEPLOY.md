@@ -99,7 +99,7 @@ dotnet publish src/ControlMe.Agent -c Release -r win-x64 --self-contained -o pub
 3. في `local.properties`:
    ```
    supabase.url=https://<REF>.supabase.co
-   supabase.anonKey=<ANON_KEY>
+   supabase.anon.key=<ANON_KEY>
    ```
 4. Build → Build APK → ثبّت الـ APK على الموبايل (Sideload للـ MVP).
 5. من داخل التطبيق: امنح Usage Access + Accessibility.
