@@ -1,1 +1,18 @@
-{"background_color":"#0f172a","description":"إدارة الأجهزة المرتبطة: أوامر، قفل تطبيقات، قواعد وسجل نشاط.","dir":"rtl","display":"standalone","icons":[{"sizes":"192x192","src":"/icon-192.png","type":"image/png"},{"sizes":"512x512","src":"/icon-512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"/icon-512.png","type":"image/png"}],"lang":"ar","name":"ControlMe — لوحة التحكم","scope":"/","short_name":"ControlMe","start_url":"/","theme_color":"#14532d"}
+{
+  "name": "ControlMe — مساحة التركيز والإنتاجية",
+  "short_name": "ControlMe",
+  "description": "قلّل التشتت وزوّد إنتاجيتك: جلسات تركيز، حدود وقت للتطبيقات، وتقارير استخدام لكل أجهزتك.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0d17",
+  "theme_color": "#1e1b4b",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
