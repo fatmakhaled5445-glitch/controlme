@@ -162,6 +162,7 @@ class MainActivity : ComponentActivity() {
     private fun buildSteps(): List<SetupStep> {
         val usage = hasUsageAccess()
         val access = AppBlocker.instance != null
+        val overlay = Settings.canDrawOverlays(this)
         val steps = mutableListOf(
             SetupStep(
                 key = "usage", title = "بيانات الاستخدام",
@@ -171,11 +172,19 @@ class MainActivity : ComponentActivity() {
                 kind = StepKind.SETTINGS, icon = StepIcons.usage
             ),
             SetupStep(
-                key = "access", title = "إمكانية الوصول",
-                why = "دي اللي بتخلي قفل التطبيقات وحدود الوقت يشتغلوا، وكمان مشاركة الشاشة لو سمحت بيها.",
+                key = "overlay", title = "الظهور فوق التطبيقات",
+                why = "دي اللي بتخلي قفل التطبيقات وحدود الوقت يشتغلوا: لما تفتح تطبيق مقفول تظهر شاشة القفل فوقه. بتشتغل مع كل التطبيقات، حتى إنستاباي والبنوك.",
+                howTo = listOf("دوس الزرار تحت", "فعّل «السماح بالظهور فوق التطبيقات الأخرى»", "ارجع للتطبيق"),
+                button = "افتح الإعداد", done = overlay || access, optional = false,
+                kind = StepKind.SETTINGS, icon = StepIcons.overlay
+            ),
+            SetupStep(
+                key = "access", title = "إمكانية الوصول (اختياري)",
+                why = "بتخلي القفل أسرع، وبتشغّل أوامر «الرئيسية» و«رجوع» ومشاركة الشاشة.\n" +
+                    "⚠️ إنستاباي وتطبيقات البنوك والمحافظ بترفض تفتح وهي متفعّلة. لو بتستخدمها، سيبها مقفولة — القفل هيفضل شغال عادي.",
                 howTo = listOf("دوس الزرار تحت", "ادخل على «التطبيقات المثبتة» أو «الخدمات المثبتة»",
                     "اختار «$APP_NAME» وفعّله، ووافق على الرسالة"),
-                button = "افتح إعدادات إمكانية الوصول", done = access, optional = false,
+                button = "افتح إعدادات إمكانية الوصول", done = access, optional = true,
                 kind = StepKind.SETTINGS, icon = StepIcons.access
             ),
             SetupStep(
@@ -237,6 +246,7 @@ class MainActivity : ComponentActivity() {
         when (step.key) {
             "usage" -> openSettings(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             "access" -> openSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            "overlay" -> openSettings(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
             "screen" -> setConsent(true)
             "notify" -> requestNotifications()
             "admin" -> openDeviceAdmin()
@@ -584,6 +594,7 @@ class MainActivity : ComponentActivity() {
                             screenError = prefs.getString("screen_last_error", null),
                             screenSupported = Build.VERSION.SDK_INT >= 30,
                             accessibilityOn = AppBlocker.instance != null,
+                            overlayOn = Settings.canDrawOverlays(this@MainActivity),
                             controller = prefs.getString("controller_email", null),
                             version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?",
                             log = cmdLog().reversed()
@@ -591,6 +602,8 @@ class MainActivity : ComponentActivity() {
                         showLog = showLog,
                         onConsent = ::setConsent,
                         onStopSharing = ::stopSharing,
+                        onAccessOff = { AppBlocker.instance?.turnOff(); tick++ },
+                        onAccessOn = { openSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                         onToggleLog = { showLog = !showLog },
                         onShowApps = { apps = if (apps.isEmpty()) executor.installedApps().sortedBy { it.label } else emptyList() },
                         onUnlink = { confirmUnlink = true },
