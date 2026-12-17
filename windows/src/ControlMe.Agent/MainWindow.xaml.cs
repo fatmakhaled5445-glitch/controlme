@@ -73,7 +73,10 @@ public partial class MainWindow : Window
     {
         _tray = new System.Windows.Forms.NotifyIcon
         {
-            Icon = System.Drawing.SystemIcons.Shield,
+            // The exe carries Resources\app.ico (the ControlMe avatar); fall
+            // back to the stock shield if it cannot be read.
+            Icon = (Environment.ProcessPath is { } exe ? System.Drawing.Icon.ExtractAssociatedIcon(exe) : null)
+                   ?? System.Drawing.SystemIcons.Shield,
             Text = "ControlMe",
             Visible = true,
         };
