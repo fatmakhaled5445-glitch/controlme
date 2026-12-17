@@ -1,9 +1,11 @@
 package com.controlme.agent
 
+import android.Manifest
 import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
@@ -11,47 +13,42 @@ import android.os.Process
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.Image
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.controlme.agent.data.AppInfo
@@ -59,9 +56,35 @@ import com.controlme.agent.data.DeviceTokenStore
 import com.controlme.agent.data.SupabaseClient
 import com.controlme.agent.receiver.DeviceAdminReceiver
 import com.controlme.agent.service.AppBlocker
+import com.controlme.agent.service.AppCategories
 import com.controlme.agent.service.CommandExecutor
 import com.controlme.agent.service.CommandService
 import com.controlme.agent.service.UsageTracker
+import com.controlme.agent.ui.APP_NAME
+import com.controlme.agent.ui.AppCard
+import com.controlme.agent.ui.AppRowUi
+import com.controlme.agent.ui.AppTheme
+import com.controlme.agent.ui.ApproveScreen
+import com.controlme.agent.ui.DayUi
+import com.controlme.agent.ui.HomeScreen
+import com.controlme.agent.ui.HomeUi
+import com.controlme.agent.ui.LocalStatus
+import com.controlme.agent.ui.LogUi
+import com.controlme.agent.ui.Muted
+import com.controlme.agent.ui.PairCodeScreen
+import com.controlme.agent.ui.PasteTokenCard
+import com.controlme.agent.ui.RestrictionUi
+import com.controlme.agent.ui.SecondaryButton
+import com.controlme.agent.ui.SettingsScreen
+import com.controlme.agent.ui.SettingsUi
+import com.controlme.agent.ui.SetupChecklist
+import com.controlme.agent.ui.SetupDoneScreen
+import com.controlme.agent.ui.SetupStep
+import com.controlme.agent.ui.SetupStepScreen
+import com.controlme.agent.ui.StepIcons
+import com.controlme.agent.ui.StepKind
+import com.controlme.agent.ui.Tone
+import com.controlme.agent.ui.UsageScreen
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
@@ -70,98 +93,241 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 /**
- * Agent UI (managed device), simple Arabic, Material 3.
+ * The managed device's app (simple Arabic, RTL).
  *
- * First run: a step-by-step wizard — pairing code + QR, on-device
- * approval, then the three permissions, each auto-checked on resume.
- * After linking: bottom tabs (home / permissions / log / settings).
- * Pairing never completes without the device owner's explicit tap on
- * "موافقة"; the device token is delivered by the server once and is
- * never shown or typed by hand (a paste fallback stays under
- * "عندي توكن جاهز" for the advanced flow).
+ * First run, in one line of screens: pairing code → the device owner
+ * approves on this phone → each permission, one at a time (usage data,
+ * accessibility, screen sharing, notifications, device admin, battery,
+ * maker autostart). Every step opens the exact system screen; the app
+ * re-checks on return and moves on by itself. Screen sharing is a plain
+ * yes/no here and can be turned off at any time in Settings.
+ *
+ * After linking: bottom tabs (home / my usage / permissions / settings).
+ * The screens themselves live in ui/ and only draw plain data; this class
+ * reads the real phone state and handles the taps.
  */
 class MainActivity : ComponentActivity() {
 
     private lateinit var executor: CommandExecutor
     private val pairClient = SupabaseClient(deviceTokenProvider = { null })
+    private val prefs by lazy { getSharedPreferences("controlme", Context.MODE_PRIVATE) }
+    // Arabic words (ص/م, weekday names) with the same 0-9 digits used
+    // everywhere else in the app.
+    private val arLocale: Locale = Locale.forLanguageTag("ar-EG-u-nu-latn")
+
+    /** Bumped whenever something outside Compose may have changed. */
+    private var tick by mutableIntStateOf(0)
+
+    private val notifLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        prefs.edit().putBoolean("notif_asked", true).apply()
+        tick++
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         executor = CommandExecutor(this)
-        // A linked device must poll whenever the app is opened. The
-        // service can be killed by the OS/OEM battery manager while
-        // the UI still shows "linked"; without this, reopening the
-        // app never restarted polling and the device stayed offline.
+        // A linked device must poll whenever the app is opened: the
+        // service can be killed by the OS/OEM battery manager while the
+        // UI still shows "linked"; reopening restarts it.
         if (DeviceTokenStore.hasToken(this)) {
             runCatching { CommandService.start(this) }
         }
-        setContent { AgentApp() }
+        setContent { AppTheme { Root() } }
     }
 
     @Composable
-    private fun AgentApp() {
+    private fun Root() {
         var linked by remember { mutableStateOf(DeviceTokenStore.hasToken(this@MainActivity)) }
-        val dark = androidx.compose.foundation.isSystemInDarkTheme()
-        val scheme = if (dark) androidx.compose.material3.darkColorScheme(
-            primary = Color(0xFFA5B4FC), onPrimary = Color(0xFF1E1B4B),
-            secondaryContainer = Color(0xFF312E81), primaryContainer = Color(0xFF312E81)
-        ) else androidx.compose.material3.lightColorScheme(
-            primary = Color(0xFF4F46E5), onPrimary = Color.White,
-            secondaryContainer = Color(0xFFE0E7FF), primaryContainer = Color(0xFFE0E7FF),
-            background = Color(0xFFF8FAFC), surface = Color(0xFFFFFFFF)
+        OnResume { tick++ }
+        LaunchedEffect(Unit) { while (true) { delay(2_000); tick++ } }
+        if (linked) MainTabs(onUnlinked = { linked = false })
+        else FirstRun(onLinked = { linked = true })
+    }
+
+    // =================================================================
+    // Permission steps (shared by first run and the permissions tab)
+    // =================================================================
+
+    private val oemAutostart: Boolean by lazy {
+        val maker = Build.MANUFACTURER.lowercase()
+        listOf("xiaomi", "redmi", "poco", "oppo", "realme", "oneplus", "vivo", "huawei", "honor")
+            .any { maker.contains(it) }
+    }
+
+    private fun buildSteps(): List<SetupStep> {
+        val usage = hasUsageAccess()
+        val access = AppBlocker.instance != null
+        val steps = mutableListOf(
+            SetupStep(
+                key = "usage", title = "بيانات الاستخدام",
+                why = "عشان نعرف التطبيق المفتوح ونحسب وقت الشاشة. أرقام بس — مش بنشوف أي محتوى.",
+                howTo = listOf("دوس الزرار تحت", "اختار «$APP_NAME» من القائمة", "فعّل «السماح بالوصول لبيانات الاستخدام»"),
+                button = "افتح إعدادات بيانات الاستخدام", done = usage, optional = false,
+                kind = StepKind.SETTINGS, icon = StepIcons.usage
+            ),
+            SetupStep(
+                key = "access", title = "إمكانية الوصول",
+                why = "دي اللي بتخلي قفل التطبيقات وحدود الوقت يشتغلوا، وكمان مشاركة الشاشة لو سمحت بيها.",
+                howTo = listOf("دوس الزرار تحت", "ادخل على «التطبيقات المثبتة» أو «الخدمات المثبتة»",
+                    "اختار «$APP_NAME» وفعّله، ووافق على الرسالة"),
+                button = "افتح إعدادات إمكانية الوصول", done = access, optional = false,
+                kind = StepKind.SETTINGS, icon = StepIcons.access
+            ),
+            SetupStep(
+                key = "screen", title = "مشاركة الشاشة",
+                why = "لو سمحت، المتحكم يقدر يطلب يشوف شاشتك لمدة أقصاها 10 دقايق، وهيظهرلك تنبيه طول ما المشاركة شغالة، وتقدر توقفها في أي لحظة." +
+                    if (!access) " (هتشتغل بعد تفعيل «إمكانية الوصول».)" else "",
+                howTo = emptyList(),
+                button = "اسمح بمشاركة الشاشة",
+                done = prefs.getBoolean("screen_share_consent", false), optional = true,
+                kind = StepKind.CONSENT, icon = StepIcons.screen,
+                unsupported = if (Build.VERSION.SDK_INT < 30) "مشاركة الشاشة محتاجة أندرويد 11 أو أحدث." else null
+            )
         )
-        MaterialTheme(colorScheme = scheme, shapes = androidx.compose.material3.Shapes(
-            small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-            medium = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-            large = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
-        )) {
-            // The whole UI is Arabic: always lay it out right-to-left.
-            androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
-            ) {
-                if (linked) MainTabs(onUnlinked = { linked = false })
-                else Wizard(onLinked = { linked = true })
+        if (Build.VERSION.SDK_INT >= 33) {
+            steps += SetupStep(
+                key = "notify", title = "الإشعارات",
+                why = "عشان يظهرلك إشعار لما يوصل أمر، أو لما الشاشة تتشارك، أو لما تطبيق يتقفل.",
+                howTo = listOf("دوس الزرار تحت", "اختار «السماح» في الرسالة اللي هتظهر"),
+                button = "اسمح بالإشعارات",
+                done = NotificationManagerCompat.from(this).areNotificationsEnabled(), optional = true,
+                kind = StepKind.RUNTIME, icon = StepIcons.notify
+            )
+        }
+        steps += SetupStep(
+            key = "admin", title = "قفل الشاشة عن بُعد",
+            why = "بيخلي أمر «قفل الشاشة» يشتغل. ده بس اللي بيتطلب — تقدر تلغيه في أي وقت.",
+            howTo = listOf("دوس الزرار تحت", "دوس «تفعيل تطبيق مشرف الجهاز» في آخر الصفحة"),
+            button = "فعّل قفل الشاشة", done = DeviceAdminReceiver.isActive(this), optional = true,
+            kind = StepKind.SETTINGS, icon = StepIcons.admin
+        )
+        steps += SetupStep(
+            key = "battery", title = "التشغيل في الخلفية",
+            why = "من غيره الموبايل ممكن يقفل التطبيق عشان يوفّر بطارية، والأوامر توصل متأخر.",
+            howTo = listOf("دوس الزرار تحت", "اختار «السماح» أو «غير مقيد»"),
+            button = "اسمح بالتشغيل في الخلفية", done = isBatteryExempt(), optional = false,
+            kind = StepKind.SETTINGS, icon = StepIcons.battery
+        )
+        if (oemAutostart) {
+            steps += SetupStep(
+                key = "autostart", title = "التشغيل التلقائي",
+                why = "موبايلات ${Build.MANUFACTURER} بتمنع التطبيقات تشتغل لوحدها بعد إعادة التشغيل. مقدرش أتأكد منها لوحدي، فقولّي لما تفعّلها.",
+                howTo = listOf("دوس الزرار تحت", "دوّر على «$APP_NAME» وفعّله", "ارجع ودوس «تم، فعّلته»"),
+                button = "افتح إعدادات التشغيل التلقائي",
+                done = prefs.getBoolean("autostart_confirmed", false), optional = true,
+                kind = StepKind.CONFIRM, icon = StepIcons.autostart
+            )
+        }
+        return steps
+    }
+
+    private fun skippedSteps(): Set<String> = prefs.getStringSet("setup_skipped", emptySet())!!
+
+    private fun skip(key: String) {
+        prefs.edit().putStringSet("setup_skipped", skippedSteps() + key).apply(); tick++
+    }
+
+    /** The big button of a step: take the user to the right place. */
+    private fun doStep(step: SetupStep) {
+        when (step.key) {
+            "usage" -> openSettings(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            "access" -> openSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            "screen" -> setConsent(true)
+            "notify" -> requestNotifications()
+            "admin" -> openDeviceAdmin()
+            "battery" -> openBatteryExemption()
+            "autostart" -> openAutostart()
+        }
+        tick++
+    }
+
+    /** Second button: "مش دلوقتي" (screen) or "تم، فعّلته" (autostart). */
+    private fun declineStep(step: SetupStep) {
+        if (step.key == "autostart") prefs.edit().putBoolean("autostart_confirmed", true).apply()
+        else skip(step.key)
+        tick++
+    }
+
+    private fun openSettings(intent: Intent) {
+        if (runCatching { startActivity(intent) }.isFailure) openAppDetails()
+    }
+
+    private fun requestNotifications() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val asked = prefs.getBoolean("notif_asked", false)
+        if (asked && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+            // Android stops showing the pop-up after two refusals:
+            // open the app's notification settings instead.
+            openSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        } else {
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun setConsent(on: Boolean) {
+        val e = prefs.edit().putBoolean("screen_share_consent", on)
+        if (!on) e.putBoolean("screen_sharing", false)
+        e.apply()
+        if (on) prefs.edit().putStringSet("setup_skipped", skippedSteps() - "screen").apply()
+        // The service mirrors consent to the server on its next cycle.
+        runCatching { CommandService.triggerPoll(this) }
+        tick++
+    }
+
+    private fun stopSharing() {
+        prefs.edit().putBoolean("screen_sharing", false).putBoolean("screenshot_once", false).apply()
+        tick++
+    }
+
+    /** Remembers which steps were done a moment ago, to say "تمام ✓". */
+    @Composable
+    private fun rememberJustDone(steps: List<SetupStep>): String? {
+        var prevDone by remember { mutableStateOf<Set<String>?>(null) }
+        var just by remember { mutableStateOf<String?>(null) }
+        val nowDone = steps.filter { it.done }.map { it.key }.toSet()
+        LaunchedEffect(nowDone) {
+            val before = prevDone
+            prevDone = nowDone
+            val fresh = if (before == null) emptySet() else nowDone - before
+            if (fresh.isNotEmpty()) {
+                just = steps.firstOrNull { it.key == fresh.first() }?.title
+                delay(2_500)
+                just = null
             }
         }
+        return just
     }
 
-    // -----------------------------------------------------------------
-    // First-run wizard
-    // -----------------------------------------------------------------
+    @Composable
+    private fun RestrictedSettingsHelp(step: SetupStep) {
+        if (step.key != "access" || step.done || Build.VERSION.SDK_INT < 33) return
+        AppCard {
+            Text("الزرار رمادي ومش راضي يتفعّل؟", fontWeight = FontWeight.SemiBold)
+            Muted("ده طبيعي في أندرويد 13+ لتطبيق متنزّل من برّه المتجر: افتح معلومات التطبيق ← دوس ⋮ فوق ← «السماح بالإعدادات المقيدة»، وبعدين ارجع ودوس الزرار تاني.", size = 13)
+            SecondaryButton("فتح معلومات التطبيق", onClick = { openAppDetails() })
+        }
+    }
+
+    // =================================================================
+    // First run: code → approve → permissions → done
+    // =================================================================
 
     @Composable
-    private fun Wizard(onLinked: () -> Unit) {
-        var step by remember { mutableStateOf(0) } // 0 code, 1 approve, 2 a11y, 3 usage, 4 admin, 5 battery, 6 autostart, 7 done
+    private fun FirstRun(onLinked: () -> Unit) {
+        var phase by remember { mutableIntStateOf(0) } // 0 code, 1 approve, 2 permissions, 3 done
         var pair by remember { mutableStateOf<SupabaseClient.PairStart?>(null) }
         var pairError by remember { mutableStateOf("") }
-        var controllerEmail by remember { mutableStateOf<String?>(null) }
+        var controller by remember { mutableStateOf<String?>(null) }
         var deviceName by remember { mutableStateOf<String?>(null) }
-        var showPaste by remember { mutableStateOf(false) }
+        var approving by remember { mutableStateOf(false) }
+        var now by remember { mutableStateOf(System.currentTimeMillis()) }
         val scope = rememberCoroutineScope()
-
-        var accessibility by remember { mutableStateOf(AppBlocker.instance != null) }
-        var usageAccess by remember { mutableStateOf(hasUsageAccess()) }
-        var deviceAdmin by remember { mutableStateOf(DeviceAdminReceiver.isActive(this@MainActivity)) }
-        var batteryExempt by remember { mutableStateOf(isBatteryExempt()) }
-
-        fun refreshPerms() {
-            accessibility = AppBlocker.instance != null
-            usageAccess = hasUsageAccess()
-            deviceAdmin = DeviceAdminReceiver.isActive(this@MainActivity)
-            batteryExempt = isBatteryExempt()
-        }
-        OnResume { refreshPerms() }
-        LaunchedEffect(step, accessibility, usageAccess, deviceAdmin, batteryExempt) {
-            // Auto-advance permission steps as soon as each is granted.
-            if (step == 2 && accessibility) step = 3
-            else if (step == 3 && usageAccess) step = 4
-            else if (step == 4 && deviceAdmin) step = 5
-            else if (step == 5 && batteryExempt) step = 6
-        }
 
         fun startPairing() {
             pairError = ""
@@ -174,21 +340,22 @@ class MainActivity : ComponentActivity() {
                         )
                     }.getOrNull()
                 }
-                if (started == null) pairError = "مش قادر أوصل للخادم. تأكد إن النت شغال ودوس «كود جديد»."
+                if (started == null) pairError = "مش قادر أوصل للخادم. اتأكد إن النت شغال وجرّب تاني."
                 else pair = started
             }
         }
         LaunchedEffect(Unit) { startPairing() }
+        LaunchedEffect(phase) { while (phase == 0) { now = System.currentTimeMillis(); delay(1_000) } }
 
-        // Poll pairing status while waiting (steps 0-1).
-        LaunchedEffect(pair, step) {
+        // Poll pairing status while waiting (phases 0-1).
+        LaunchedEffect(pair, phase) {
             val p = pair ?: return@LaunchedEffect
             // The server forgets a code after 10 minutes. Renew it a little
             // early so the code on screen is always one the dashboard accepts.
             val renewAtMs = runCatching { java.time.Instant.parse(p.expiresAt).toEpochMilli() }
                 .getOrDefault(System.currentTimeMillis() + 10 * 60_000L) - 30_000L
-            while (step <= 1) {
-                if (step == 0 && System.currentTimeMillis() >= renewAtMs) {
+            while (phase <= 1) {
+                if (phase == 0 && System.currentTimeMillis() >= renewAtMs) {
                     startPairing()
                     break
                 }
@@ -197,372 +364,246 @@ class MainActivity : ComponentActivity() {
                 }
                 when (st?.status) {
                     "claimed" -> {
-                        controllerEmail = st.controllerEmail
+                        controller = st.controllerEmail
                         deviceName = st.deviceName
-                        step = 1
+                        phase = 1
                     }
                     "approved" -> {
                         val token = st.token
                         if (token != null) {
                             DeviceTokenStore.save(this@MainActivity, token)
+                            prefs.edit()
+                                .putString("controller_email", controller)
+                                .putString("device_name", deviceName)
+                                .apply()
                             CommandService.start(this@MainActivity)
-                            step = 2
-                            refreshPerms()
+                            approving = false
+                            phase = 2
+                            tick++
                         }
                         break
                     }
                     "expired" -> {
                         // Nobody used the code in time: show a fresh one.
+                        phase = 0
                         startPairing()
                         break
                     }
                     "rejected" -> {
-                        pairError = "اترفض الطلب. دوس «كود جديد» لو عايز تربط تاني."
+                        pairError = "اترفض الطلب. دوس «جرّب تاني» لو عايز تربط من جديد."
                         pair = null
+                        phase = 0
                         break
                     }
                 }
-                delay(3_000)
+                delay(2_500)
             }
         }
 
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text("ربط الجهاز", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("الخطوة ${step + 1} من ٨", color = Color.Gray)
-
-            when (step) {
-                0 -> {
-                    Text("اكتب الكود ده في لوحة التحكم (أو امسح الـ QR بكاميرتها):", fontSize = 17.sp)
-                    val p = pair
-                    if (p != null) {
-                        Text(
-                            p.code.chunked(3).joinToString(" "),
-                            fontSize = 44.sp, fontWeight = FontWeight.Bold
-                        )
-                        val qr = remember(p.code) { qrBitmap("""{"code":"${p.code}"}""") }
-                        qr?.let {
-                            Image(it.asImageBitmap(), contentDescription = "QR", modifier = Modifier.size(220.dp))
+        when (phase) {
+            0 -> {
+                val p = pair
+                val qr = remember(p?.code) { p?.let { qrBitmap("""{"code":"${it.code}"}""") } }
+                val left = p?.let {
+                    runCatching { java.time.Instant.parse(it.expiresAt).toEpochMilli() - 30_000L - now }
+                        .getOrDefault(0L)
+                }?.let { (it / 1000).toInt().coerceAtLeast(0) } ?: 0
+                PairCodeScreen(
+                    code = p?.code, qr = qr, secondsLeft = left, error = pairError,
+                    onNewCode = { pair = null; startPairing() },
+                    pasteSlot = {
+                        PasteTokenCard { token ->
+                            if (!token.startsWith("cm_live_")) "التوكن مش صح — لازم يبدأ بـ cm_live_."
+                            else {
+                                DeviceTokenStore.save(this@MainActivity, token)
+                                CommandService.start(this@MainActivity)
+                                phase = 2; tick++
+                                null
+                            }
                         }
-                        Text("الكود صالح ١٠ دقايق. مستني اللوحة تكتبه…", color = Color.Gray)
-                    } else {
-                        Text("جارٍ طلب كود…", color = Color.Gray)
                     }
-                    if (pairError.isNotEmpty()) Text(pairError, color = Color(0xFFB91C1C))
-                    OutlinedButton(onClick = { pair = null; startPairing() }) { Text("كود جديد") }
-                    TextButton(onClick = { showPaste = !showPaste }) { Text("عندي توكن جاهز (متقدم)") }
-                    if (showPaste) PasteTokenCard(onLinked = { step = 2; refreshPerms() })
-                }
-                1 -> {
-                    Text("طلب ربط جديد", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        "الحساب ${controllerEmail ?: ""} عايز يربط الجهاز ده" +
-                            (deviceName?.let { " باسم «$it»" } ?: "") +
-                            ". لو وافقت، الحساب ده هيقدر يبعت أوامر للجهاز (قفل تطبيقات، قفل الشاشة…). تقدر تفصل الربط في أي وقت من الإعدادات.",
-                        fontSize = 17.sp
-                    )
-                    Button(
-                        onClick = {
-                            val p = pair ?: return@Button
-                            scope.launch {
-                                val ok = withContext(Dispatchers.IO) {
-                                    runCatching { pairClient.pairApprove(p.pairingId, p.pairSecret) }
-                                        .getOrDefault(false)
-                                }
-                                if (!ok) pairError = "الموافقة موصلتش. تأكد من النت وحاول تاني."
-                                // Status poll picks up "approved" and saves the token.
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("موافقة — اربط الجهاز", fontSize = 18.sp) }
-                    OutlinedButton(
-                        onClick = {
-                            val p = pair ?: return@OutlinedButton
-                            scope.launch {
-                                withContext(Dispatchers.IO) {
-                                    runCatching { pairClient.pairReject(p.pairingId, p.pairSecret) }
-                                }
-                                pair = null; step = 0; startPairing()
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("رفض") }
-                    if (pairError.isNotEmpty()) Text(pairError, color = Color(0xFFB91C1C))
-                }
-                2 -> PermissionStep(
-                    title = "إمكانية الوصول",
-                    why = "دي اللي بتخلي قفل التطبيقات يشتغل. دوس الزرار، اختار محاميحو للإنتاجية من القائمة وفعّلها. لو الأندرويد منعها: الإعدادات ← التطبيقات ← محاميحو للإنتاجية ← التلات نقط ← السماح بالإعدادات المقيدة.",
-                    done = accessibility,
-                    buttonText = "فتح إعدادات إمكانية الوصول"
-                ) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                3 -> PermissionStep(
-                    title = "إذن الاستخدام",
-                    why = "بيخلي التطبيق يعرف أنهي برنامج شغال دلوقتي عشان يطبق القفل صح.",
-                    done = usageAccess,
-                    buttonText = "فتح إعدادات إذن الاستخدام"
-                ) { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-                4 -> PermissionStep(
-                    title = "مسؤول الجهاز",
-                    why = "بيخلي أمر قفل الشاشة يشتغل. تقدر تلغيه في أي وقت من الإعدادات.",
-                    done = deviceAdmin,
-                    buttonText = "تفعيل مسؤول الجهاز"
-                ) { openDeviceAdmin() }
-                5 -> PermissionStep(
-                    title = "استثناء من توفير البطارية",
-                    why = "من غيره، أجهزة شاومي وسامسونج وأوبو ممكن تقفل التطبيق في الخلفية والأوامر تتأخر. دوس الزرار واختار «سماح».",
-                    done = batteryExempt,
-                    buttonText = "طلب الاستثناء من توفير البطارية"
-                ) {
-                    startActivity(
-                        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                            .setData(android.net.Uri.parse("package:$packageName"))
-                    )
-                }
-                6 -> {
-                    Text("التشغيل التلقائي", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        "خلي محاميحو للإنتاجية يشتغل لوحده بعد إعادة تشغيل الموبايل. دوس الزرار، دور على محاميحو للإنتاجية وفعّله، وبعدين ارجع ودوس «تم».",
-                        fontSize = 16.sp
-                    )
-                    Button(onClick = { openAutostartSettings() }, modifier = Modifier.fillMaxWidth()) {
-                        Text("فتح إعدادات التشغيل التلقائي", fontSize = 17.sp)
-                    }
-                    Button(onClick = { step = 7 }, modifier = Modifier.fillMaxWidth()) {
-                        Text("تم، فعّلتها", fontSize = 17.sp)
-                    }
-                }
-                else -> {
-                    Text("خلصنا ✓", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
-                    Text("الجهاز مربوط وكل الصلاحيات جاهزة. الأوامر هتوصل تلقائيًا طول ما النت شغال.", fontSize = 17.sp)
-                    Button(onClick = onLinked, modifier = Modifier.fillMaxWidth()) {
-                        Text("ابدأ", fontSize = 18.sp)
-                    }
-                }
-            }
-            if (step in 2..6) {
-                TextButton(onClick = { step += 1 }) { Text("تخطي دلوقتي — هفعّلها بعدين") }
-            }
-        }
-    }
-
-    @Composable
-    private fun PermissionStep(
-        title: String, why: String, done: Boolean, buttonText: String, onClick: () -> Unit
-    ) {
-        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text(why, fontSize = 16.sp)
-        if (done) {
-            Text("✓ مفعّلة", color = Color(0xFF15803D), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        } else {
-            Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(buttonText, fontSize = 17.sp) }
-            Text("ارجع هنا بعد التفعيل وهنكمل تلقائيًا.", color = Color.Gray)
-        }
-    }
-
-    @Composable
-    private fun PasteTokenCard(onLinked: () -> Unit) {
-        var tokenInput by remember { mutableStateOf("") }
-        var error by remember { mutableStateOf("") }
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("الصق التوكن اللي عملته من اللوحة (قسم «متقدم»):")
-                OutlinedTextField(
-                    value = tokenInput,
-                    onValueChange = { tokenInput = it },
-                    label = { Text("التوكن (cm_live_…)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
                 )
-                if (error.isNotEmpty()) Text(error, color = Color(0xFFB91C1C))
-                Button(onClick = {
-                    val token = tokenInput.trim()
-                    if (token.startsWith("cm_live_")) {
-                        DeviceTokenStore.save(this@MainActivity, token)
-                        CommandService.start(this@MainActivity)
-                        onLinked()
-                    } else error = "التوكن مش صح — لازم يبدأ بـ cm_live_."
-                }) { Text("ربط بالتوكن") }
+            }
+            1 -> ApproveScreen(
+                controller = controller, deviceName = deviceName, busy = approving, error = pairError,
+                onApprove = {
+                    val p = pair ?: return@ApproveScreen
+                    approving = true; pairError = ""
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            runCatching { pairClient.pairApprove(p.pairingId, p.pairSecret) }.getOrDefault(false)
+                        }
+                        // The status poll picks up "approved" and saves the token.
+                        if (!ok) { approving = false; pairError = "الموافقة ما وصلتش. اتأكد من النت وجرّب تاني." }
+                    }
+                },
+                onReject = {
+                    val p = pair ?: return@ApproveScreen
+                    scope.launch {
+                        withContext(Dispatchers.IO) { runCatching { pairClient.pairReject(p.pairingId, p.pairSecret) } }
+                        pair = null; phase = 0; startPairing()
+                    }
+                }
+            )
+            2 -> {
+                @Suppress("UNUSED_VARIABLE") val t = tick // re-read on every tick
+                val steps = buildSteps()
+                val skipped = skippedSteps()
+                val justDone = rememberJustDone(steps)
+                val current = steps.indexOfFirst { !it.done && it.unsupported == null && it.key !in skipped }
+                if (current == -1) {
+                    LaunchedEffect(Unit) { phase = 3 }
+                } else {
+                    SetupStepScreen(
+                        steps = steps, current = current, justDone = justDone, inFirstRun = true,
+                        onAction = ::doStep, onSkip = { skip(it.key) }, onDecline = ::declineStep,
+                        onBackToList = null, helpSlot = { RestrictedSettingsHelp(it) }
+                    )
+                }
+            }
+            else -> {
+                @Suppress("UNUSED_VARIABLE") val t = tick
+                val steps = buildSteps()
+                SetupDoneScreen(skipped = steps.count { !it.done && it.unsupported == null }, onStart = onLinked)
             }
         }
     }
 
-    // -----------------------------------------------------------------
-    // After linking: bottom tabs
-    // -----------------------------------------------------------------
+    // =================================================================
+    // After linking: tabs
+    // =================================================================
 
     @Composable
     private fun MainTabs(onUnlinked: () -> Unit) {
-        var tab by remember { mutableStateOf(0) }
-        val prefs = getSharedPreferences("controlme", Context.MODE_PRIVATE)
-        var consent by remember { mutableStateOf(prefs.getBoolean("screen_share_consent", false)) }
-        var accessibility by remember { mutableStateOf(AppBlocker.instance != null) }
-        var usageAccess by remember { mutableStateOf(hasUsageAccess()) }
-        var deviceAdmin by remember { mutableStateOf(DeviceAdminReceiver.isActive(this@MainActivity)) }
+        var tab by remember { mutableIntStateOf(0) }
+        var permStep by remember { mutableStateOf<Int?>(null) }   // a step opened from the list
+        var permFlow by remember { mutableStateOf(false) }        // "كمّل الإعداد" walk-through
+        var showLog by remember { mutableStateOf(false) }
         var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
         var confirmUnlink by remember { mutableStateOf(false) }
-        var consentSynced by remember { mutableStateOf(prefs.getBoolean("screen_consent_synced", false)) }
-        var lastFrameAt by remember { mutableStateOf(prefs.getLong("screen_last_frame_at", 0L)) }
-        var screenError by remember { mutableStateOf(prefs.getString("screen_last_error", null)) }
         var updateVersion by remember { mutableStateOf<String?>(null) }
+        var home by remember { mutableStateOf<HomeData?>(null) }
+        var days by remember { mutableStateOf<List<DayUi>>(emptyList()) }
+
+        LaunchedEffect(Unit) { updateVersion = withContext(Dispatchers.IO) { checkForUpdate() } }
         LaunchedEffect(Unit) {
-            updateVersion = withContext(Dispatchers.IO) { checkForUpdate() }
+            while (true) { home = withContext(Dispatchers.IO) { loadHome() }; delay(10_000) }
+        }
+        LaunchedEffect(tab) {
+            while (tab == 1) { days = withContext(Dispatchers.IO) { loadDays() }; delay(30_000) }
         }
 
-        fun refresh() {
-            accessibility = AppBlocker.instance != null
-            usageAccess = hasUsageAccess()
-            deviceAdmin = DeviceAdminReceiver.isActive(this@MainActivity)
-            consent = prefs.getBoolean("screen_share_consent", false)
-            consentSynced = prefs.getBoolean("screen_consent_synced", false)
-            lastFrameAt = prefs.getLong("screen_last_frame_at", 0L)
-            screenError = prefs.getString("screen_last_error", null)
-        }
-        OnResume { refresh() }
-        // Permission states can change in Settings while this screen is
-        // visible (e.g. Device Admin activated manually): re-check
-        // periodically and on every tab switch so the UI never lies.
-        LaunchedEffect(tab) { refresh() }
-        LaunchedEffect(Unit) {
-            while (true) { delay(2_000); refresh() }
-        }
+        @Suppress("UNUSED_VARIABLE") val t = tick
+        val steps = buildSteps()
+        val consent = prefs.getBoolean("screen_share_consent", false)
+        val sharing = consent && prefs.getBoolean("screen_sharing", false) &&
+            System.currentTimeMillis() - prefs.getLong("screen_sharing_since", 0L) < 10 * 60_000L
 
         Scaffold(
             bottomBar = {
                 NavigationBar {
-                    listOf("الرئيسية", "استهلاكي", "الصلاحيات", "الإعدادات").forEachIndexed { i, label ->
+                    val items = listOf(
+                        "الرئيسية" to Icons.Filled.Home, "استخدامي" to Icons.Filled.DateRange,
+                        "الصلاحيات" to Icons.Filled.Lock, "الإعدادات" to Icons.Filled.Settings
+                    )
+                    items.forEachIndexed { i, (label, icon) ->
                         NavigationBarItem(
                             selected = tab == i,
-                            onClick = { tab = i },
-                            icon = { Text(listOf("🏠", "📊", "🔐", "⚙️")[i]) },
-                            label = { Text(label) }
+                            onClick = { tab = i; if (i == 2) { permStep = null; permFlow = false } },
+                            icon = { Icon(icon, contentDescription = null) },
+                            label = { Text(label, fontSize = 12.sp) }
                         )
                     }
                 }
             }
         ) { padding ->
-            Column(
-                Modifier.fillMaxSize().padding(padding)
-                    .verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+            Column(Modifier.padding(padding)) {
                 when (tab) {
                     0 -> {
-                        Text("محاميحو للإنتاجية", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                val lastOk = prefs.getLong("last_server_ok_at", 0L)
-                                val fresh = lastOk > 0 && System.currentTimeMillis() - lastOk < 120_000L
-                                if (fresh) {
-                                    Text("متصل ✓", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
-                                    Text("الجهاز مربوط بلوحة التحكم والأوامر بتوصل تلقائيًا.")
-                                } else {
-                                    Text("مش واصل للخادم", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB91C1C))
-                                    Text("الجهاز مربوط، بس التطبيق مش عارف يوصل للخادم دلوقتي. اتأكد إن النت شغال على الموبايل، واستنى ثواني.")
-                                }
-                                if (lastOk > 0) {
-                                    Text(
-                                        "آخر اتصال ناجح بالخادم: " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale("ar", "EG")).format(java.util.Date(lastOk)),
-                                        color = Color.Gray, fontSize = 13.sp
-                                    )
-                                }
-                                val last = lastCmdLog()
-                                Text(
-                                    if (last == null) "لسه مفيش أوامر اتنفذت."
-                                    else "آخر أمر: ${cmdLabel(last.first)} — ${if (last.second) "اتنفذ ✓" else "فشل"} (${last.third})",
-                                    color = Color.Gray
-                                )
+                        val h = home
+                        val left = ((10 * 60_000L - (System.currentTimeMillis() - prefs.getLong("screen_sharing_since", 0L))) / 60_000L)
+                            .toInt().coerceIn(0, 10)
+                        val next = steps.firstOrNull { !it.done && it.unsupported == null }
+                        HomeScreen(
+                            ui = HomeUi(
+                                connected = isConnected(),
+                                lastContact = prefs.getLong("last_server_ok_at", 0L).takeIf { it > 0 }?.let { fmtClock(it) },
+                                controller = prefs.getString("controller_email", null),
+                                sharingNow = sharing, sharingMinutesLeft = left,
+                                setupDone = steps.count { it.done || it.unsupported != null }, setupTotal = steps.size,
+                                nextStep = next?.title, updateVersion = updateVersion,
+                                todaySeconds = h?.today ?: 0, yesterdaySeconds = h?.yesterday ?: 0,
+                                unlocks = h?.unlocks ?: 0, blockedToday = h?.blocked ?: 0,
+                                hasUsageAccess = hasUsageAccess(),
+                                restrictions = h?.restrictions ?: emptyList(),
+                                recent = cmdLog().takeLast(3).reversed()
+                            ),
+                            onStopSharing = ::stopSharing,
+                            onContinueSetup = { tab = 2; permFlow = true; permStep = null },
+                            onOpenUsage = { tab = 1 },
+                            onOpenLog = { tab = 3; showLog = true },
+                            onUpdate = {
+                                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
+                                    "https://github.com/fatmakhaled5445-glitch/controlme/releases/latest/download/controlme.apk")))
                             }
-                        }
-                        updateVersion?.let { v ->
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("فيه تحديث جديد: إصدار $v", fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
-                                    Button(onClick = {
-                                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
-                                            "https://github.com/fatmakhaled5445-glitch/controlme/releases/latest/download/controlme.apk")))
-                                    }) { Text("تحديث دلوقتي") }
-                                }
-                            }
-                        }
-                        if (!accessibility || !usageAccess || !deviceAdmin) {
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp)) {
-                                    Text("فيه صلاحيات ناقصة", fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
-                                    Text("من غيرها بعض الأوامر مش هتشتغل. روح تاب «الصلاحيات» وفعّل الناقص.", color = Color.Gray)
-                                }
-                            }
-                        }
-                    }
-                    1 -> MyUsageScreen()
-                    2 -> ProtectionWizard(accessibility, usageAccess, deviceAdmin)
-                    else -> {
-                        Text("الإعدادات", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("مشاركة الشاشة", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                                        Text(
-                                            if (consent) "مسموحة — اللوحة تقدر تطلب تشوف الشاشة."
-                                            else "مقفولة — الشاشة مش بتتشارك أبدًا.",
-                                            color = Color.Gray
-                                        )
-                                    }
-                                    Switch(
-                                        checked = consent,
-                                        onCheckedChange = {
-                                            consent = it
-                                            prefs.edit().putBoolean("screen_share_consent", it).apply()
-                                        }
-                                    )
-                                }
-                                Text(
-                                    when {
-                                        !consent -> "الموافقة مقفولة."
-                                        consentSynced -> "الموافقة وصلت للخادم ✓ — اللوحة تقدر تطلب المشاركة."
-                                        else -> "الموافقة لسه ما وصلتش للخادم — استنى ثواني واتأكد إن النت شغال."
-                                    },
-                                    color = Color.Gray, fontSize = 13.sp
-                                )
-                                if (lastFrameAt > 0) {
-                                    Text(
-                                        "آخر صورة شاشة اتبعتت: " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale("ar", "EG")).format(java.util.Date(lastFrameAt)),
-                                        color = Color.Gray, fontSize = 13.sp
-                                    )
-                                }
-                                screenError?.let {
-                                    Text("آخر مشكلة في تصوير الشاشة: $it", color = Color(0xFFB91C1C), fontSize = 13.sp)
-                                }
-                            }
-                        }
-                        Text(
-                            "إصدار التطبيق: " + (packageManager.getPackageInfo(packageName, 0).versionName ?: "?"),
-                            color = Color.Gray, fontSize = 13.sp
                         )
-                        OutlinedButton(onClick = { apps = executor.installedApps(); refresh() }) {
-                            Text("عرض البرامج المثبتة وحالتها")
+                    }
+                    1 -> UsageScreen(
+                        hasAccess = hasUsageAccess(), days = days,
+                        uploadedAt = prefs.getLong("usage_uploaded_at", 0L).takeIf { it > 0 }?.let { fmtClock(it) },
+                        onGrantAccess = { openSettings(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                    )
+                    2 -> {
+                        val justDone = rememberJustDone(steps)
+                        // A step opened from the list stays until it is done,
+                        // then the walk-through continues with the next one.
+                        val forced = permStep?.takeIf { it in steps.indices && !steps[it].done }
+                        val auto = steps.indexOfFirst { !it.done && it.unsupported == null }
+                        val current = forced ?: if (permFlow) auto else -1
+                        if (current == -1) {
+                            SetupChecklist(steps,
+                                onOpen = { permStep = it; permFlow = true },
+                                onContinue = { permFlow = true; permStep = null })
+                        } else {
+                            SetupStepScreen(
+                                steps = steps, current = current, justDone = justDone, inFirstRun = false,
+                                onAction = ::doStep,
+                                onSkip = { permStep = null; permFlow = false },
+                                onDecline = { declineStep(it); permStep = null; permFlow = false },
+                                onBackToList = { permStep = null; permFlow = false },
+                                helpSlot = { RestrictedSettingsHelp(it) }
+                            )
                         }
-                        apps.forEach { app ->
-                            Card(Modifier.fillMaxWidth()) {
-                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(app.label, fontWeight = FontWeight.Bold)
-                                        Text(app.packageName, color = Color.Gray, fontSize = 12.sp)
-                                    }
-                                    Text(
-                                        if (app.isBlocked) "مقفول" else "مفتوح",
-                                        color = if (app.isBlocked) Color(0xFFB91C1C) else Color(0xFF15803D)
-                                    )
+                    }
+                    else -> SettingsScreen(
+                        ui = SettingsUi(
+                            consent = consent,
+                            consentSynced = prefs.getBoolean("screen_consent_synced", false) == consent,
+                            sharingNow = sharing,
+                            lastFrame = prefs.getLong("screen_last_frame_at", 0L).takeIf { it > 0 }?.let { fmtClock(it) },
+                            screenError = prefs.getString("screen_last_error", null),
+                            screenSupported = Build.VERSION.SDK_INT >= 30,
+                            accessibilityOn = AppBlocker.instance != null,
+                            controller = prefs.getString("controller_email", null),
+                            version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?",
+                            log = cmdLog().reversed()
+                        ),
+                        showLog = showLog,
+                        onConsent = ::setConsent,
+                        onStopSharing = ::stopSharing,
+                        onToggleLog = { showLog = !showLog },
+                        onShowApps = { apps = if (apps.isEmpty()) executor.installedApps().sortedBy { it.label } else emptyList() },
+                        onUnlink = { confirmUnlink = true },
+                        appsSlot = {
+                            apps.forEach { app ->
+                                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(app.label, modifier = Modifier.weight(1f), fontSize = 14.sp)
+                                    Text(if (app.isBlocked) "مقفول" else "مفتوح", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                        color = if (app.isBlocked) LocalStatus.current.bad else LocalStatus.current.ok)
                                 }
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        OutlinedButton(onClick = { confirmUnlink = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("فصل الجهاز عن اللوحة", color = Color(0xFFB91C1C))
-                        }
-                    }
+                    )
                 }
             }
         }
@@ -570,38 +611,87 @@ class MainActivity : ComponentActivity() {
             AlertDialog(
                 onDismissRequest = { confirmUnlink = false },
                 title = { Text("فصل الجهاز؟") },
-                text = { Text("الجهاز هيتوقف عن استقبال الأوامر فورًا. تقدر تربطه تاني في أي وقت بكود جديد.") },
+                text = { Text("الجهاز هيبطّل يستقبل أوامر فورًا، والقفل والحدود هتتشال. تقدر تربطه تاني في أي وقت بكود جديد.") },
                 confirmButton = {
                     TextButton(onClick = {
                         DeviceTokenStore.clear(this@MainActivity)
                         stopService(Intent(this@MainActivity, CommandService::class.java))
                         confirmUnlink = false
                         onUnlinked()
-                    }) { Text("فصل الجهاز") }
+                    }) { Text("فصل الجهاز", color = LocalStatus.current.bad) }
                 },
                 dismissButton = { TextButton(onClick = { confirmUnlink = false }) { Text("إلغاء") } }
             )
         }
     }
 
-    @Composable
-    private fun PermissionRow(done: Boolean, title: String, why: String, buttonText: String, onClick: () -> Unit) {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    (if (done) "✓ " else "✗ ") + title + if (done) " — مفعّلة" else " — لسه مش مفعّلة",
-                    fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                    color = if (done) Color(0xFF15803D) else Color(0xFFB45309)
-                )
-                Text(why, color = Color.Gray)
-                if (!done) Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(buttonText) }
+    // =================================================================
+    // Data for the screens (read on a background thread)
+    // =================================================================
+
+    private data class HomeData(
+        val today: Long, val yesterday: Long, val unlocks: Int, val blocked: Int,
+        val restrictions: List<RestrictionUi>
+    )
+
+    private fun loadHome(): HomeData {
+        val today = UsageTracker.snapshot(this)
+        val yesterday = UsageTracker.snapshotFor(this, 1)
+        val clock = SimpleDateFormat("h:mm a", arLocale)
+        val restrictions = runCatching { executor.activeRestrictions() }.getOrDefault(emptyList()).map { r ->
+            when (r.kind) {
+                "temp" -> RestrictionUi(r.label, "لحد ${clock.format(Date(r.untilMs))}", Tone.Warn)
+                "limit" -> RestrictionUi(r.label, "خلص حده (${r.limitMinutes} د)", Tone.Bad)
+                "rule" -> RestrictionUi(r.label, "مواعيد", Tone.Brand)
+                else -> RestrictionUi(r.label, "مقفول", Tone.Bad)
             }
+        }
+        return HomeData(
+            today = today.seconds.values.sum(), yesterday = yesterday.seconds.values.sum(),
+            unlocks = today.unlocks, blocked = UsageTracker.blockedToday(this).values.sum(),
+            restrictions = restrictions
+        )
+    }
+
+    private fun loadDays(): List<DayUi> {
+        val limits = executor.usageLimits().associate { it.appKey to it.dailyMinutes }
+        val clock = SimpleDateFormat("h:mm a", arLocale)
+        val weekday = SimpleDateFormat("EEE", arLocale)
+        return (0 until 7).map { ago ->
+            val snap = UsageTracker.snapshotFor(this, ago)
+            val apps = UsageTracker.appsOf(this, snap).map { a ->
+                val cat = AppCategories.of(this, a.pkg)
+                AppRowUi(a.pkg, a.label, a.seconds, a.opens, cat.label, cat in AppCategories.DISTRACTING,
+                    if (ago == 0) limits[a.pkg] else null)
+            }
+            val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -ago) }
+            DayUi(
+                label = when (ago) { 0 -> "النهارده"; 1 -> "امبارح"; else -> weekday.format(cal.time) },
+                short = if (ago == 0) "النهارده" else weekday.format(cal.time),
+                totalSeconds = snap.seconds.values.sum(),
+                unlocks = snap.unlocks, screenOns = snap.screenOns,
+                firstUse = snap.firstUseMs.takeIf { it > 0 }?.let { clock.format(Date(it)) },
+                lastUse = snap.lastUseMs.takeIf { it > 0 }?.let { clock.format(Date(it)) },
+                hourly = snap.hourly,
+                apps = apps,
+                blocked = UsageTracker.blockedOn(this, UsageTracker.dayString(ago)).values.sum()
+            )
         }
     }
 
-    // -----------------------------------------------------------------
+    private fun isConnected(): Boolean {
+        val lastOk = prefs.getLong("last_server_ok_at", 0L)
+        return lastOk > 0 && System.currentTimeMillis() - lastOk < 120_000L
+    }
+
+    private fun fmtClock(ms: Long): String {
+        val sameDay = android.text.format.DateUtils.isToday(ms)
+        return SimpleDateFormat(if (sameDay) "h:mm a" else "d/M h:mm a", arLocale).format(Date(ms))
+    }
+
+    // =================================================================
     // Helpers
-    // -----------------------------------------------------------------
+    // =================================================================
 
     @Composable
     private fun OnResume(block: () -> Unit) {
@@ -638,28 +728,38 @@ class MainActivity : ComponentActivity() {
         "GET_INSTALLED_APPS" -> "قائمة التطبيقات"
         "TAKE_SCREENSHOT" -> "لقطة شاشة"
         "START_SCREEN_SHARE" -> "مشاركة الشاشة"
-        "STOP_SCREEN_SHARE" -> "إيقاف المشاركة"
+        "STOP_SCREEN_SHARE" -> "إيقاف مشاركة الشاشة"
         "GET_USAGE" -> "إحصائيات الاستخدام"
         else -> type
     }
 
-    private fun cmdLog(): List<Triple<String, Boolean, String>> {
-        val prefs = getSharedPreferences("controlme", Context.MODE_PRIVATE)
-        val fmt = SimpleDateFormat("d/M/yyyy h:mm a", Locale("ar", "EG"))
+    /** Technical error codes → one plain sentence for the device owner. */
+    private fun friendlyError(e: String?): String? = when {
+        e == null -> null
+        e.contains("ENFORCEMENT_UNAVAILABLE") && e.contains("capture") -> "تصوير الشاشة ما اشتغلش"
+        e.contains("ENFORCEMENT_UNAVAILABLE") || e.contains("Accessibility") -> "محتاج «إمكانية الوصول»"
+        e.contains("Device Admin", true) || e.contains("admin", true) -> "محتاج «قفل الشاشة عن بُعد»"
+        e.contains("denied", true) || e.contains("consent", true) -> "مشاركة الشاشة مقفولة من هنا"
+        e.contains("NOT_SUPPORTED") -> "مش مدعوم على الموبايل"
+        e.contains("expired", true) -> "الأمر وصل متأخر"
+        else -> "ما اتنفذش"
+    }
+
+    private fun cmdLog(): List<LogUi> {
+        val fmt = SimpleDateFormat("d/M h:mm a", arLocale)
         return runCatching {
             val arr = JSONArray(prefs.getString("cmd_log", "[]"))
             (0 until arr.length()).map {
                 val o = arr.getJSONObject(it)
-                Triple(
-                    o.optString("type"),
-                    o.optBoolean("ok"),
-                    fmt.format(Date(o.optLong("time")))
+                LogUi(
+                    title = cmdLabel(o.optString("type")),
+                    ok = o.optBoolean("ok"),
+                    time = fmt.format(Date(o.optLong("time"))),
+                    error = friendlyError(if (o.has("error")) o.optString("error") else null)
                 )
             }
         }.getOrDefault(emptyList())
     }
-
-    private fun lastCmdLog(): Triple<String, Boolean, String>? = cmdLog().lastOrNull()
 
     /** Open the system "activate device admin" screen. Some OEMs
      * silently swallow ACTION_ADD_DEVICE_ADMIN, so fall back to the
@@ -669,7 +769,7 @@ class MainActivity : ComponentActivity() {
             putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, DeviceAdminReceiver.component(this@MainActivity))
             putExtra(
                 DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "محاميحو للإنتاجية بيستخدم مسؤول الجهاز لقفل الشاشة بس عند وصول أمر قفل. تقدر تلغيه في أي وقت من الإعدادات."
+                "$APP_NAME بيستخدم ده لقفل الشاشة بس لما يوصل أمر قفل. تقدر تلغيه في أي وقت."
             )
         }
         if (runCatching { startActivity(direct) }.isSuccess) return
@@ -680,7 +780,7 @@ class MainActivity : ComponentActivity() {
         }.isSuccess
         android.widget.Toast.makeText(
             this,
-            if (opened) "دور على «تطبيقات مسؤول الجهاز» وفعّل محاميحو للإنتاجية" else "افتح الإعدادات ← الأمان ← تطبيقات مسؤول الجهاز وفعّل محاميحو للإنتاجية",
+            if (opened) "دوّر على «تطبيقات مشرف الجهاز» وفعّل $APP_NAME" else "افتح الإعدادات ← الأمان ← تطبيقات مشرف الجهاز وفعّل $APP_NAME",
             android.widget.Toast.LENGTH_LONG
         ).show()
     }
@@ -690,28 +790,36 @@ class MainActivity : ComponentActivity() {
         return pm.isIgnoringBatteryOptimizations(packageName)
     }
 
-    /** Autostart screens differ per manufacturer; try the known ones,
-     * fall back to the app's system settings page. */
-    private fun openAutostartSettings() {
-        val candidates = listOf(
-            Intent().setComponent(android.content.ComponentName(
-                "com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
-            Intent().setComponent(android.content.ComponentName(
-                "com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity")),
-            Intent().setComponent(android.content.ComponentName(
-                "com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity")),
-            Intent().setComponent(android.content.ComponentName(
-                "com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity")),
-            Intent().setComponent(android.content.ComponentName(
-                "com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"))
-        )
-        for (intent in candidates) {
-            if (runCatching { startActivity(intent) }.isSuccess) return
+    private fun openAppDetails() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:$packageName")))
         }
-        startActivity(
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                .setData(android.net.Uri.parse("package:$packageName"))
+    }
+
+    private fun openBatteryExemption() {
+        val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            android.net.Uri.parse("package:$packageName"))
+        if (runCatching { startActivity(direct) }.isFailure) {
+            runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                .onFailure { openAppDetails() }
+        }
+    }
+
+    /** Best-effort jump to the maker's "autostart" screen; falls back to
+     *  the app's details page. Cannot be detected as done. */
+    private fun openAutostart() {
+        val candidates = listOf(
+            "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity",
+            "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
+            "com.oppo.safe" to "com.oppo.safe.permission.startup.StartupAppListActivity",
+            "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+            "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
         )
+        for ((pkg, cls) in candidates) {
+            if (runCatching { startActivity(Intent().setClassName(pkg, cls)) }.isSuccess) return
+        }
+        openAppDetails()
     }
 
     /** Compare this build's version with the newest GitHub Release.
@@ -744,244 +852,5 @@ class MainActivity : ComponentActivity() {
             AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName
         )
         return mode == AppOpsManager.MODE_ALLOWED
-    }
-
-    // ------------------------------------------------------------------
-    // "استهلاكي": the managed user sees exactly what is collected and
-    // their own limits (transparency screen).
-    // ------------------------------------------------------------------
-    @Composable
-    private fun MyUsageScreen() {
-        val prefsLocal = getSharedPreferences("controlme", Context.MODE_PRIVATE)
-        var apps by remember { mutableStateOf<List<UsageTracker.AppUsage>>(emptyList()) }
-        var hasAccess by remember { mutableStateOf(UsageTracker.hasAccess(this@MainActivity)) }
-        var uploadedAt by remember { mutableStateOf(prefsLocal.getLong("usage_uploaded_at", 0L)) }
-        var limits by remember { mutableStateOf(executor.usageLimits()) }
-        var snap by remember { mutableStateOf(UsageTracker.Snapshot()) }
-        var blocked by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
-        LaunchedEffect(Unit) {
-            while (true) {
-                hasAccess = UsageTracker.hasAccess(this@MainActivity)
-                apps = withContext(Dispatchers.IO) { UsageTracker.todayApps(this@MainActivity) }
-                snap = withContext(Dispatchers.IO) { UsageTracker.snapshot(this@MainActivity) }
-                blocked = UsageTracker.blockedToday(this@MainActivity)
-                uploadedAt = prefsLocal.getLong("usage_uploaded_at", 0L)
-                limits = executor.usageLimits()
-                delay(15_000)
-            }
-        }
-        Text("استهلاكي النهارده", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        if (!hasAccess) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("محتاج إذن «الوصول لبيانات الاستخدام»", fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
-                    Text("من غيره مفيش أرقام تتعرض ولا تتبعت. فعّله من تاب «الصلاحيات».", color = Color.Gray)
-                }
-            }
-            return
-        }
-        val total = apps.sumOf { it.seconds }
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("وقت الشاشة", color = Color.Gray)
-                Text(fmtDuration(total), fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        val hhmm = SimpleDateFormat("HH:mm", Locale("ar", "EG"))
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("تفاصيل النهارده", fontWeight = FontWeight.Bold)
-                Text("فتحت الشاشة ${snap.screenOns} مرة، وفتحت القفل ${snap.unlocks} مرة.")
-                if (snap.firstUseMs > 0) Text("أول استخدام: ${hhmm.format(Date(snap.firstUseMs))} — آخر استخدام: ${hhmm.format(Date(snap.lastUseMs))}")
-                val topHour = snap.hourly.indices.maxByOrNull { snap.hourly[it] } ?: 0
-                if (snap.hourly[topHour] > 0) Text("أكتر ساعة استخدام: ${topHour}:00 (${fmtDuration(snap.hourly[topHour].toLong())})")
-                if (blocked.isNotEmpty()) Text("محاولات فتح تطبيقات مقفولة: ${blocked.values.sum()}", color = Color(0xFFB45309))
-            }
-        }
-        if (apps.isEmpty()) {
-            Text("مفيش استخدام متسجل لسه النهارده.", color = Color.Gray)
-        }
-        val top = apps.firstOrNull()?.seconds?.coerceAtLeast(1L) ?: 1L
-        apps.take(10).forEach { a ->
-            val lim = limits.firstOrNull { it.appKey == a.pkg }
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row {
-                        Text(a.label, Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                        Text(fmtDuration(a.seconds) + if (a.opens > 0) " · ${a.opens} مرة" else "")
-                    }
-                    if (lim != null) {
-                        val limSec = lim.dailyMinutes * 60L
-                        val left = (limSec - a.seconds).coerceAtLeast(0L)
-                        LinearProgressIndicator(
-                            progress = { (a.seconds.toFloat() / limSec).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text(
-                            if (left == 0L) "الحد اليومي (${lim.dailyMinutes} د) خلص"
-                            else "الحد اليومي ${lim.dailyMinutes} د — فاضل ${fmtDuration(left)}",
-                            color = if (left == 0L) Color(0xFFB91C1C) else Color.Gray, fontSize = 13.sp
-                        )
-                    } else {
-                        LinearProgressIndicator(
-                            progress = { a.seconds.toFloat() / top },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
-        }
-        // Limits for apps not used yet today are still shown.
-        val unused = limits.filter { l -> apps.none { it.pkg == l.appKey } }
-        if (unused.isNotEmpty()) {
-            Text("حدود على تطبيقات لسه ما اتفتحتش النهارده", fontWeight = FontWeight.Bold)
-            unused.forEach { l ->
-                Text("• ${l.appLabel ?: l.appKey}: ${l.dailyMinutes} د في اليوم", color = Color.Gray)
-            }
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("إيه اللي بيتجمع؟", fontWeight = FontWeight.Bold)
-                Text("أرقام بس: دقايق كل تطبيق، وكام مرة اتفتح، وساعات الاستخدام، وعدد مرات فتح الشاشة والقفل، وأول وآخر استخدام، ومحاولات فتح تطبيق مقفول. مفيش رسايل ولا ملفات ولا محتوى شاشة.", color = Color.Gray)
-                Text(
-                    if (uploadedAt > 0) "آخر مرة اتبعتت للمتحكم: " + SimpleDateFormat("HH:mm", Locale("ar", "EG")).format(Date(uploadedAt))
-                    else "لسه ما اتبعتتش للمتحكم.",
-                    color = Color.Gray, fontSize = 13.sp
-                )
-                Text("الأرقام تقريبية وممكن تفرق دقايق عن «الرفاهية الرقمية».", color = Color.Gray, fontSize = 12.sp)
-            }
-        }
-    }
-
-    private fun fmtDuration(sec: Long): String {
-        val h = sec / 3600; val m = (sec % 3600) / 60
-        return if (h > 0) "$h س $m د" else "$m د"
-    }
-
-    // ------------------------------------------------------------------
-    // One guided flow for every permission. The big button always opens
-    // the Settings screen of the NEXT missing step; states are re-read
-    // every 2 s and on resume, so ticks appear by themselves when the
-    // user comes back. (We cannot flip these switches for the user —
-    // Android requires the user's own tap — we only take them straight
-    // to the right screen.)
-    // ------------------------------------------------------------------
-    private data class Step(val title: String, val why: String, val done: Boolean, val open: () -> Unit)
-
-    private fun isIgnoringBattery(): Boolean =
-        (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
-            .isIgnoringBatteryOptimizations(packageName)
-
-    private fun openAppDetails() {
-        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            android.net.Uri.parse("package:$packageName")))
-    }
-
-    private fun openBatteryExemption() {
-        val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-            android.net.Uri.parse("package:$packageName"))
-        if (runCatching { startActivity(direct) }.isFailure) {
-            runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                .onFailure { openAppDetails() }
-        }
-    }
-
-    /** Best-effort jump to the maker's "autostart" screen; falls back to
-     *  the app's details page. Cannot be detected as done. */
-    private fun openAutostart() {
-        val candidates = listOf(
-            "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity",
-            "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
-            "com.oppo.safe" to "com.oppo.safe.permission.startup.StartupAppListActivity",
-            "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
-            "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
-            "com.samsung.android.lool" to "com.samsung.android.sm.ui.battery.BatteryActivity"
-        )
-        for ((pkg, cls) in candidates) {
-            val i = Intent().setClassName(pkg, cls)
-            if (runCatching { startActivity(i) }.isSuccess) return
-        }
-        openAppDetails()
-    }
-
-    @Composable
-    private fun ProtectionWizard(accessibility: Boolean, usageAccess: Boolean, deviceAdmin: Boolean) {
-        val prefsLocal = getSharedPreferences("controlme", Context.MODE_PRIVATE)
-        var battery by remember { mutableStateOf(isIgnoringBattery()) }
-        var autostartTapped by remember { mutableStateOf(prefsLocal.getBoolean("autostart_tapped", false)) }
-        OnResume { battery = isIgnoringBattery() }
-        LaunchedEffect(Unit) { while (true) { delay(2_000); battery = isIgnoringBattery() } }
-
-        val steps = listOf(
-            Step("بيانات الاستخدام", "عشان نعرض ونبعت وقت الشاشة، وعشان نعرف التطبيق الشغال.", usageAccess) {
-                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            },
-            Step("إمكانية الوصول", "عشان نقفل التطبيقات المحظورة ونطبّق حدود الوقت.", accessibility) {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            },
-            Step("مسؤول الجهاز", "عشان قفل الشاشة عن بُعد. تقدر تلغيه في أي وقت.", deviceAdmin) { openDeviceAdmin() },
-            Step("إيقاف توفير البطارية", "عشان التطبيق مايتقتلش في الخلفية وتفضل الأوامر توصل.", battery) { openBatteryExemption() }
-        )
-        val next = steps.indexOfFirst { !it.done }
-        val doneCount = steps.count { it.done }
-
-        Text("تفعيل الحماية", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (next == -1) {
-                    Text("كل الصلاحيات شغالة ✓", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
-                } else {
-                    Text("الخطوة ${doneCount + 1} من ${steps.size}: ${steps[next].title}", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text(steps[next].why, color = Color.Gray)
-                    Text("هتتفتحلك شاشة الإعدادات الصح. فعّل محاميحو للإنتاجية فيها وارجع هنا، وهنعرف لوحدنا إنها اشتغلت.", color = Color.Gray, fontSize = 13.sp)
-                    Button(onClick = { steps[next].open() }, modifier = Modifier.fillMaxWidth()) {
-                        Text("فعّل الحماية — ${steps[next].title}")
-                    }
-                }
-                LinearProgressIndicator(
-                    progress = { doneCount.toFloat() / steps.size },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-        steps.forEach { st ->
-            Card(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text((if (st.done) "✓ " else "○ ") + st.title, fontWeight = FontWeight.Bold,
-                            color = if (st.done) Color(0xFF15803D) else Color.Unspecified)
-                        Text(st.why, color = Color.Gray, fontSize = 13.sp)
-                    }
-                    if (!st.done) TextButton(onClick = { st.open() }) { Text("افتح") }
-                }
-            }
-        }
-        // Android 13+: apps installed from outside the Play Store have
-        // "restricted settings"; the accessibility toggle is greyed out.
-        if (Build.VERSION.SDK_INT >= 33 && !accessibility) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("لو زرار إمكانية الوصول رمادي ومش بيتفعّل", fontWeight = FontWeight.Bold)
-                    Text("ده طبيعي في أندرويد 13+ لتطبيق متنزّل برّه المتجر. افتح معلومات التطبيق، اضغط ⋮ فوق على اليمين، واختار «السماح بالإعدادات المقيّدة»، وبعدين ارجع وفعّل إمكانية الوصول.", color = Color.Gray)
-                    OutlinedButton(onClick = { openAppDetails() }) { Text("فتح معلومات التطبيق") }
-                }
-            }
-        }
-        // Maker-specific autostart (cannot be detected, so it is optional
-        // and honestly marked as unconfirmed).
-        val maker = Build.MANUFACTURER.lowercase()
-        if (listOf("xiaomi", "redmi", "poco", "oppo", "realme", "oneplus", "vivo", "huawei", "honor", "samsung").any { maker.contains(it) }) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("التشغيل التلقائي (اختياري)", fontWeight = FontWeight.Bold)
-                    Text("جهازك (${Build.MANUFACTURER}) ممكن يقتل التطبيق في الخلفية. فعّل «التشغيل التلقائي» / «السماح بالعمل في الخلفية» لـ محاميحو للإنتاجية. مقدرش أتأكد من الإعداد ده من جوه التطبيق.", color = Color.Gray)
-                    OutlinedButton(onClick = {
-                        prefsLocal.edit().putBoolean("autostart_tapped", true).apply()
-                        autostartTapped = true
-                        openAutostart()
-                    }) { Text(if (autostartTapped) "فتحته قبل كده — افتحه تاني" else "افتح إعداد التشغيل التلقائي") }
-                }
-            }
-        }
     }
 }
