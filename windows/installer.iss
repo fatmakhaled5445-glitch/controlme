@@ -3,7 +3,7 @@
 ; Built by GitHub Actions (.github/workflows/release.yml) from the
 ; self-contained publish output in .\publish.
 #define MyAppName "ControlMe Agent"
-#define MyAppVersion "0.3.3"
+#define MyAppVersion "0.4.0"
 #define MyAppExeName "ControlMe.Agent.exe"
 
 [Setup]
@@ -18,6 +18,8 @@ OutputBaseFilename=controlme-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=src\ControlMe.Agent\Resources\app.ico
+UninstallDisplayIcon={app}\{#MyAppExeName}
 DisableProgramGroupPage=yes
 
 [Languages]
