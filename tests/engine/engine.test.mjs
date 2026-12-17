@@ -59,9 +59,13 @@ test("pairing: happy path, claimed email shown, token delivered exactly once", a
   assert.ok(first.body.token);
   assert.equal(db.tables.devices.length, 1);
   assert.equal(db.tables.devices[0].name, "موبايل");
-  // pairing row deleted: a replay gets nothing
+  // pairing row deleted: a replay gets no token — since the 2026-12-17
+  // pairing fix it hears "expired" (200) so a device still holding the
+  // code shows a fresh one instead of a dead code; never a second token.
   const again = await call("GET", `/pair/status?pairing_id=${s.body.pairing_id}`, { headers: hdr });
-  assert.equal(again.status, 401);
+  assert.equal(again.status, 200);
+  assert.equal(again.body.status, "expired");
+  assert.equal(again.body.token, undefined);
 });
 
 test("pairing: wrong secret, invalid platform, bad code format, rate limit", async () => {
