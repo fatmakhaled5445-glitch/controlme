@@ -97,6 +97,7 @@ data class SettingsUi(
     val screenError: String?,
     val screenSupported: Boolean,
     val accessibilityOn: Boolean,
+    val overlayOn: Boolean,
     val controller: String?,
     val version: String,
     val log: List<LogUi>
@@ -481,6 +482,8 @@ fun SettingsScreen(
     showLog: Boolean,
     onConsent: (Boolean) -> Unit,
     onStopSharing: () -> Unit,
+    onAccessOff: () -> Unit,
+    onAccessOn: () -> Unit,
     onToggleLog: () -> Unit,
     onShowApps: () -> Unit,
     onUnlink: () -> Unit,
@@ -511,6 +514,25 @@ fun SettingsScreen(
             }
             ui.lastFrame?.let { Muted("آخر صورة اتبعتت: $it", size = 12) }
             ui.screenError?.let { Muted("آخر مشكلة في التصوير: $it", size = 12) }
+        }
+
+        AppCard {
+            Text("طريقة قفل التطبيقات", style = MaterialTheme.typography.titleMedium)
+            Muted(
+                when {
+                    ui.accessibilityOn -> "سريعة — عن طريق «إمكانية الوصول»."
+                    ui.overlayOn -> "عادية — عن طريق «الظهور فوق التطبيقات». شغالة مع كل التطبيقات، وبتاخد حوالي ثانية."
+                    else -> "مش شغالة — فعّل «الظهور فوق التطبيقات» من تاب الصلاحيات."
+                }, size = 13
+            )
+            if (ui.accessibilityOn) {
+                Notice("إنستاباي أو تطبيق بنك مش راضي يفتح؟ اقفل «إمكانية الوصول» — القفل هيكمل بالطريقة العادية." +
+                    if (!ui.overlayOn) " (فعّل «الظهور فوق التطبيقات» الأول.)" else "", Tone.Warn)
+                SecondaryButton("اقفل إمكانية الوصول", onClick = onAccessOff)
+            } else {
+                Muted("لو مش بتستخدم إنستاباي أو تطبيقات بنوك، ممكن تفعّل «إمكانية الوصول» عشان القفل يبقى أسرع ومشاركة الشاشة تشتغل.", size = 12)
+                SecondaryButton("فعّل إمكانية الوصول", onClick = onAccessOn)
+            }
         }
 
         AppCard {
