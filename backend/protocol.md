@@ -240,6 +240,13 @@ Permission: `STOP_SCREEN_SHARE`
 ```
 Result: `{ "ok": true }`
 
+### TAKE_SCREENSHOT — one still image of the screen (Android)
+Permission: `TAKE_SCREENSHOT`
+Payload: `{}`. Needs the on-device screen-share consent and the
+Accessibility service (Android 11+). The image is uploaded through
+`POST /device/screen-frame` and shown in the dashboard; nothing is kept
+after consent is withdrawn. Windows agents fail it as unknown (no silent capture).
+
 ### PING — connectivity / liveness check
 Permission: `PING`
 ```json
