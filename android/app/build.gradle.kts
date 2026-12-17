@@ -82,6 +82,9 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.0")
+    // Lint (InvalidFragmentVersionForActivityResult) requires Fragment >= 1.3.0
+    // for the ActivityResult APIs used by the notification-permission launcher.
+    implementation("androidx.fragment:fragment-ktx:1.6.2")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
