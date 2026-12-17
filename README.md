@@ -43,7 +43,7 @@ supabase secrets set SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=...
 3. في `local.properties`:
    ```
    supabase.url=https://<REF>.supabase.co
-   supabase.anonKey=<ANON_KEY>
+   supabase.anon.key=<ANON_KEY>
    ```
 4. امنح صلاحية Usage Access وAccessibility من داخل التطبيق.
 5. شغّل على جهاز حقيقي (minSdk 26).
