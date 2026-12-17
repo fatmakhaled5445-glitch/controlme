@@ -1037,7 +1037,8 @@ async function doClaim(){
   const knownIds = new Set(devices.map(d => d.id));
   const r = await api("/functions/v1/command-engine/pair/claim", {method:"POST", body:{code, device_name: name}});
   if (!r.ok){
-    toast(r.status === 429 ? "محاولات غلط كتير — استنى كام دقيقة وجرّب تاني." : r.status === 0 ? "مفيش اتصال بالإنترنت." : "الكود غلط أو انتهت صلاحيته. اطلب كود جديد من الجهاز.", "bad");
+    toast(pairErrorText(r), "bad");
+    if (r.status === 404 || r.status === 400) { $("pairCode").focus(); $("pairCode").select(); }
     return;
   }
   stopQr();
@@ -1047,6 +1048,18 @@ async function doClaim(){
     <div class="modal-actions"><button class="btn btn-secondary" id="pairWaitCancel" type="button">إلغاء الانتظار</button></div>`);
   $("pairWaitCancel").onclick = () => { stopPairWatch(); closeModal(); };
   pairWatch = { knownIds, started: Date.now() };
+}
+function pairErrorText(r){
+  const reason = r.data?.reason;
+  if (r.status === 0) return "مفيش اتصال بالإنترنت.";
+  if (r.status === 429) return "محاولات غلط كتير — استنى ١٠ دقايق وجرّب تاني.";
+  if (reason === "expired") return "الكود ده انتهت صلاحيته (بيعيش ١٠ دقايق). اكتب الكود اللي ظاهر دلوقتي على الجهاز.";
+  if (reason === "already-claimed") return "الكود ده اتكتب قبل كده ومستني موافقة على الجهاز. وافق من الجهاز، أو اطلب كود جديد منه.";
+  if (reason === "unknown-code") return "الكود ده مش موجود. اتأكد إنك كاتبه زي ما هو ظاهر على الجهاز بالظبط — ولو الكود على الجهاز قديم دوس «كود جديد».";
+  if (r.status === 404) return "خدمة الربط مش شغالة على السيرفر — لازم تتنشر (command-engine) في Supabase.";
+  if (r.status === 401 || r.status === 403) return "السيرفر رفض الطلب — سجّل خروج وادخل تاني وجرّب.";
+  if (r.status >= 500) return `حصلت مشكلة في السيرفر (${r.status}). جرّب كمان شوية.`;
+  return `الربط ما نجحش (${r.status}). اطلب كود جديد من الجهاز وجرّب تاني.`;
 }
 function stopPairWatch(){ pairWatch = null; }
 function checkPairWatch(){
