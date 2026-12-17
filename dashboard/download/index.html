@@ -4,25 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>تنزيل ControlMe</title>
-<meta name="theme-color" content="#14532d">
-<link rel="icon" href="/icon-192.png">
+<meta name="theme-color" content="#1e1b4b">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-  :root{--bg:#0f172a;--card:#1e293b;--line:#334155;--tx:#f1f5f9;--mut:#94a3b8;--acc:#22c55e;--warn:#fbbf24}
-  @media (prefers-color-scheme: light){:root{--bg:#f8fafc;--card:#fff;--line:#e2e8f0;--tx:#0f172a;--mut:#64748b}}
+  :root{--bg:#0b0d17;--card:#151927;--line:#262d44;--tx:#eef0f8;--mut:#8389a3;--acc:#818cf8;--on:#0b0d17;--warn:#fbbf24}
+  @media (prefers-color-scheme: light){:root{--bg:#f5f6fb;--card:#fff;--line:#e4e7f1;--tx:#141729;--mut:#6b7190;--acc:#4f46e5;--on:#fff}}
   *{box-sizing:border-box}
-  body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--tx);line-height:1.7}
+  body{margin:0;font-family:"IBM Plex Sans Arabic",system-ui,"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--tx);line-height:1.7}
   .wrap{max-width:640px;margin:0 auto;padding:24px 16px 48px}
   h1{font-size:26px;margin:8px 0 4px}
   .sub{color:var(--mut)}
   .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-top:18px}
-  .btn{display:block;text-align:center;background:var(--acc);color:#052e16;font-weight:700;font-size:18px;
+  .btn{display:block;text-align:center;background:var(--acc);color:var(--on);font-weight:700;font-size:18px;
        padding:14px;border-radius:12px;text-decoration:none;margin-top:12px}
   .btn.alt{background:transparent;color:var(--acc);border:2px solid var(--acc)}
   .btn small{display:block;font-weight:400;font-size:13px;opacity:.8}
   .qr{text-align:center}
   .qr img{width:200px;height:200px;background:#fff;padding:10px;border-radius:12px}
   .step{display:flex;gap:12px;margin-top:14px}
-  .num{flex:0 0 32px;height:32px;border-radius:50%;background:var(--acc);color:#052e16;font-weight:700;
+  .num{flex:0 0 32px;height:32px;border-radius:50%;background:var(--acc);color:var(--on);font-weight:700;
        display:flex;align-items:center;justify-content:center}
   .phone{border:2px solid var(--line);border-radius:20px;padding:14px 12px;margin-top:10px;background:var(--bg)}
   .phone .bar{height:8px;border-radius:4px;background:var(--line);margin:8px 0}
@@ -31,12 +34,14 @@
   .note{border-inline-start:4px solid var(--warn);padding:6px 12px;margin-top:12px;color:var(--mut)}
   .detected{outline:3px solid var(--acc)}
   h2{font-size:20px;margin:0 0 6px}
+  .hdr{display:flex;align-items:center;gap:14px}
+  .hdr img{width:56px;height:56px;border-radius:16px}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>تنزيل ControlMe</h1>
-  <p class="sub">التطبيق اللي بيتركب على الجهاز المُدار (موبايل أو تابلت أو لابتوب). بعد التثبيت هيظهر كود ربط — اكتبه في لوحة التحكم ووافق من الجهاز.</p>
+  <div class="hdr"><img src="/icon-192.png" alt="" width="56" height="56"><div><h1>تنزيل ControlMe</h1><div class="sub">مساحة التركيز والإنتاجية</div></div></div>
+  <p class="sub">التطبيق اللي بيتركب على الجهاز (موبايل أو تابلت أو لابتوب). بعد التثبيت هيظهر كود ربط — اكتبه في لوحة التحكم ووافق من الجهاز.</p>
 
   <div class="card">
     <h2>اختر جهازك</h2>
