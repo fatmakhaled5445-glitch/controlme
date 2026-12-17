@@ -444,6 +444,7 @@ fun PasteTokenCard(onSubmit: (String) -> String?) {
 object StepIcons {
     val usage = Icons.Filled.DateRange
     val access = Icons.Filled.Lock
+    val overlay = Icons.Filled.Done
     val notify = Icons.Filled.Notifications
     val admin = Icons.Filled.Phone
     val battery = Icons.Filled.Build
