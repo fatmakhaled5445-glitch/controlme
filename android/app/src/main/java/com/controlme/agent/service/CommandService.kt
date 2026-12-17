@@ -48,6 +48,7 @@ class CommandService : Service() {
     @Volatile private var shownSharing = false
     private var loopJob: Job? = null
     private var frameJob: Job? = null
+    private var watchJob: Job? = null
     private lateinit var client: SupabaseClient
     private lateinit var executor: CommandExecutor
     private lateinit var prefs: android.content.SharedPreferences
@@ -102,6 +103,16 @@ class CommandService : Service() {
                     } else {
                         delay(3_000)
                     }
+                }
+            }
+        }
+        // Blocking without Accessibility (for phones that keep it off
+        // because InstaPay / banking apps refuse to run with it on).
+        if (watchJob?.isActive != true) {
+            watchJob = scope.launch {
+                while (isActive) {
+                    runCatching { LightBlocker.tick(this@CommandService, executor) }
+                    delay(if (LightBlocker.canRun(this@CommandService)) 1_000 else 5_000)
                 }
             }
         }
