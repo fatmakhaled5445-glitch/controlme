@@ -2,546 +2,1028 @@
 <html lang="ar" dir="rtl" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ControlMe — لوحة التحكم</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ControlMe — مساحة التركيز والإنتاجية</title>
+<meta name="description" content="ControlMe: قلّل التشتت وزوّد إنتاجيتك — جلسات تركيز، حدود وقت للتطبيقات، وتقارير استخدام لكل أجهزتك.">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#14532d">
-<link rel="icon" href="/icon-192.png">
-<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="#1e1b4b">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root{--bg:#0f172a;--card:#1e293b;--card2:#16213a;--line:#334155;--text:#e2e8f0;--muted:#94a3b8;--accent:#14b8a6;--accent-t:#04211d;--bad:#f87171;--ok:#4ade80;--warn:#fbbf24;--input:#0b1220}
-  html[data-theme="light"]{--bg:#f1f5f9;--card:#ffffff;--card2:#f8fafc;--line:#e2e8f0;--text:#0f172a;--muted:#64748b;--accent:#0d9488;--accent-t:#ffffff;--bad:#dc2626;--ok:#16a34a;--warn:#d97706;--input:#ffffff}
-  *{box-sizing:border-box}
-  body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--text);font-size:16px;padding-bottom:76px}
-  header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:20}
-  header h1{font-size:20px;margin:0}
-  main{max-width:920px;margin:0 auto;padding:16px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
-  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-  .grow{flex:1}
-  label{display:block;margin:12px 0 6px;color:var(--muted);font-size:14px}
-  input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--input);color:var(--text);font-size:16px}
-  button{background:var(--accent);color:var(--accent-t);border:0;border-radius:10px;padding:12px 18px;font-size:16px;font-weight:700;cursor:pointer}
-  button.secondary{background:var(--card2);color:var(--text);border:1px solid var(--line);font-weight:600}
-  button.danger{background:#7f1d1d;color:#fecaca}
-  html[data-theme="light"] button.danger{background:#fee2e2;color:#991b1b}
-  button:disabled{opacity:.55;cursor:default}
-  button.big{width:100%;padding:16px;font-size:18px}
-  .tabs{display:flex;gap:8px}
-  .tabs button{flex:1;background:var(--card2);color:var(--text);border:1px solid var(--line)}
-  .tabs button.active{background:var(--accent);color:var(--accent-t)}
-  .msg{margin-top:12px;padding:11px;border-radius:10px;background:#450a0a;color:#fecaca;display:none}
-  html[data-theme="light"] .msg{background:#fee2e2;color:#991b1b}
-  .msg.ok{background:#052e16;color:#bbf7d0}
-  html[data-theme="light"] .msg.ok{background:#dcfce7;color:#166534}
-  .dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--bad);margin-inline-start:6px;vertical-align:middle}
-  .dot.on{background:var(--ok)}
-  .muted{color:var(--muted);font-size:14px}
-  .badge{font-size:13px;padding:4px 10px;border-radius:99px;background:var(--card2);border:1px solid var(--line)}
-  .badge.on{background:#052e16;color:#bbf7d0;border-color:#166534}
-  html[data-theme="light"] .badge.on{background:#dcfce7;color:#166534}
-  .badge.off{background:#451a03;color:#fde68a;border-color:#92400e}
-  html[data-theme="light"] .badge.off{background:#fef3c7;color:#92400e}
+/* ================= Design tokens ================= */
+:root{
+  --font:"IBM Plex Sans Arabic",system-ui,"Segoe UI",Tahoma,sans-serif;
+  --r-sm:8px;--r:12px;--r-lg:16px;--r-xl:20px;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s8:32px;
+  --brand-1:#312e81;--brand-2:#6366f1;
+}
+html[data-theme="dark"]{
+  --bg:#0b0d17;--bg-2:#10131f;--surface:#151927;--surface-2:#1b2032;--surface-3:#232a40;
+  --line:#262d44;--line-2:#323a56;--text:#eef0f8;--text-2:#b4b9cc;--muted:#8389a3;
+  --primary:#818cf8;--primary-strong:#6366f1;--on-primary:#0b0d17;--primary-soft:rgba(129,140,248,.14);
+  --ok:#34d399;--ok-soft:rgba(52,211,153,.12);--warn:#fbbf24;--warn-soft:rgba(251,191,36,.12);
+  --bad:#f87171;--bad-soft:rgba(248,113,113,.12);--input:#0f1220;
+  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 8px 24px rgba(0,0,0,.25);
+  color-scheme:dark;
+}
+html[data-theme="light"]{
+  --bg:#f5f6fb;--bg-2:#eef0f8;--surface:#ffffff;--surface-2:#f7f8fc;--surface-3:#eef0f8;
+  --line:#e4e7f1;--line-2:#d6dae8;--text:#141729;--text-2:#3f4560;--muted:#6b7190;
+  --primary:#4f46e5;--primary-strong:#4338ca;--on-primary:#ffffff;--primary-soft:rgba(79,70,229,.09);
+  --ok:#059669;--ok-soft:rgba(5,150,105,.1);--warn:#b45309;--warn-soft:rgba(217,119,6,.1);
+  --bad:#dc2626;--bad-soft:rgba(220,38,38,.08);--input:#ffffff;
+  --shadow:0 1px 2px rgba(20,23,41,.05),0 6px 20px rgba(20,23,41,.05);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;min-height:100vh}
+a{color:var(--primary)}
+.hidden{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:6px}
+h1,h2,h3,h4{margin:0;line-height:1.35;letter-spacing:-.01em}
+h2{font-size:22px;font-weight:700}
+h3{font-size:16px;font-weight:600}
+p{margin:0}
+.muted{color:var(--muted);font-size:14px}
+.small{font-size:12.5px}
+.ltr{direction:ltr;unicode-bidi:isolate}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;background:var(--surface-3);padding:2px 6px;border-radius:6px;direction:ltr;display:inline-block;word-break:break-all}
 
-  /* usage + modes (2026-12-15) */
-  .stat{flex:1;min-width:130px;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px}
-  .stat b{display:block;font-size:22px}
-  .wk{display:flex;gap:6px;align-items:flex-end;height:120px;margin-top:10px}
-  .wk div.col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
-  .wk .b{width:100%;background:var(--accent);border-radius:6px 6px 0 0;min-height:2px}
-  .wk small{color:var(--muted);font-size:11px;margin-top:4px}
-  .ubar{margin:10px 0}
-  .ubar .t{display:flex;justify-content:space-between;gap:8px;font-size:14px}
-  .ubar .tr{height:10px;background:var(--input);border:1px solid var(--line);border-radius:99px;overflow:hidden;margin-top:4px}
-  .ubar .f{height:100%;background:var(--accent)}
-  .ubar.over .f{background:var(--bad)}
-  .alertbox{background:#451a03;color:#fde68a;border:1px solid #92400e;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px}
-  html[data-theme="light"] .alertbox{background:#fef3c7;color:#92400e}
-  .modecard{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--card2)}
-  .chk{display:flex;gap:8px;align-items:center;margin:6px 0}
-  .chk input{width:auto}
+/* ================= Layout ================= */
+.shell{display:flex;min-height:100vh}
+.sidebar{width:248px;flex:none;background:var(--bg-2);border-inline-end:1px solid var(--line);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:var(--s5) var(--s3)}
+.brand{display:flex;align-items:center;gap:var(--s3);padding:0 var(--s2) var(--s5)}
+.brand img{width:40px;height:40px;border-radius:12px;background:linear-gradient(160deg,var(--brand-1),var(--brand-2));object-fit:cover}
+.brand b{font-size:17px;display:block;line-height:1.2}
+.brand span{font-size:12px;color:var(--muted)}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav button{all:unset;cursor:pointer;display:flex;align-items:center;gap:var(--s3);padding:10px var(--s3);border-radius:var(--r);color:var(--text-2);font-weight:500;font-size:14.5px}
+.nav button:hover{background:var(--surface-2);color:var(--text)}
+.nav button.active{background:var(--primary-soft);color:var(--primary);font-weight:600}
+.nav svg{width:20px;height:20px;flex:none}
+.side-foot{margin-top:auto;border-top:1px solid var(--line);padding-top:var(--s4);display:flex;flex-direction:column;gap:var(--s2)}
+.conn{display:flex;align-items:center;gap:var(--s2);font-size:12.5px;color:var(--muted);padding:0 var(--s2)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--bad);flex:none}
+.dot.on{background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+.main{flex:1;min-width:0}
+.topbar{display:none}
+.content{max-width:1040px;margin:0 auto;padding:var(--s8) var(--s6) 96px}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s4);margin-bottom:var(--s6);flex-wrap:wrap}
+.page-head p{margin-top:4px}
+.mobnav{display:none}
+@media (max-width:900px){
+  .sidebar{display:none}
+  .topbar{display:flex;align-items:center;justify-content:space-between;padding:var(--s3) var(--s4);border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);position:sticky;top:0;z-index:20}
+  .topbar .brand{padding:0}
+  .content{padding:var(--s5) var(--s4) 104px}
+  .mobnav{display:flex;position:fixed;bottom:0;inset-inline:0;background:var(--surface);border-top:1px solid var(--line);z-index:30;padding-bottom:env(safe-area-inset-bottom)}
+  .mobnav button{all:unset;cursor:pointer;flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 2px;font-size:11.5px;color:var(--muted);font-weight:500}
+  .mobnav button.active{color:var(--primary)}
+  .mobnav svg{width:22px;height:22px}
+  h2{font-size:20px}
+}
 
-  /* polish (2026-12-15) */
-  .card{box-shadow:0 1px 2px rgba(0,0,0,.12);border-radius:16px}
-  button{min-height:44px;transition:filter .15s,transform .05s}
-  button:hover{filter:brightness(1.08)} button:active{transform:scale(.98)}
-  input,select{min-height:44px}
-  .subtabs button.active{background:var(--accent);color:var(--accent-t);border-color:var(--accent)}
-  .subtabs{scrollbar-width:none} .subtabs::-webkit-scrollbar{display:none}
-  .ubar .f{transition:width .4s}
-  .wk .b{transition:height .4s}
-  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-  .hidden{display:none!important}
-  code{background:var(--input);padding:2px 6px;border-radius:6px;direction:ltr;display:inline-block;border:1px solid var(--line)}
-  h2{margin:0 0 8px;font-size:19px}
-  h3{margin:0 0 8px;font-size:17px}
-  table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
-  td,th{border-bottom:1px solid var(--line);padding:7px 4px;text-align:right;vertical-align:top}
-  .st-ok{color:var(--ok);font-weight:700}.st-bad{color:var(--bad);font-weight:700}.st-wait{color:var(--warn);font-weight:700}
-  /* bottom tab bar (mobile) / side bar (desktop) */
-  nav#tabbar{position:fixed;bottom:0;right:0;left:0;background:var(--card);border-top:1px solid var(--line);display:flex;z-index:30}
-  nav#tabbar button{flex:1;background:none;color:var(--muted);border-radius:0;padding:10px 4px;font-size:14px;display:flex;flex-direction:column;align-items:center;gap:2px}
-  nav#tabbar button.active{color:var(--accent)}
-  nav#tabbar svg{width:22px;height:22px}
-  @media(min-width:860px){
-    body{padding-bottom:0;padding-inline-start:190px}
-    nav#tabbar{top:0;bottom:0;left:auto;width:190px;flex-direction:column;border-top:0;border-inline-end:1px solid var(--line);padding-top:70px}
-    nav#tabbar button{flex:none;flex-direction:row;justify-content:flex-start;padding:12px 16px;font-size:16px}
-  }
-  .devitem{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer}
-  .devitem:hover{border-color:var(--accent)}
-  .devname{font-size:18px;font-weight:800}
-  .subtabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px}
-  .subtabs button{flex:1;white-space:nowrap;background:var(--card2);color:var(--text);border:1px solid var(--line);padding:10px 6px;font-size:15px}
-  .subtabs button.active{background:var(--accent);color:var(--accent-t)}
-  .quickgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-  .quickgrid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 8px}
-  .quickgrid svg{width:26px;height:26px}
-  .appitem{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--card2)}
-  .appitem .nm{font-weight:700;font-size:17px}
-  .appitem .pkg{color:var(--muted);font-size:12px;direction:ltr;text-align:left}
-  .appbtns{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
-  .appbtns button{padding:9px 12px;font-size:14px}
-  .chip{font-size:12px;padding:3px 9px;border-radius:99px;border:1px solid var(--line)}
-  .chip.locked{background:#450a0a;color:#fecaca}.chip.open{background:#052e16;color:#bbf7d0}.chip.banned{background:#451a03;color:#fde68a}
-  html[data-theme="light"] .chip.locked{background:#fee2e2;color:#991b1b}
-  html[data-theme="light"] .chip.open{background:#dcfce7;color:#166534}
-  html[data-theme="light"] .chip.banned{background:#fef3c7;color:#92400e}
-  /* toast + modal */
-  #toasts{position:fixed;bottom:88px;right:16px;left:16px;z-index:60;display:flex;flex-direction:column;gap:8px;align-items:center}
-  .toast{background:var(--card);border:1px solid var(--accent);color:var(--text);border-radius:12px;padding:12px 16px;max-width:520px;width:100%;box-shadow:0 8px 24px rgba(0,0,0,.35)}
-  .toast.bad{border-color:var(--bad)}
-  #modalWrap{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;display:none;align-items:center;justify-content:center;padding:16px}
-  #modalWrap.open{display:flex}
-  #modal{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:520px;width:100%;max-height:88vh;overflow:auto}
-  .codeinput{font-size:30px;text-align:center;letter-spacing:8px;direction:ltr}
-  .tokenbox{background:#052e16;border:1px solid #166534;border-radius:10px;padding:12px;margin-top:10px;word-break:break-all}
-  html[data-theme="light"] .tokenbox{background:#dcfce7}
-  .switch{position:relative;width:52px;height:30px;flex:none}
-  .switch input{opacity:0;width:100%;height:100%;position:absolute;margin:0;cursor:pointer}
-  .switch span{position:absolute;inset:0;background:var(--line);border-radius:99px;transition:.2s}
-  .switch span:before{content:"";position:absolute;width:24px;height:24px;border-radius:50%;background:#fff;top:3px;inset-inline-start:3px;transition:.2s}
-  .switch input:checked + span{background:var(--accent)}
-  .switch input:checked + span:before{transform:translateX(-22px)}
-  html[dir="rtl"] .switch input:checked + span:before{transform:translateX(22px)}
-  .daysrow{display:flex;gap:6px;flex-wrap:wrap}
-  .daysrow label{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:0;cursor:pointer;color:var(--text)}
-  .daysrow input{width:auto}
-  video#qrVideo{width:100%;border-radius:12px;background:#000}
-  .backbtn{background:none;color:var(--accent);padding:6px 0;font-size:16px}
+/* ================= Components ================= */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--s5);box-shadow:var(--shadow)}
+.card + .card,.stack > * + *{margin-top:var(--s4)}
+.grid > .card + .card{margin-top:0}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s3);margin-bottom:var(--s4)}
+.card-head p{margin-top:2px}
+.grid{display:grid;gap:var(--s4)}
+.grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:900px){.grid-3,.grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.grid-2{grid-template-columns:1fr}}
+.row{display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+.grow{flex:1;min-width:0}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:40px;padding:0 var(--s4);border-radius:var(--r);border:1px solid transparent;font:inherit;font-weight:600;font-size:14px;cursor:pointer;transition:background .15s,border-color .15s,transform .05s,opacity .15s;white-space:nowrap;text-decoration:none}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn svg{width:18px;height:18px}
+.btn-primary{background:var(--primary-strong);color:#fff}
+html[data-theme="dark"] .btn-primary{background:var(--primary);color:var(--on-primary)}
+.btn-primary:hover{filter:brightness(1.08)}
+.btn-secondary{background:var(--surface-2);color:var(--text);border-color:var(--line-2)}
+.btn-secondary:hover{background:var(--surface-3)}
+.btn-ghost{background:transparent;color:var(--text-2)}
+.btn-ghost:hover{background:var(--surface-2);color:var(--text)}
+.btn-danger{background:var(--bad-soft);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 30%,transparent)}
+.btn-danger:hover{background:color-mix(in srgb,var(--bad) 18%,transparent)}
+.btn-sm{min-height:32px;padding:0 var(--s3);font-size:13px;border-radius:var(--r-sm)}
+.btn-lg{min-height:48px;font-size:15.5px;padding:0 var(--s5)}
+.btn-block{width:100%}
+.btn.loading{position:relative;color:transparent!important}
+.btn.loading::after{content:"";position:absolute;width:16px;height:16px;border:2px solid currentColor;border-color:var(--on-primary) transparent var(--on-primary) transparent;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.field{display:block;margin-top:var(--s4)}
+.field > span{display:block;font-size:13px;font-weight:500;color:var(--text-2);margin-bottom:6px}
+.input,select.input{width:100%;min-height:44px;padding:0 var(--s3);border-radius:var(--r);border:1px solid var(--line-2);background:var(--input);color:var(--text);font:inherit;font-size:15px;transition:border-color .15s,box-shadow .15s}
+.input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
+.input::placeholder{color:var(--muted)}
+.input-wrap{position:relative}
+.input-wrap .input{padding-left:44px}
+.input-wrap button{position:absolute;left:4px;top:4px;height:36px;width:36px;border:0;background:none;color:var(--muted);cursor:pointer;border-radius:8px}
+.hint{font-size:12.5px;color:var(--muted);margin-top:6px}
+
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--surface-3);color:var(--text-2);white-space:nowrap}
+.badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.9}
+.badge.plain::before{display:none}
+.badge.ok{background:var(--ok-soft);color:var(--ok)}
+.badge.warn{background:var(--warn-soft);color:var(--warn)}
+.badge.bad{background:var(--bad-soft);color:var(--bad)}
+.badge.brand{background:var(--primary-soft);color:var(--primary)}
+
+.seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r);padding:3px;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{all:unset;cursor:pointer;padding:7px 14px;border-radius:9px;font-size:13.5px;font-weight:500;color:var(--text-2);white-space:nowrap}
+.seg button.active{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:600}
+html[data-theme="dark"] .seg button.active{background:var(--surface-3)}
+
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--s4) var(--s5);box-shadow:var(--shadow)}
+.kpi .lbl{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.kpi .val{font-size:26px;font-weight:700;margin-top:4px;letter-spacing:-.02em}
+.kpi .sub{font-size:12.5px;color:var(--muted)}
+.kpi svg{width:16px;height:16px}
+
+.list{display:flex;flex-direction:column}
+.li{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+.li:last-child{border-bottom:0}
+.li .ic{width:40px;height:40px;border-radius:var(--r);display:grid;place-items:center;background:var(--surface-2);color:var(--text-2);flex:none}
+.li .ic svg{width:20px;height:20px}
+.li .t{font-weight:600}
+.li .s{font-size:12.5px;color:var(--muted)}
+
+.device-card{cursor:pointer;transition:border-color .15s,transform .15s}
+.device-card:hover{border-color:var(--primary)}
+.device-card .top{display:flex;align-items:center;gap:var(--s3)}
+.device-card .ic{width:44px;height:44px;border-radius:var(--r);display:grid;place-items:center;background:var(--primary-soft);color:var(--primary)}
+.device-card .ic svg{width:22px;height:22px}
+.device-card .name{font-weight:700;font-size:16px}
+.device-card .meta{display:flex;gap:var(--s4);margin-top:var(--s4);padding-top:var(--s3);border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);flex-wrap:wrap}
+.device-card .meta b{display:block;color:var(--text);font-size:14px;font-weight:600}
+
+.bar{height:8px;background:var(--surface-3);border-radius:99px;overflow:hidden;margin-top:6px}
+.bar > i{display:block;height:100%;background:linear-gradient(90deg,var(--brand-2),var(--primary));border-radius:99px;transition:width .4s}
+.bar.over > i{background:var(--bad)}
+.urow{padding:10px 0}
+.urow .h{display:flex;justify-content:space-between;gap:var(--s2);font-size:14px}
+.urow .h span:last-child{color:var(--muted);font-size:13px;white-space:nowrap}
+.chart{display:flex;gap:6px;align-items:flex-end;height:140px;margin-top:var(--s3)}
+.chart .c{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px;min-width:0}
+.chart .c i{width:100%;max-width:38px;background:linear-gradient(180deg,var(--brand-2),var(--brand-1));border-radius:6px 6px 3px 3px;min-height:3px;transition:height .4s}
+.chart .c.today i{background:linear-gradient(180deg,#a5b4fc,var(--brand-2))}
+.chart .c small{font-size:11px;color:var(--muted)}
+.chart.h24{height:90px;gap:2px}
+.chart.h24 .c i{border-radius:3px 3px 1px 1px}
+
+.quick{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:var(--s3)}
+.quick button{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:var(--s4);border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);font-weight:600;font-size:13.5px;transition:border-color .15s,background .15s}
+.quick button:hover{border-color:var(--primary);background:var(--primary-soft)}
+.quick svg{width:22px;height:22px;color:var(--primary)}
+
+.app{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+.app:last-child{border-bottom:0}
+.app .av{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;font-weight:700;color:#fff;flex:none;font-size:15px}
+.av-sm{width:24px;height:24px;border-radius:7px;display:inline-grid;place-items:center;color:#fff;font-size:11px;font-weight:700;flex:none}
+.app .nm{font-weight:600}
+.app .pk{font-size:11.5px;color:var(--muted);direction:ltr;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media (max-width:640px){.app{flex-wrap:wrap}.app .acts{width:100%;justify-content:flex-start;padding-inline-start:50px}}
+
+.chips{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.chip{all:unset;cursor:pointer;padding:7px 14px;border-radius:99px;border:1px solid var(--line-2);font-size:13.5px;font-weight:500;color:var(--text-2);background:var(--surface-2)}
+.chip[aria-pressed="true"]{background:var(--primary-soft);border-color:var(--primary);color:var(--primary);font-weight:600}
+.pick{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:var(--r);padding:4px var(--s3);margin-top:var(--s3);background:var(--surface-2)}
+.pick label{display:flex;align-items:center;gap:10px;padding:7px 0;cursor:pointer;font-size:14px;border-bottom:1px solid var(--line)}
+.pick label:last-child{border-bottom:0}
+.pick input{width:17px;height:17px;accent-color:var(--primary)}
+
+.mode{border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--s4);background:var(--surface-2)}
+.mode.on{border-color:color-mix(in srgb,var(--ok) 45%,transparent);background:linear-gradient(180deg,var(--ok-soft),transparent)}
+.mode .em{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:20px;background:var(--surface);border:1px solid var(--line)}
+
+.table{width:100%;border-collapse:collapse;font-size:14px}
+.table th{font-size:12px;font-weight:600;color:var(--muted);text-align:start;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.table td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.table tr:last-child td{border-bottom:0}
+.table-wrap{overflow-x:auto;margin:0 calc(var(--s5) * -1);padding:0 var(--s5)}
+
+.alert{display:flex;gap:var(--s3);align-items:flex-start;padding:var(--s3) var(--s4);border-radius:var(--r);font-size:14px;border:1px solid transparent}
+.alert svg{width:18px;height:18px;flex:none;margin-top:2px}
+.alert.warn{background:var(--warn-soft);color:var(--warn);border-color:color-mix(in srgb,var(--warn) 25%,transparent)}
+.alert.bad{background:var(--bad-soft);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 25%,transparent)}
+.alert.ok{background:var(--ok-soft);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 25%,transparent)}
+.alert.info{background:var(--primary-soft);color:var(--primary);border-color:color-mix(in srgb,var(--primary) 25%,transparent)}
+
+.empty{text-align:center;padding:var(--s8) var(--s4)}
+.empty .ic{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;margin:0 auto var(--s4);background:var(--primary-soft);color:var(--primary)}
+.empty .ic svg{width:26px;height:26px}
+.empty h3{margin-bottom:6px}
+.empty p{max-width:420px;margin:0 auto var(--s4)}
+
+.skel{background:linear-gradient(90deg,var(--surface-2),var(--surface-3),var(--surface-2));background-size:200% 100%;animation:sh 1.2s infinite;border-radius:var(--r);height:14px}
+@keyframes sh{to{background-position:-200% 0}}
+
+.switch{position:relative;width:44px;height:26px;flex:none}
+.switch input{opacity:0;width:100%;height:100%;position:absolute;margin:0;cursor:pointer;z-index:1}
+.switch span{position:absolute;inset:0;background:var(--line-2);border-radius:99px;transition:.2s}
+.switch span::before{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:3px;inset-inline-start:3px;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.switch input:checked + span{background:var(--primary-strong)}
+.switch input:checked + span::before{inset-inline-start:21px}
+.switch input:focus-visible + span{outline:2px solid var(--primary);outline-offset:2px}
+.setting{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+.setting:last-child{border-bottom:0}
+
+/* Hero / focus */
+.hero{position:relative;overflow:hidden;border-radius:var(--r-xl);padding:var(--s6);background:linear-gradient(135deg,#1e1b4b 0%,#312e81 55%,#4f46e5 100%);color:#fff;display:flex;align-items:center;gap:var(--s5)}
+.hero::after{content:"";position:absolute;inset-inline-end:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(165,180,252,.35),transparent 70%)}
+.hero img{width:84px;height:84px;border-radius:22px;background:rgba(255,255,255,.12);flex:none;object-fit:cover}
+.hero h2{font-size:22px}
+.hero p{color:#c7d2fe;margin-top:4px;font-size:14.5px}
+html .hero .btn-primary{background:#fff;color:#312e81}
+@media (max-width:560px){.hero{flex-direction:column;align-items:flex-start;padding:var(--s5)}.hero img{width:60px;height:60px}}
+.focus-live{display:flex;align-items:center;gap:var(--s4);padding:var(--s4);border-radius:var(--r-lg);background:var(--ok-soft);border:1px solid color-mix(in srgb,var(--ok) 30%,transparent)}
+.focus-live .tm{font-size:28px;font-weight:700;color:var(--ok);font-variant-numeric:tabular-nums;direction:ltr}
+
+/* Auth */
+.auth{min-height:100vh;display:grid;grid-template-columns:1.05fr 1fr}
+.auth-art{background:linear-gradient(160deg,#1e1b4b,#312e81 50%,#4f46e5);color:#fff;padding:56px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+.auth-art::before{content:"";position:absolute;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(165,180,252,.28),transparent 65%);bottom:-200px;inset-inline-start:-120px}
+.auth-art .brand span{color:#c7d2fe}
+.auth-art h1{font-size:36px;line-height:1.25;max-width:440px;position:relative}
+.auth-art ul{list-style:none;padding:0;margin:var(--s6) 0 0;display:flex;flex-direction:column;gap:var(--s3);position:relative}
+.auth-art li{display:flex;gap:var(--s3);align-items:center;color:#e0e7ff}
+.auth-art li svg{width:20px;height:20px;color:#a5b4fc;flex:none}
+.auth-art .pic{width:200px;height:200px;border-radius:40px;object-fit:cover;background:rgba(255,255,255,.1);position:relative;align-self:flex-start}
+.auth-form{display:flex;align-items:center;justify-content:center;padding:var(--s6)}
+.auth-form .box{width:100%;max-width:400px}
+@media (max-width:900px){.auth{grid-template-columns:1fr}.auth-art{padding:var(--s6);gap:var(--s4)}.auth-art h1{font-size:24px}.auth-art ul,.auth-art .pic{display:none}}
+
+/* Toast + modal */
+#toasts{position:fixed;bottom:24px;inset-inline-end:24px;z-index:80;display:flex;flex-direction:column;gap:8px;max-width:min(420px,calc(100vw - 32px))}
+@media (max-width:900px){#toasts{bottom:84px;inset-inline:16px;max-width:none}}
+.toast{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--line-2);border-inline-start:3px solid var(--primary);color:var(--text);border-radius:var(--r);padding:12px 14px;box-shadow:0 12px 32px rgba(0,0,0,.3);font-size:14px;animation:tin .2s ease-out}
+.toast.bad{border-inline-start-color:var(--bad)}
+.toast.ok{border-inline-start-color:var(--ok)}
+@keyframes tin{from{opacity:0;transform:translateY(8px)}}
+#modalWrap{position:fixed;inset:0;background:rgba(5,6,15,.6);backdrop-filter:blur(3px);z-index:70;display:none;align-items:center;justify-content:center;padding:var(--s4)}
+#modalWrap.open{display:flex}
+#modal{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xl);padding:var(--s6);max-width:500px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 24px 64px rgba(0,0,0,.45);animation:tin .18s ease-out}
+.modal-actions{display:flex;gap:var(--s2);margin-top:var(--s5);justify-content:flex-start;flex-wrap:wrap}
+.steps{display:flex;gap:6px;margin:var(--s3) 0 var(--s4)}
+.steps i{flex:1;height:4px;border-radius:99px;background:var(--surface-3)}
+.steps i.on{background:var(--primary)}
+.codeinput{font-size:30px!important;text-align:center;letter-spacing:10px;direction:ltr;font-weight:700;min-height:60px!important}
+video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(--s3)}
+.tokenbox{background:var(--ok-soft);border:1px solid color-mix(in srgb,var(--ok) 30%,transparent);border-radius:var(--r);padding:var(--s3);margin-top:var(--s3)}
+.backbtn{margin-bottom:var(--s3)}
+.screen-img{width:100%;border-radius:var(--r);border:1px solid var(--line);margin-top:var(--s3);background:#000}
+.days{display:flex;flex-wrap:wrap;gap:6px}
+.days label{display:flex;align-items:center;gap:6px;border:1px solid var(--line-2);border-radius:99px;padding:5px 12px;cursor:pointer;font-size:13px;background:var(--surface-2)}
+.days input{accent-color:var(--primary)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<header>
-  <div>
-    <h1>ControlMe</h1>
-    <div class="muted">لوحة التحكم في الأجهزة</div>
-  </div>
-  <div class="row">
-    <span class="muted" id="connText">جارٍ فحص الاتصال…</span><span class="dot" id="connDot"></span>
-    <button class="secondary" id="themeBtn" type="button">المظهر</button>
-  </div>
-</header>
-<main>
-  <!-- Auth -->
-  <section class="card" id="authCard">
-    <h2 id="authTitle">تسجيل الدخول</h2>
-    <p class="muted">ادخلي بحسابك عشان تديري الأجهزة. الأوامر بتتبعت من حسابك، والجهاز نفسه هو اللي بيأكد تنفيذها.</p>
-    <div class="tabs">
-      <button id="tabSignin" class="active" type="button">دخول</button>
-      <button id="tabSignup" type="button">حساب جديد</button>
+
+<!-- ======================= Auth ======================= -->
+<section class="auth" id="authView">
+  <div class="auth-art">
+    <div class="brand"><img src="/avatar.png" alt="" width="40" height="40"><div><b>ControlMe</b><span>مساحة التركيز والإنتاجية</span></div></div>
+    <div>
+      <h1>شتات أقل، إنجاز أكتر.<br>تحكّم في وقتك على كل أجهزتك.</h1>
+      <ul>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>جلسات تركيز بضغطة: التطبيقات المشتتة تقف لحد ما تخلص</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>تقارير استخدام يومية وأسبوعية لكل جهاز</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg>كل حاجة بموافقة صاحب الجهاز وبشفافية كاملة</li>
+      </ul>
     </div>
-    <label for="email">البريد الإلكتروني</label>
-    <input id="email" type="email" autocomplete="email" dir="ltr">
-    <label for="password">كلمة السر</label>
-    <input id="password" type="password" autocomplete="current-password" dir="ltr">
-    <div style="margin-top:14px"><button id="authBtn" type="button" class="big">تسجيل الدخول</button></div>
-    <div class="msg" id="authMsg"></div>
-  </section>
-
-  <!-- Main tabs -->
-  <div id="app" class="hidden">
-    <section id="tab-devices">
-      <button class="big" id="pairBtn" type="button">＋ ربط جهاز جديد</button>
-      <p class="muted">الجهاز هيعرض كود من ٦ أرقام — اكتبيه هنا، وصاحب الجهاز يوافق من عنده، وخلاص.</p>
-      <div id="deviceList"></div>
-    </section>
-
-    <section id="tab-activity" class="hidden">
-      <h2>سجل النشاط</h2>
-      <div id="activity" class="muted">جارٍ التحميل…</div>
-    </section>
-
-    <section id="tab-settings" class="hidden">
-      <div class="card">
-        <h3>الحساب</h3>
-        <p class="muted" id="accountEmail"></p>
-        <div class="row" style="justify-content:space-between">
-          <span>المظهر الغامق</span>
-          <label class="switch"><input type="checkbox" id="themeSwitch"><span></span></label>
-        </div>
-        <div style="margin-top:14px"><button class="danger" id="logoutBtn" type="button">تسجيل الخروج</button></div>
-      </div>
-      <div class="card">
-        <h3>التنبيهات</h3>
-        <div class="row" style="justify-content:space-between">
-          <span>نبّهني لما جهاز يفصل أو أمر يفشل</span>
-          <label class="switch"><input type="checkbox" id="notifySwitch"><span></span></label>
-        </div>
-        <label for="offlineMins">اعتبر الجهاز فاصل بعد (دقيقة من غير ظهور)</label>
-        <input id="offlineMins" type="number" min="1" max="240" value="10">
-        <div style="margin-top:12px"><button class="secondary hidden" id="installBtn" type="button">تثبيت اللوحة كتطبيق على الموبايل</button></div>
-        <p class="muted">التنبيهات بتشتغل واللوحة مفتوحة أو مثبّتة كتطبيق. أول مرة هتحتاجي تسمحي بالإشعارات من المتصفح.</p>
-      </div>
-      <div class="card">
-        <h3>متقدم</h3>
-        <p class="muted">الطريقة القديمة للربط بالتوكن، لو احتجتيها. الطريقة الأسهل هي «ربط جهاز جديد» بالكود.</p>
-        <label for="advDevName">اسم الجهاز</label>
-        <input id="advDevName" placeholder="مثال: لاب خطيبي">
-        <label for="advDevPlatform">النوع</label>
-        <select id="advDevPlatform"><option value="android">موبايل / تابلت أندرويد</option><option value="windows">لاب ويندوز</option></select>
-        <div style="margin-top:12px"><button class="secondary" id="advAddBtn" type="button">تسجيل جهاز يدويًا</button></div>
-        <div id="advTokens"></div>
-      </div>
-    </section>
+    <img class="pic" src="/icon-512.png" alt="" width="200" height="200">
   </div>
-
-  <!-- Device page -->
-  <div id="devicePage" class="hidden">
-    <button class="backbtn" id="backBtn" type="button">‹ رجوع للأجهزة</button>
-    <div class="card">
-      <div class="row" style="justify-content:space-between">
-        <span class="devname" id="dpName"></span>
-        <span class="badge off" id="dpStatus">غير متصل</span>
+  <div class="auth-form">
+    <div class="box">
+      <h2 id="authTitle">أهلاً بيك من تاني</h2>
+      <p class="muted" id="authSub" style="margin-top:4px">سجّل الدخول عشان تدير أجهزتك وجلسات تركيزك.</p>
+      <div class="seg" role="tablist" style="margin-top:var(--s5);width:100%">
+        <button id="tabSignin" class="active" type="button" role="tab" aria-selected="true" style="flex:1;text-align:center">تسجيل الدخول</button>
+        <button id="tabSignup" type="button" role="tab" aria-selected="false" style="flex:1;text-align:center">حساب جديد</button>
       </div>
-      <p class="muted" id="dpMeta"></p>
+      <form id="authForm" novalidate>
+        <label class="field"><span>البريد الإلكتروني</span>
+          <input class="input ltr" id="email" type="email" autocomplete="email" placeholder="name@example.com" required></label>
+        <label class="field"><span>كلمة السر</span>
+          <div class="input-wrap"><input class="input ltr" id="password" type="password" autocomplete="current-password" placeholder="••••••••" required minlength="6">
+          <button type="button" id="pwToggle" aria-label="إظهار كلمة السر"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+          <div class="hint hidden" id="pwHint">٦ حروف على الأقل.</div></label>
+        <button id="authBtn" type="submit" class="btn btn-primary btn-lg btn-block" style="margin-top:var(--s5)">تسجيل الدخول</button>
+        <button id="forgotBtn" type="button" class="btn btn-ghost btn-block" style="margin-top:var(--s2)">نسيت كلمة السر؟</button>
+      </form>
+      <div class="alert bad hidden" id="authMsg" role="alert" style="margin-top:var(--s4)"></div>
     </div>
-    <div class="subtabs">
-      <button data-dtab="overview" class="active" type="button">نظرة عامة</button>
-      <button data-dtab="apps" type="button">التطبيقات</button>
-      <button data-dtab="usage" type="button">الاستهلاك</button>
-      <button data-dtab="rules" type="button">القواعد</button>
-      <button data-dtab="commands" type="button">الأوامر</button>
+  </div>
+</section>
+
+<!-- ======================= App shell ======================= -->
+<div class="shell hidden" id="appView">
+  <aside class="sidebar">
+    <div class="brand"><img src="/avatar.png" alt="" width="40" height="40"><div><b>ControlMe</b><span>مساحة التركيز والإنتاجية</span></div></div>
+    <nav class="nav" id="sideNav" aria-label="القائمة الرئيسية"></nav>
+    <div class="side-foot">
+      <div class="conn"><span class="dot" id="connDot"></span><span id="connText">جارٍ فحص الاتصال…</span></div>
+      <button class="btn btn-ghost btn-sm" id="themeBtn" type="button" style="justify-content:flex-start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>تبديل المظهر</button>
     </div>
+  </aside>
 
-    <section id="dtab-overview">
-      <div class="card">
-        <h3>أوامر سريعة</h3>
-        <div class="quickgrid" id="quickGrid"></div>
-        <p class="muted" id="lastCmd"></p>
-      </div>
-      <div class="card" id="screenCard">
-        <div class="row"><div class="grow"><h3>شاشة الجهاز</h3></div>
-        <button class="secondary hidden" id="stopShareBtn" type="button">إيقاف المشاركة</button></div>
-        <p class="muted" id="screenHint">دوسي «مشاركة الشاشة» فوق عشان تشوفي شاشة الجهاز هنا. لازم صاحب الجهاز يكون مفعّل «مشاركة الشاشة» من إعدادات التطبيق على جهازه الأول.</p>
-        <img id="screenImg" class="hidden" style="width:100%;border-radius:12px;border:1px solid var(--line)" alt="شاشة الجهاز">
-        <p class="muted" id="screenTime"></p>
-      </div>
-      <div class="card" id="deleteDevCard">
-        <h3>حذف الجهاز</h3>
-        <p class="muted">بيشيل الجهاز ده من حسابك مع كل أوامره وقواعده وسجله. استخدميه للأجهزة القديمة أو التجريبية اللي مبقتش موجودة. لو الجهاز لسه عليه التطبيق، هيحتاج يتربط من جديد.</p>
-        <button class="secondary" id="delDevBtn" type="button">حذف الجهاز</button>
-      </div>
-    </section>
+  <div class="main">
+    <header class="topbar">
+      <div class="brand"><img src="/avatar.png" alt="" width="34" height="34" style="width:34px;height:34px"><div><b>ControlMe</b></div></div>
+      <div class="row" style="gap:6px"><span class="dot" id="connDotM"></span>
+      <button class="btn btn-ghost btn-sm" id="themeBtnM" type="button" aria-label="تبديل المظهر"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></div>
+    </header>
 
-    <section id="dtab-apps" class="hidden">
-      <div class="card">
-        <div class="row">
-          <div class="grow"><h3>تطبيقات الجهاز</h3></div>
-          <button class="secondary" id="appsRefreshBtn" type="button">تحديث القائمة</button>
-        </div>
-        <p class="muted" id="appsHint">القائمة بتيجي من الجهاز نفسه. دوسي «تحديث القائمة» والجهاز هيبعت تطبيقاته.</p>
-        <input id="appsSearch" placeholder="ابحثي عن تطبيق…" style="margin-bottom:12px">
-        <div id="appsList"></div>
-      </div>
-    </section>
-
-    <section id="dtab-usage" class="hidden">
-      <div id="usageAlerts"></div>
-      <div class="card">
-        <h3>استهلاك الجهاز</h3>
-        <div class="row" id="usageStats"></div>
-        <p class="muted" id="usageNote"></p>
-        <h3 style="margin-top:16px">آخر 7 أيام</h3>
-        <div class="wk" id="usageWeek"></div>
-      </div>
-      <div class="card">
-        <h3>تفاصيل النهارده</h3>
-        <div class="row" id="usageDetailStats"></div>
-        <p class="muted" id="usageDetailNote"></p>
-        <h3 style="margin-top:16px">الاستخدام على مدار الساعات</h3>
-        <div class="wk" id="usageHourly" style="height:100px"></div>
-        <div class="row muted" style="justify-content:space-between;font-size:11px"><span>12 ص</span><span>6 ص</span><span>12 ظ</span><span>6 م</span><span>11 م</span></div>
-        <h3 style="margin-top:16px">محاولات فتح تطبيقات مقفولة</h3>
-        <div id="usageBlocked" class="muted"></div>
-      </div>
-      <div class="card">
-        <h3>أكتر التطبيقات النهارده</h3>
-        <div id="usageTop" class="muted">جارٍ التحميل…</div>
-      </div>
-      <div class="card">
-        <h3>حدود الوقت اليومية</h3>
-        <p class="muted">الحد بيظهر لصاحب الجهاز جوه التطبيق مع الوقت المتبقي. التطبيق بيقفل لما الحد يخلص (لو خدمة إمكانية الوصول شغالة على الجهاز).</p>
-        <div id="limitsList" class="muted"></div>
-        <label>التطبيق</label>
-        <select id="limitAppSel"></select>
-        <label>الحد اليومي (بالدقايق)</label>
-        <input id="limitMinutes" type="number" min="1" max="1440" value="60" inputmode="numeric">
-        <button class="big" id="limitAddBtn" type="button" style="margin-top:12px">حفظ الحد</button>
-      </div>
-      <div class="card">
-        <h3>مقارنة الأجهزة النهارده</h3>
-        <div id="usageCompare" class="muted"></div>
-      </div>
-    </section>
-
-    <section id="dtab-rules" class="hidden">
-      <div class="card" id="modesCard">
-        <h3>أوضاع جاهزة</h3>
-        <p class="muted">اختاري وضع، واختاري التطبيقات اللي تتمنع فيه، وهو يتفعل بضغطة ويتطفى بضغطة. الأوضاع بتتطبق بنفس مواعيد القواعد.</p>
-        <div id="modesBox" class="muted"></div>
-      </div>
-      <div class="card">
-        <h3>القواعد الثابتة</h3>
-        <p class="muted">«ممنوع دايمًا» يعني التطبيق مقفول على طول، والجدول يعني القفل في أوقات معينة بس.</p>
-        <div id="rulesList" class="muted">جارٍ التحميل…</div>
-        <h3 style="margin-top:18px">قاعدة جديدة</h3>
-        <label>التطبيق</label>
-        <select id="ruleAppSel"></select>
-        <label>النوع</label>
-        <select id="ruleKind"><option value="block">ممنوع دايمًا</option><option value="schedule">ممنوع في أوقات معينة</option><option value="allow">مسموح دايمًا</option></select>
-        <div id="schedBox" class="hidden">
-          <div class="row">
-            <div class="grow"><label>من</label><input type="time" id="schedStart" value="22:00"></div>
-            <div class="grow"><label>لحد</label><input type="time" id="schedEnd" value="07:00"></div>
+    <main class="content">
+      <!-- Home -->
+      <section id="page-home" data-page>
+        <div class="hero">
+          <img src="/avatar.png" alt="" width="84" height="84">
+          <div class="grow" style="position:relative;z-index:1">
+            <h2 id="greet">صباح الخير 👋</h2>
+            <p id="heroText">ابدأ جلسة تركيز ووقّف التطبيقات المشتتة لحد ما تخلص شغلك.</p>
           </div>
-          <label>الأيام (يوم بداية القفل)</label>
-          <div class="daysrow" id="daysRow"></div>
+          <button class="btn btn-primary btn-lg" type="button" data-action="focus-pick" style="position:relative;z-index:1">ابدأ جلسة تركيز</button>
         </div>
-        <div style="margin-top:12px"><button id="ruleAddBtn" type="button">إضافة القاعدة</button></div>
-      </div>
-    </section>
+        <div class="grid grid-4" style="margin-top:var(--s4)" id="kpis"></div>
+        <div class="grid grid-2" style="margin-top:var(--s4)">
+          <div class="card">
+            <div class="card-head"><div><h3>أكتر التطبيقات استهلاكًا النهارده</h3><p class="muted">على كل أجهزتك</p></div></div>
+            <div id="homeTop"><div class="skel"></div><div class="skel" style="margin-top:12px;width:70%"></div></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h3>حالة الأجهزة</h3><p class="muted">آخر ظهور لكل جهاز</p></div>
+              <button class="btn btn-secondary btn-sm" type="button" data-action="pair">＋ ربط جهاز</button></div>
+            <div id="homeDevices" class="list"></div>
+          </div>
+        </div>
+      </section>
 
-    <section id="dtab-commands" class="hidden">
-      <div class="card">
-        <h3>آخر الأوامر</h3>
-        <div id="cmdList" class="muted">جارٍ التحميل…</div>
-      </div>
-    </section>
+      <!-- Devices -->
+      <section id="page-devices" data-page class="hidden">
+        <div class="page-head">
+          <div><h2>الأجهزة</h2><p class="muted">الأجهزة المربوطة بحسابك. كل جهاز بيتربط بموافقة صاحبه.</p></div>
+          <button class="btn btn-primary" id="pairBtn" type="button" data-action="pair"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>ربط جهاز جديد</button>
+        </div>
+        <div id="deviceList" class="grid grid-2"></div>
+      </section>
+
+      <!-- Activity -->
+      <section id="page-activity" data-page class="hidden">
+        <div class="page-head">
+          <div><h2>سجل النشاط</h2><p class="muted">كل أمر واتصال وتغيير — سجل كامل للشفافية.</p></div>
+          <select class="input" id="actFilter" style="width:auto;min-width:180px" aria-label="تصفية حسب الجهاز"><option value="">كل الأجهزة</option></select>
+        </div>
+        <div class="card"><div id="activity"><div class="skel"></div></div></div>
+      </section>
+
+      <!-- Settings -->
+      <section id="page-settings" data-page class="hidden">
+        <div class="page-head"><div><h2>الإعدادات</h2><p class="muted">الحساب والمظهر والتنبيهات.</p></div></div>
+        <div class="card">
+          <h3>الحساب</h3>
+          <div class="setting"><div><div id="accountEmail" class="ltr" style="text-align:right"></div><div class="muted small">مسجّل الدخول حاليًا</div></div>
+            <button class="btn btn-danger btn-sm" id="logoutBtn" type="button">تسجيل الخروج</button></div>
+        </div>
+        <div class="card">
+          <h3>المظهر</h3>
+          <div class="setting"><span>الوضع</span>
+            <div class="seg" id="themeSeg"><button type="button" data-theme-set="system">تلقائي</button><button type="button" data-theme-set="light">فاتح</button><button type="button" data-theme-set="dark">غامق</button></div></div>
+        </div>
+        <div class="card">
+          <h3>التنبيهات</h3>
+          <div class="setting"><div><div>تنبيه عند فصل جهاز أو فشل أمر</div><div class="muted small">بتشتغل واللوحة مفتوحة أو مثبّتة كتطبيق.</div></div>
+            <label class="switch"><input type="checkbox" id="notifySwitch" aria-label="تفعيل التنبيهات"><span></span></label></div>
+          <div class="setting"><label for="offlineMins">اعتبر الجهاز فاصل بعد (بالدقايق)</label>
+            <input class="input" id="offlineMins" type="number" min="1" max="240" value="10" style="width:100px"></div>
+          <button class="btn btn-secondary hidden" id="installBtn" type="button" style="margin-top:var(--s3)">تثبيت اللوحة كتطبيق</button>
+        </div>
+        <div class="card">
+          <details id="advDetails">
+            <summary style="cursor:pointer;font-weight:600">متقدم: الربط اليدوي بالتوكن</summary>
+            <p class="muted" style="margin-top:var(--s2)">للحالات الخاصة بس. الطريقة الموصى بيها هي «ربط جهاز جديد» بالكود.</p>
+            <div class="grid grid-2">
+              <label class="field"><span>اسم الجهاز</span><input class="input" id="advDevName" placeholder="مثال: لابتوب الشغل" maxlength="60"></label>
+              <label class="field"><span>النوع</span><select class="input" id="advDevPlatform"><option value="android">أندرويد (موبايل / تابلت)</option><option value="windows">ويندوز</option></select></label>
+            </div>
+            <button class="btn btn-secondary" id="advAddBtn" type="button" style="margin-top:var(--s3)">تسجيل الجهاز يدويًا</button>
+            <div id="advTokens"></div>
+          </details>
+        </div>
+        <p class="muted small" style="text-align:center;margin-top:var(--s5)">ControlMe · <span id="verText">v1.0</span></p>
+      </section>
+
+      <!-- Device page -->
+      <section id="devicePage" class="hidden">
+        <button class="btn btn-ghost btn-sm backbtn" id="backBtn" type="button">→ كل الأجهزة</button>
+        <div class="card">
+          <div class="row between">
+            <div class="row" style="gap:var(--s3)">
+              <div class="li" style="padding:0;border:0"><div class="ic" id="dpIcon"></div></div>
+              <div><h2 id="dpName" style="font-size:20px"></h2><p class="muted" id="dpMeta"></p></div>
+            </div>
+            <span class="badge" id="dpStatus">غير متصل</span>
+          </div>
+          <div class="alert warn hidden" id="dpOffline" style="margin-top:var(--s4)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg><span>الجهاز مش متصل دلوقتي. الأوامر هتستنى لحد ما يرجع (لمدة ٥ دقايق). اتأكد إن تطبيق ControlMe شغال والنت شغال على الجهاز.</span></div>
+        </div>
+        <div class="seg" id="dtabs" role="tablist" style="margin:var(--s4) 0">
+          <button data-dtab="overview" class="active" type="button" role="tab">نظرة عامة</button>
+          <button data-dtab="focus" type="button" role="tab">التركيز</button>
+          <button data-dtab="usage" type="button" role="tab">الاستخدام</button>
+          <button data-dtab="apps" type="button" role="tab">التطبيقات</button>
+          <button data-dtab="commands" type="button" role="tab">الأوامر</button>
+        </div>
+
+        <section id="dtab-overview">
+          <div id="focusLive"></div>
+          <div class="card">
+            <div class="card-head"><div><h3>أوامر سريعة</h3><p class="muted">كل أمر بيتنفذ بعد ما الجهاز يأكده — مفيش نجاح وهمي.</p></div></div>
+            <div class="quick" id="quickGrid"></div>
+            <p class="muted small" id="lastCmd" style="margin-top:var(--s3)"></p>
+          </div>
+          <div class="card" id="screenCard">
+            <div class="card-head"><div><h3>شاشة الجهاز</h3><p class="muted" id="screenHint">لقطة الشاشة والمشاركة محتاجين موافقة صاحب الجهاز من إعدادات التطبيق عنده.</p></div>
+              <button class="btn btn-secondary btn-sm hidden" id="stopShareBtn" type="button">إيقاف المشاركة</button></div>
+            <img id="screenImg" class="screen-img hidden" alt="شاشة الجهاز">
+            <p class="muted small" id="screenTime"></p>
+          </div>
+          <div class="card">
+            <div class="row between"><div><h3>حذف الجهاز</h3><p class="muted">بيشيل الجهاز من حسابك مع أوامره وقواعده وسجله.</p></div>
+            <button class="btn btn-danger" id="delDevBtn" type="button">حذف الجهاز</button></div>
+          </div>
+        </section>
+
+        <section id="dtab-focus" class="hidden">
+          <div class="card" id="focusCard">
+            <div class="card-head"><div><h3>جلسة تركيز</h3><p class="muted">اختار المدة والتطبيقات اللي بتشتتك — هتقف على الجهاز لحد ما الجلسة تخلص.</p></div></div>
+            <div class="chips" id="focusDur" role="group" aria-label="مدة الجلسة">
+              <button class="chip" type="button" data-min="25" aria-pressed="true">٢٥ دقيقة</button>
+              <button class="chip" type="button" data-min="50" aria-pressed="false">٥٠ دقيقة</button>
+              <button class="chip" type="button" data-min="90" aria-pressed="false">٩٠ دقيقة</button>
+              <button class="chip" type="button" data-min="120" aria-pressed="false">ساعتين</button>
+            </div>
+            <div id="focusApps"></div>
+            <button class="btn btn-primary btn-lg btn-block" id="focusStart" type="button" style="margin-top:var(--s4)">ابدأ التركيز</button>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h3>أوضاع التركيز المجدولة</h3><p class="muted">بتتفعّل لوحدها في مواعيدها كل يوم. اختار التطبيقات وفعّل الوضع بضغطة.</p></div></div>
+            <div class="grid grid-2" id="modesBox"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h3>قواعد التطبيقات</h3><p class="muted">«موقوف دايمًا» أو «موقوف في مواعيد معينة».</p></div></div>
+            <div id="rulesList"></div>
+            <h3 style="margin-top:var(--s5)">قاعدة جديدة</h3>
+            <div class="grid grid-2">
+              <label class="field"><span>التطبيق</span><select class="input" id="ruleAppSel"></select></label>
+              <label class="field"><span>النوع</span><select class="input" id="ruleKind"><option value="block">موقوف دايمًا</option><option value="schedule">موقوف في مواعيد معينة</option><option value="allow">مسموح دايمًا</option></select></label>
+            </div>
+            <div id="schedBox" class="hidden">
+              <div class="grid grid-2">
+                <label class="field"><span>من</span><input class="input" type="time" id="schedStart" value="09:00"></label>
+                <label class="field"><span>لحد</span><input class="input" type="time" id="schedEnd" value="17:00"></label>
+              </div>
+              <div class="field"><span>الأيام (يوم بداية الفترة)</span><div class="days" id="daysRow"></div></div>
+            </div>
+            <button class="btn btn-primary" id="ruleAddBtn" type="button" style="margin-top:var(--s4)">إضافة القاعدة</button>
+          </div>
+        </section>
+
+        <section id="dtab-usage" class="hidden">
+          <div id="usageAlerts" class="stack"></div>
+          <div class="grid grid-4" id="usageStats" style="margin-bottom:var(--s4)"></div>
+          <div class="card">
+            <div class="card-head"><div><h3>آخر ٧ أيام</h3><p class="muted" id="usageNote"></p></div></div>
+            <div class="chart" id="usageWeek"></div>
+          </div>
+          <div class="grid grid-2" style="margin-top:var(--s4)">
+            <div class="card"><h3>أكتر التطبيقات النهارده</h3><div id="usageTop" style="margin-top:var(--s2)"></div></div>
+            <div class="card"><h3>على مدار اليوم</h3><p class="muted small" id="usageDetailNote"></p>
+              <div class="chart h24" id="usageHourly"></div>
+              <div class="row between muted small" style="margin-top:4px"><span>١٢ ص</span><span>٦ ص</span><span>١٢ ظ</span><span>٦ م</span><span>١١ م</span></div>
+              <h3 style="margin-top:var(--s5)">محاولات فتح تطبيقات موقوفة</h3><div id="usageBlocked" class="muted" style="margin-top:var(--s2)"></div>
+            </div>
+          </div>
+          <div class="card" style="margin-top:var(--s4)">
+            <div class="card-head"><div><h3>حدود الوقت اليومية</h3><p class="muted">التطبيق بيقف لما يوصل للحد، وصاحب الجهاز بيشوف الوقت المتبقي.</p></div></div>
+            <div id="limitsList"></div>
+            <div class="grid grid-2" style="align-items:end">
+              <label class="field"><span>التطبيق</span><select class="input" id="limitAppSel"></select></label>
+              <label class="field"><span>الحد اليومي (دقيقة)</span><input class="input" id="limitMinutes" type="number" min="1" max="1440" value="60" inputmode="numeric"></label>
+            </div>
+            <button class="btn btn-primary" id="limitAddBtn" type="button" style="margin-top:var(--s4)">حفظ الحد</button>
+          </div>
+          <div class="card"><h3>مقارنة الأجهزة النهارده</h3><div id="usageCompare" style="margin-top:var(--s2)"></div></div>
+        </section>
+
+        <section id="dtab-apps" class="hidden">
+          <div class="card">
+            <div class="card-head"><div><h3>تطبيقات الجهاز</h3><p class="muted" id="appsHint">القائمة بتيجي من الجهاز نفسه.</p></div>
+              <button class="btn btn-secondary btn-sm" id="appsRefreshBtn" type="button">تحديث القائمة</button></div>
+            <input class="input" id="appsSearch" type="search" placeholder="ابحث عن تطبيق…" aria-label="بحث في التطبيقات">
+            <div id="appsList" style="margin-top:var(--s2)"></div>
+          </div>
+        </section>
+
+        <section id="dtab-commands" class="hidden">
+          <div class="card"><div class="card-head"><div><h3>آخر الأوامر</h3><p class="muted">الأمر «منتظر» ممكن يتلغي قبل ما الجهاز يستلمه.</p></div></div><div id="cmdList"></div></div>
+        </section>
+      </section>
+    </main>
   </div>
-</main>
+  <nav class="mobnav" id="mobNav" aria-label="القائمة"></nav>
+</div>
 
-<nav id="tabbar" class="hidden">
-  <button data-tab="devices" class="active" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/></svg>الأجهزة</button>
-  <button data-tab="activity" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 3"/></svg>السجل</button>
-  <button data-tab="settings" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14.2 3h-4L9.8 5.7a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5.4 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2l.4 2.7h4l.4-2.7a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>الإعدادات</button>
-</nav>
-
-<div id="toasts"></div>
-<div id="modalWrap"><div id="modal"></div></div>
+<div id="toasts" aria-live="polite" role="status"></div>
+<div id="modalWrap" aria-hidden="true"><div id="modal" role="dialog" aria-modal="true" tabindex="-1"></div></div>
 
 <script>
+"use strict";
+const APP_VERSION = "1.0.0";
 const SUPABASE_URL = "https://jjkuuxllwidurqenbnix.supabase.co";
 const ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impqa3V1eGxsd2lkdXJxZW5ibml4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NTYyOTUsImV4cCI6MjExMjMzMjI5NX0.J4asOyJfwLhvChoNTOd-rqkUxbGpaFJ0wSRq4o4h4EI";
 
-let session = null, authMode = "signin", devices = [], pollTimer = null;
-let currentDeviceId = null, currentDTab = "overview";
-const appsCache = {};   // deviceId -> {apps:[], pendingCmdId:null, fetchedAt}
-const shownTokens = {};
-let pairWatch = null;   // {knownIds:Set, timer}
+let session = null, authMode = "signin", devices = [], devicesLoaded = false, pollTimer = null;
+let currentPage = "home", currentDeviceId = null, currentDTab = "overview";
+const appsCache = {}, rulesCache = {}, shownTokens = {};
+let pairWatch = null;
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const enc = encodeURIComponent;
+/** Write HTML only when it changed: polling re-renders must not wipe a
+ *  half-filled form, a checked box or an open select. */
+function setHTML(el, html){ if (typeof el === "string") el = $(el); if (el && el._h !== html){ el.innerHTML = html; el._h = html; } }
+const nf = new Intl.NumberFormat("ar-EG");
 
-// ---------- theme ----------
-function applyTheme(t){
-  document.documentElement.dataset.theme = t;
-  localStorage.setItem("cm_theme", t);
-  $("themeSwitch").checked = t === "dark";
+// ---------------- icons ----------------
+const I = {
+  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>',
+  devices:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="14" height="11" rx="2"/><rect x="15" y="8" width="7" height="13" rx="1.5"/><path d="M6 19h6"/></svg>',
+  activity:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 8L9 4l-3 8H2"/></svg>',
+  settings:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>',
+  laptop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>',
+  ping:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.5a7 7 0 0 1 14 0"/><path d="M8.5 15.5a3.5 3.5 0 0 1 7 0"/><path d="M12 19h.01"/></svg>',
+  lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  homeBtn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>',
+  back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l6 6-6 6"/><path d="M21 12H8a5 5 0 0 0 0 10h1"/></svg>',
+  shot:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l1.5-3h5L16 7"/></svg>',
+  share:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+  clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg>',
+  target:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
+  wifi:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M12 20h.01"/></svg>',
+  info:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>',
+  warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
+  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>',
+};
+const platformIcon = (p) => p === "windows" ? I.laptop : I.phone;
+const platformName = (p) => p === "windows" ? "ويندوز" : "أندرويد";
+
+// ---------------- theme ----------------
+function resolvedTheme(pref){ return pref === "system" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : pref; }
+function applyTheme(pref){
+  localStorage.setItem("cm_theme", pref);
+  document.documentElement.dataset.theme = resolvedTheme(pref);
+  document.querySelectorAll("[data-theme-set]").forEach(b => b.classList.toggle("active", b.dataset.themeSet === pref));
 }
-applyTheme(localStorage.getItem("cm_theme") || "dark");
-$("themeBtn").onclick = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
-$("themeSwitch").onchange = (e) => applyTheme(e.target.checked ? "dark" : "light");
+applyTheme(localStorage.getItem("cm_theme") || "system");
+matchMedia("(prefers-color-scheme: light)").addEventListener?.("change", () => { if ((localStorage.getItem("cm_theme")||"system") === "system") applyTheme("system"); });
+const toggleTheme = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+$("themeBtn").onclick = toggleTheme; $("themeBtnM").onclick = toggleTheme;
+document.querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => applyTheme(b.dataset.themeSet));
 
-// ---------- toast + modal (no alert/confirm/prompt) ----------
-function toast(text, bad=false){
+// ---------------- toast + modal ----------------
+function toast(text, kind = ""){
+  if (kind === true) kind = "bad";
   const el = document.createElement("div");
-  el.className = "toast" + (bad ? " bad" : "");
+  el.className = "toast " + kind;
   el.textContent = text;
   $("toasts").appendChild(el);
-  setTimeout(() => el.remove(), 4500);
+  while ($("toasts").children.length > 4) $("toasts").firstChild.remove();
+  setTimeout(() => el.remove(), kind === "bad" ? 7000 : 4500);
 }
-function openModal(html){ $("modal").innerHTML = html; $("modalWrap").classList.add("open"); }
-function closeModal(){ $("modalWrap").classList.remove("open"); $("modal").innerHTML = ""; stopQr(); }
+let lastFocus = null;
+function openModal(html){
+  lastFocus = document.activeElement;
+  $("modal").innerHTML = html;
+  $("modalWrap").classList.add("open"); $("modalWrap").setAttribute("aria-hidden","false");
+  const f = $("modal").querySelector("input,select,button"); (f || $("modal")).focus();
+}
+function closeModal(){
+  $("modalWrap").classList.remove("open"); $("modalWrap").setAttribute("aria-hidden","true");
+  $("modal").innerHTML = ""; stopQr();
+  if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+}
 $("modalWrap").addEventListener("click", (e) => { if (e.target === $("modalWrap")) closeModal(); });
-function confirmModal(title, text, okLabel, onOk){
-  openModal(`<h3>${esc(title)}</h3><p class="muted">${esc(text)}</p>
-    <div class="row" style="margin-top:14px"><button class="danger grow" id="mOk" type="button">${esc(okLabel)}</button>
-    <button class="secondary grow" id="mCancel" type="button">إلغاء</button></div>`);
+document.addEventListener("keydown", (e) => {
+  if (!$("modalWrap").classList.contains("open")) return;
+  if (e.key === "Escape"){ e.preventDefault(); if (pairWatch) stopPairWatch(); closeModal(); }
+  if (e.key === "Tab"){ // keep focus inside the dialog
+    const f = [...$("modal").querySelectorAll("button,input,select,a[href],[tabindex]:not([tabindex='-1'])")].filter(x => !x.disabled && x.offsetParent);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length-1];
+    if (e.shiftKey && document.activeElement === first){ e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
+  }
+});
+function confirmModal(title, text, okLabel, onOk, danger = true){
+  openModal(`<h3>${esc(title)}</h3><p class="muted" style="margin-top:6px">${esc(text)}</p>
+    <div class="modal-actions"><button class="btn ${danger ? "btn-danger" : "btn-primary"}" id="mOk" type="button">${esc(okLabel)}</button>
+    <button class="btn btn-secondary" id="mCancel" type="button">إلغاء</button></div>`);
   $("mCancel").onclick = closeModal;
   $("mOk").onclick = () => { closeModal(); onOk(); };
 }
+async function withBusy(btn, fn){
+  if (!btn || btn.disabled) return;
+  btn.disabled = true; btn.classList.add("loading");
+  try { return await fn(); } finally { btn.disabled = false; btn.classList.remove("loading"); }
+}
 
-// ---------- api ----------
-async function api(path, {method="GET", body=null, auth=true, prefer=null} = {}){
+// ---------------- api ----------------
+let refreshing = null;
+async function api(path, {method="GET", body=null, auth=true, prefer=null, retry=true} = {}){
   const headers = {"apikey": ANON_KEY, "Content-Type": "application/json"};
   if (prefer) headers["Prefer"] = prefer;
   headers["Authorization"] = "Bearer " + (auth && session ? session.access_token : ANON_KEY);
-  const res = await fetch(SUPABASE_URL + path, {method, headers, body: body ? JSON.stringify(body) : undefined});
+  let res;
+  try { res = await fetch(SUPABASE_URL + path, {method, headers, body: body ? JSON.stringify(body) : undefined}); }
+  catch { return {status: 0, ok: false, data: {error: "network"}}; }
   const text = await res.text();
   let data = null; try { data = text ? JSON.parse(text) : null; } catch {}
-  if (res.status === 401 && session && !path.startsWith("/auth/v1/token")){
-    if (await refreshSession()) return api(path, {method, body, auth, prefer});
+  if (res.status === 401 && auth && session && retry && !path.startsWith("/auth/v1/")){
+    if (await refreshSession()) return api(path, {method, body, auth, prefer, retry:false});
+    sessionExpired(); return {status: 401, ok: false, data};
   }
   return {status: res.status, ok: res.ok, data};
 }
-async function refreshSession(){
-  if (!session?.refresh_token) return false;
-  const r = await api("/auth/v1/token?grant_type=refresh_token", {method:"POST", auth:false, body:{refresh_token: session.refresh_token}});
-  if (r.ok && r.data?.access_token){ setSession(r.data); return true; }
-  return false;
+function refreshSession(){
+  if (!session?.refresh_token) return Promise.resolve(false);
+  // one refresh at a time even when several polls hit 401 together
+  refreshing ??= api("/auth/v1/token?grant_type=refresh_token", {method:"POST", auth:false, body:{refresh_token: session.refresh_token}})
+    .then(r => { if (r.ok && r.data?.access_token){ setSession(r.data); return true; } return false; })
+    .finally(() => { refreshing = null; });
+  return refreshing;
 }
 function setSession(data){
   session = {access_token: data.access_token, refresh_token: data.refresh_token, user: data.user};
   localStorage.setItem("cm_session", JSON.stringify(session));
 }
 function clearSession(){ session = null; localStorage.removeItem("cm_session"); }
+function sessionExpired(){
+  if (!session) return;
+  clearSession(); leaveApp();
+  showAuthMsg("انتهت الجلسة. سجّل الدخول تاني من فضلك.");
+}
+const errText = (r) => r.status === 0 ? "مفيش اتصال بالإنترنت" : (r.data?.error || r.data?.message || ("HTTP " + r.status));
 
 async function checkConn(){
-  try{
-    const res = await fetch(SUPABASE_URL + "/auth/v1/health", {headers: {"apikey": ANON_KEY}});
-    $("connDot").className = "dot" + (res.ok ? " on" : "");
-    $("connText").textContent = res.ok ? "متصل بالخادم" : "الخادم مش بيرد";
-  }catch{ $("connDot").className = "dot"; $("connText").textContent = "مش قادر أوصل للخادم"; }
+  let ok = false;
+  try { ok = (await fetch(SUPABASE_URL + "/auth/v1/health", {headers: {"apikey": ANON_KEY}})).ok; } catch {}
+  for (const id of ["connDot","connDotM"]) $(id).className = "dot" + (ok ? " on" : "");
+  $("connText").textContent = ok ? "متصل بالخادم" : "الخادم مش متاح";
+  $("connDotM").title = $("connText").textContent;
 }
 
-// ---------- auth ----------
-function showMsg(id, text, ok=false){ const el=$(id); el.textContent=text; el.style.display="block"; el.className="msg"+(ok?" ok":""); }
+// ---------------- auth ----------------
+function showAuthMsg(text, ok=false){ const el = $("authMsg"); el.textContent = text; el.className = "alert " + (ok ? "ok" : "bad"); }
+function hideAuthMsg(){ $("authMsg").className = "alert bad hidden"; }
 $("tabSignin").onclick = () => setAuthMode("signin");
 $("tabSignup").onclick = () => setAuthMode("signup");
 function setAuthMode(m){
   authMode = m;
-  $("tabSignin").classList.toggle("active", m==="signin");
-  $("tabSignup").classList.toggle("active", m==="signup");
-  $("authTitle").textContent = m==="signin" ? "تسجيل الدخول" : "إنشاء حساب";
+  $("tabSignin").classList.toggle("active", m==="signin"); $("tabSignin").setAttribute("aria-selected", m==="signin");
+  $("tabSignup").classList.toggle("active", m==="signup"); $("tabSignup").setAttribute("aria-selected", m==="signup");
+  $("authTitle").textContent = m==="signin" ? "أهلاً بيك من تاني" : "ابدأ مع ControlMe";
+  $("authSub").textContent = m==="signin" ? "سجّل الدخول عشان تدير أجهزتك وجلسات تركيزك." : "أنشئ حساب مجاني في أقل من دقيقة.";
   $("authBtn").textContent = m==="signin" ? "تسجيل الدخول" : "إنشاء الحساب";
-  $("authMsg").style.display = "none";
+  $("password").autocomplete = m==="signin" ? "current-password" : "new-password";
+  $("pwHint").classList.toggle("hidden", m==="signin");
+  $("forgotBtn").classList.toggle("hidden", m!=="signin");
+  hideAuthMsg();
 }
-$("authBtn").onclick = async () => {
+$("pwToggle").onclick = () => {
+  const p = $("password"); const show = p.type === "password";
+  p.type = show ? "text" : "password";
+  $("pwToggle").setAttribute("aria-label", show ? "إخفاء كلمة السر" : "إظهار كلمة السر");
+};
+$("authForm").onsubmit = async (e) => {
+  e.preventDefault();
   const email = $("email").value.trim(), password = $("password").value;
-  if (!email || !password){ showMsg("authMsg", "اكتبي البريد وكلمة السر الأول."); return; }
-  $("authBtn").disabled = true;
-  try{
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ showAuthMsg("اكتب بريد إلكتروني صحيح."); $("email").focus(); return; }
+  if (password.length < 6){ showAuthMsg("كلمة السر لازم تكون ٦ حروف على الأقل."); $("password").focus(); return; }
+  hideAuthMsg();
+  await withBusy($("authBtn"), async () => {
     const path = authMode==="signin" ? "/auth/v1/token?grant_type=password" : "/auth/v1/signup";
     const r = await api(path, {method:"POST", auth:false, body:{email, password}});
     if (r.ok && r.data?.access_token){ setSession(r.data); enterApp(); }
-    else if (r.ok){ showMsg("authMsg", "الحساب اتعمل. سجلي دخولك دلوقتي من تبويب «دخول».", true); setAuthMode("signin"); }
+    else if (r.ok){ showAuthMsg("تم إنشاء الحساب. افتح رسالة التأكيد على بريدك لو وصلتك، وبعدين سجّل الدخول.", true); setAuthMode("signin"); }
     else {
-      const m = r.data?.msg || r.data?.message || r.data?.error_description || "";
-      showMsg("authMsg", m.includes("Invalid login") ? "البريد أو كلمة السر مش صح." :
-        m.includes("already registered") ? "البريد ده مسجل قبل كده — سجلي دخولك من تبويب «دخول»." :
+      const m = r.data?.msg || r.data?.message || r.data?.error_description || r.data?.error || "";
+      showAuthMsg(r.status === 0 ? "مش قادرين نوصل للخادم. اتأكد من الإنترنت وجرّب تاني." :
+        /invalid login/i.test(m) ? "البريد أو كلمة السر غلط." :
+        /not confirmed/i.test(m) ? "لازم تأكد بريدك الأول من الرسالة اللي وصلتك." :
+        /already registered|already been registered/i.test(m) ? "البريد ده عنده حساب بالفعل — سجّل الدخول." :
+        /rate limit|too many/i.test(m) ? "محاولات كتير. استنى دقيقة وجرّب تاني." :
         ("حصل خطأ: " + (m || ("HTTP " + r.status))));
     }
-  }catch{ showMsg("authMsg", "مش قادر أوصل للخادم من المتصفح ده. تأكدي إن النت شغال وجرّبي تاني."); }
-  $("authBtn").disabled = false;
+  });
 };
-$("logoutBtn").onclick = () => { clearSession(); location.reload(); };
-
-function enterApp(){
-  $("authCard").classList.add("hidden");
-  $("app").classList.remove("hidden");
-  $("tabbar").classList.remove("hidden");
-  $("accountEmail").textContent = "حسابك: " + (session.user?.email || "");
-  loadAll();
-  if (pollTimer) clearInterval(pollTimer);
-  pollTimer = setInterval(loadAll, 5000);
-}
-
-// ---------- main tabs ----------
-document.querySelectorAll("#tabbar button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("#tabbar button").forEach(x => x.classList.toggle("active", x === b));
-  ["devices","activity","settings"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
-  $("devicePage").classList.add("hidden");
-  $("app").classList.remove("hidden");
-  currentDeviceId = null;
+$("forgotBtn").onclick = async () => {
+  const email = $("email").value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ showAuthMsg("اكتب بريدك الأول، وبعدين دوس «نسيت كلمة السر»."); $("email").focus(); return; }
+  await withBusy($("forgotBtn"), async () => {
+    const r = await api("/auth/v1/recover", {method:"POST", auth:false, body:{email}});
+    if (r.ok) showAuthMsg("لو البريد ده مسجّل، هيوصلك رابط لتغيير كلمة السر.", true);
+    else showAuthMsg("مقدرناش نبعت الرابط دلوقتي: " + errText(r));
+  });
+};
+$("logoutBtn").onclick = () => confirmModal("تسجيل الخروج", "هتحتاج تسجّل الدخول تاني على المتصفح ده.", "تسجيل الخروج", () => {
+  api("/auth/v1/logout", {method:"POST"}).catch(() => {});
+  clearSession(); leaveApp();
 });
 
-// ---------- pairing ----------
-$("pairBtn").onclick = () => {
-  openModal(`<h3>ربط جهاز جديد</h3>
-    <p class="muted">الخطوة ١ من ٣: نزّلي التطبيق على الجهاز</p>
-    <div style="text-align:center">
-      <img src="/download-qr.png" alt="QR" style="width:170px;height:170px;background:#fff;padding:8px;border-radius:12px">
-      <p class="muted">امسحي الـ QR بكاميرا الجهاز، أو افتحي صفحة التنزيل عليه:</p>
-      <a href="/download" target="_blank" rel="noopener"><button class="secondary" type="button" style="width:100%">صفحة تنزيل التطبيق</button></a>
-      <button class="grow" id="pairStep2" type="button" style="width:100%;margin-top:10px">التطبيق اتثبت — اكتب الكود</button>
+function enterApp(){
+  $("authView").classList.add("hidden");
+  $("appView").classList.remove("hidden");
+  $("accountEmail").textContent = session.user?.email || "";
+  const h = new Date().getHours();
+  $("greet").textContent = (h < 12 ? "صباح الخير" : "مساء الخير") + " 👋";
+  showPage("home");
+  loadAll();
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(() => { if (!document.hidden) loadAll(); }, 5000);
+}
+function leaveApp(){
+  if (pollTimer) clearInterval(pollTimer); pollTimer = null;
+  devices = []; devicesLoaded = false; currentDeviceId = null;
+  $("appView").classList.add("hidden"); $("authView").classList.remove("hidden");
+  setAuthMode("signin");
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && session) loadAll(); });
+
+// ---------------- navigation ----------------
+const PAGES = [["home","الرئيسية",I.home],["devices","الأجهزة",I.devices],["activity","السجل",I.activity],["settings","الإعدادات",I.settings]];
+const navHTML = PAGES.map(([k,l,ic]) => `<button type="button" data-nav="${k}">${ic}<span>${l}</span></button>`).join("");
+$("sideNav").innerHTML = navHTML; $("mobNav").innerHTML = navHTML;
+document.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => showPage(b.dataset.nav));
+function showPage(p){
+  currentPage = p; currentDeviceId = null;
+  document.querySelectorAll("[data-nav]").forEach(b => { const on = b.dataset.nav === p; b.classList.toggle("active", on); on ? b.setAttribute("aria-current","page") : b.removeAttribute("aria-current"); });
+  document.querySelectorAll("[data-page]").forEach(s => s.classList.toggle("hidden", s.id !== "page-" + p));
+  $("devicePage").classList.add("hidden");
+  window.scrollTo({top:0});
+  if (p === "activity") loadActivity();
+  if (p === "settings") renderAdvTokens();
+  if (p === "home") loadHome();
+}
+
+// Global click delegation for data-action buttons (no inline handlers:
+// device-supplied names must never be interpolated into JavaScript).
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-action]");
+  if (!el) return;
+  const a = el.dataset.action, d = el.dataset;
+  const actions = {
+    "pair": openPair,
+    "open-device": () => openDevice(d.id),
+    "send": () => sendCommand(d.type),
+    "app-cmd": () => appAction(d.app, d.type),
+    "temp-lock": () => tempLock(d.app, d.label),
+    "cancel-cmd": () => cancelCommand(d.id, el),
+    "del-rule": () => delRule(d.id),
+    "del-limit": () => delLimit(d.id),
+    "mode-on": () => modeOn(d.mode, el),
+    "mode-off": () => modeOff(d.mode, el),
+    "create-token": () => createToken(d.id, el),
+    "copy-token": () => copyText(shownTokens[d.id]),
+    "dismiss-token": () => dismissToken(d.id),
+    "revoke-token": () => revokeToken(d.device, d.id),
+    "focus-pick": focusPick,
+    "focus-stop": () => focusStop(d.id),
+    "goto-apps": () => setDTab("apps"),
+  };
+  if (actions[a]){ e.preventDefault(); actions[a](); }
+});
+async function copyText(t){
+  try { await navigator.clipboard.writeText(t); toast("اتنسخ ✓", "ok"); }
+  catch { toast("النسخ مش متاح هنا — حدد النص وانسخه يدويًا.", "bad"); }
+}
+
+// ---------------- time helpers ----------------
+function ago(iso){
+  if (!iso) return "لسه مظهرش";
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return "دلوقتي";
+  const m = Math.floor(s/60); if (m < 60) return `من ${nf.format(m)} دقيقة`;
+  const h = Math.floor(m/60); if (h < 24) return `من ${nf.format(h)} ساعة`;
+  return new Date(iso).toLocaleDateString("ar-EG", {day:"numeric", month:"short"});
+}
+const fmtTime = (iso) => new Date(iso).toLocaleTimeString("ar-EG", {hour:"numeric", minute:"2-digit"});
+const fmtDateTime = (iso) => new Date(iso).toLocaleString("ar-EG", {day:"numeric", month:"short", hour:"numeric", minute:"2-digit"});
+const dayStr = (offset=0) => { const d = new Date(Date.now() + offset*86400000); const p = n => String(n).padStart(2,"0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
+const fmtDur = (sec) => { sec = Math.round(sec||0); const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60); return h ? `${nf.format(h)} س ${nf.format(m)} د` : `${nf.format(m)} د`; };
+const isOnline = (d) => !!d.last_seen_at && (Date.now() - new Date(d.last_seen_at).getTime()) < 120000;
+const appColor = (k) => { let h = 0; for (const c of String(k)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 55% 48%)`; };
+const appAvatar = (label, key) => `<div class="av" style="background:${appColor(key)}">${esc((label || key || "?").trim().charAt(0).toUpperCase())}</div>`;
+
+// ---------------- data loading ----------------
+async function loadAll(){
+  if (!session) return;
+  const r = await api("/rest/v1/devices?select=*&order=created_at.asc");
+  if (r.ok){
+    devices = r.data || []; devicesLoaded = true;
+    renderDeviceList(); renderHomeDevices(); renderKpis();
+    checkPairWatch(); checkDeviceAlerts(); fillActFilter();
+    if (currentDeviceId){
+      const d = devices.find(x => x.id === currentDeviceId);
+      if (!d){ toast("الجهاز ده اتشال من الحساب.", "bad"); showPage("devices"); }
+      else {
+        updateDeviceHeader(d); pollAppsCommand();
+        if (currentDTab === "commands" || currentDTab === "overview") loadCommands();
+        if (currentDTab === "focus") loadRules();
+        if (currentDTab === "overview") renderFocusLive();
+      }
+    }
+    if (currentPage === "settings" && !currentDeviceId) renderAdvTokens(false);
+  }
+  if (currentPage === "activity" && !currentDeviceId) loadActivity();
+  if (currentPage === "home" && !currentDeviceId) loadHome();
+}
+
+// ---------------- home ----------------
+let homeUsage = {rows: null, stats: null};
+let homeLoadedAt = 0;
+async function loadHome(){
+  if (Date.now() - homeLoadedAt < 30000 && homeUsage.rows) { renderHome(); return; }
+  homeLoadedAt = Date.now();
+  const today = dayStr(0);
+  const [u, s] = await Promise.all([
+    api(`/rest/v1/usage_daily?select=device_id,app_key,app_label,seconds&day=eq.${today}&limit=5000`),
+    api(`/rest/v1/usage_day_stats?select=device_id,blocked,unlocks&day=eq.${today}`),
+  ]);
+  homeUsage = {rows: u.ok ? (u.data||[]) : [], stats: s.ok ? (s.data||[]) : [], missing: !u.ok};
+  renderHome();
+}
+function renderHome(){ renderKpis(); renderHomeTop(); renderHomeDevices(); }
+function renderKpis(){
+  const online = devices.filter(isOnline).length;
+  const rows = homeUsage.rows || [];
+  const total = rows.reduce((a,x) => a + x.seconds, 0);
+  const blocked = (homeUsage.stats||[]).reduce((a,x) => a + Object.values(x.blocked||{}).reduce((p,q)=>p+q,0), 0);
+  const focusing = Object.keys(focusSessions()).filter(k => focusSessions()[k].end > Date.now()).length;
+  const k = (ic, lbl, val, sub) => `<div class="kpi"><div class="lbl">${ic}${lbl}</div><div class="val">${val}</div><div class="sub">${sub}</div></div>`;
+  setHTML("kpis",
+    k(I.wifi, "أجهزة متصلة", `${nf.format(online)}<span class="muted" style="font-size:16px"> / ${nf.format(devices.length)}</span>`, devices.length ? "متصل = ظهر في آخر دقيقتين" : "لسه مفيش أجهزة") +
+    k(I.clock, "وقت الشاشة النهارده", homeUsage.rows ? fmtDur(total) : "—", "مجموع كل الأجهزة") +
+    k(I.shield, "تشتيت اتمنع", nf.format(blocked), "محاولات فتح تطبيقات موقوفة") +
+    k(I.target, "جلسات تركيز شغالة", nf.format(focusing), focusing ? "ركّز — إحنا مقفلين الباقي" : "ابدأ جلسة من فوق"));
+}
+function renderHomeTop(){
+  if (!homeUsage.rows){ return; }
+  if (homeUsage.missing){ setHTML("homeTop", `<p class="muted">بيانات الاستخدام مش متاحة لسه على الخادم.</p>`); return; }
+  const agg = {};
+  homeUsage.rows.forEach(x => { const a = agg[x.app_key] ??= {label: x.app_label || x.app_key, s: 0}; a.s += x.seconds; });
+  const top = Object.entries(agg).sort((a,b) => b[1].s - a[1].s).slice(0, 6);
+  const max = Math.max(1, ...top.map(t => t[1].s));
+  setHTML("homeTop", top.length ? top.map(([k,v]) => `<div class="urow"><div class="h"><span class="row" style="gap:8px"><span class="av-sm" style="background:${appColor(k)}">${esc((v.label||k).trim().charAt(0).toUpperCase())}</span>${esc(v.label)}</span><span>${fmtDur(v.s)}</span></div><div class="bar"><i style="width:${Math.round(v.s/max*100)}%"></i></div></div>`).join("")
+    : `<div class="empty" style="padding:var(--s5)"><p class="muted">مفيش استخدام متسجل النهارده لسه. الأرقام بتوصل من الأجهزة كل كام دقيقة.</p></div>`);
+}
+function renderHomeDevices(){
+  if (!devicesLoaded) return;
+  setHTML("homeDevices", devices.length ? devices.map(d => `
+    <div class="li" style="cursor:pointer" data-action="open-device" data-id="${esc(d.id)}">
+      <div class="ic">${platformIcon(d.platform)}</div>
+      <div class="grow"><div class="t">${esc(d.name)}</div><div class="s">${platformName(d.platform)} · ${esc(ago(d.last_seen_at))}</div></div>
+      <span class="badge ${isOnline(d) ? "ok" : ""}">${isOnline(d) ? "متصل" : "غير متصل"}</span>
+    </div>`).join("") : `<p class="muted">لسه مفيش أجهزة. اربط أول جهاز عشان تبدأ.</p>`);
+}
+
+// ---------------- device list ----------------
+function renderDeviceList(){
+  if (!devices.length){
+    setHTML("deviceList", `<div class="card" style="grid-column:1/-1"><div class="empty">
+      <div class="ic">${I.devices}</div><h3>لسه مفيش أجهزة مربوطة</h3>
+      <p class="muted">نزّل تطبيق ControlMe على الموبايل أو اللابتوب، هيظهر كود من ٦ أرقام، اكتبه هنا وصاحب الجهاز يوافق.</p>
+      <button class="btn btn-primary" type="button" data-action="pair">${I.plus}ربط أول جهاز</button></div></div>`);
+    return;
+  }
+  setHTML("deviceList", devices.map(d => {
+    const on = isOnline(d);
+    return `<div class="card device-card" data-action="open-device" data-id="${esc(d.id)}" tabindex="0" role="button" aria-label="${esc(d.name)}">
+      <div class="top"><div class="ic">${platformIcon(d.platform)}</div>
+        <div class="grow"><div class="name">${esc(d.name)}</div><div class="muted small">${platformName(d.platform)}${d.model ? " · " + esc(d.model) : ""}</div></div>
+        <span class="badge ${on ? "ok" : ""}">${on ? "متصل" : "غير متصل"}</span></div>
+      <div class="meta"><div>آخر ظهور<b>${esc(ago(d.last_seen_at))}</b></div><div>الإصدار<b class="ltr">${esc((d.agent_version || "—").replace(/^(android|windows)-/,""))}</b></div></div>
+    </div>`;
+  }).join(""));
+}
+document.addEventListener("keydown", (e) => {
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".device-card")){ e.preventDefault(); e.target.click(); }
+});
+
+// ---------------- activity ----------------
+const ACT_LABEL = {
+  device_paired:["اتربط جهاز جديد","ok"], "command.issued":["اتبعت أمر",""], command_created:["اتبعت أمر",""],
+  "command.delivered":["الجهاز استلم أمر",""], "command.executing":["أمر بيتنفذ",""], "command.success":["أمر اتنفذ بنجاح","ok"],
+  command_success:["أمر اتنفذ بنجاح","ok"], "command.failed":["أمر فشل","bad"], command_failed:["أمر فشل","bad"],
+  "command.expired":["أمر انتهت صلاحيته","warn"], "command.cancelled":["اتلغى أمر","warn"], block:["اتمنع تطبيق","warn"],
+};
+function fillActFilter(){
+  const sel = $("actFilter"), v = sel.value;
+  setHTML(sel, `<option value="">كل الأجهزة</option>` + devices.map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join(""));
+  sel.value = v;
+}
+$("actFilter").onchange = loadActivity;
+async function loadActivity(){
+  const f = $("actFilter").value;
+  const r = await api(`/rest/v1/activity_logs?select=*&order=created_at.desc&limit=50${f ? `&device_id=eq.${enc(f)}` : ""}`);
+  if (!r.ok){ setHTML("activity", `<div class="alert bad">${I.warn}<span>مقدرناش نجيب السجل دلوقتي (${esc(errText(r))}).</span></div>`); return; }
+  if (!r.data?.length){ setHTML("activity", `<div class="empty"><div class="ic">${I.activity}</div><h3>لسه مفيش نشاط</h3><p class="muted">أول ما تربط جهاز أو تبعت أمر هيظهر هنا.</p></div>`); return; }
+  const nameOf = (id) => devices.find(d => d.id === id)?.name || "—";
+  setHTML("activity", `<div class="list">` + r.data.map(a => {
+    const [lbl, k] = ACT_LABEL[a.action] || [a.action, ""];
+    const t = a.details?.type ? " · " + (CMD_LABEL[a.details.type] || a.details.type) : "";
+    return `<div class="li"><div class="ic">${k === "ok" ? I.shield : k === "bad" ? I.warn : I.activity}</div>
+      <div class="grow"><div class="t">${esc(lbl)}<span class="muted" style="font-weight:400">${esc(t)}</span></div><div class="s">${esc(nameOf(a.device_id))}${a.details?.error ? " · " + esc(a.details.error) : ""}</div></div>
+      <span class="muted small" title="${esc(new Date(a.created_at).toLocaleString("ar-EG"))}">${esc(fmtDateTime(a.created_at))}</span></div>`;
+  }).join("") + `</div>`);
+}
+
+// ---------------- pairing ----------------
+function openPair(){
+  openModal(`<h3>ربط جهاز جديد</h3><div class="steps"><i class="on"></i><i id="st2"></i><i id="st3"></i></div>
+    <div id="pairStep1">
+      <p class="muted">الخطوة ١: نزّل تطبيق ControlMe على الجهاز.</p>
+      <div style="text-align:center;margin-top:var(--s4)">
+        <img src="/download-qr.png" alt="QR لصفحة التنزيل" width="160" height="160" style="background:#fff;padding:8px;border-radius:12px">
+        <p class="muted small" style="margin-top:8px">امسح الكود بكاميرا الجهاز، أو افتح صفحة التنزيل عليه.</p>
+      </div>
+      <div class="modal-actions"><button class="btn btn-primary" id="pairStep2" type="button">التطبيق اتثبت — التالي</button>
+      <a class="btn btn-secondary" href="/download" target="_blank" rel="noopener">صفحة التنزيل</a></div>
     </div>
     <div id="pairStep2Box" class="hidden">
-    <p class="muted">الخطوة ٢ من ٣: افتحي تطبيق ControlMe على الجهاز، هيظهر كود من ٦ أرقام. اكتبيه هنا واكتبي اسم للجهاز. الخطوة ٣: الموافقة من الجهاز نفسه.</p>
-    <label>الكود</label>
-    <input id="pairCode" class="codeinput" inputmode="numeric" maxlength="6" placeholder="••••••">
-    <div style="margin-top:8px"><button class="secondary" id="qrBtn" type="button" style="width:100%">مسح QR بالكاميرا</button></div>
-    <video id="qrVideo" class="hidden" playsinline></video>
-    <label>اسم الجهاز</label>
-    <input id="pairName" placeholder="مثال: موبايل خطيبي">
-    <div class="row" style="margin-top:14px"><button class="grow" id="pairGo" type="button">ربط</button>
-    <button class="secondary grow" id="pairCancel" type="button">إلغاء</button></div>
+      <p class="muted">الخطوة ٢: افتح ControlMe على الجهاز هيظهر كود من ٦ أرقام. الخطوة ٣: صاحب الجهاز يوافق من عنده.</p>
+      <label class="field"><span>الكود</span><input class="input codeinput" id="pairCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"></label>
+      <button class="btn btn-ghost btn-sm" id="qrBtn" type="button" style="margin-top:6px">${I.shot}مسح QR بالكاميرا</button>
+      <video id="qrVideo" class="hidden" playsinline muted></video>
+      <label class="field"><span>اسم الجهاز</span><input class="input" id="pairName" maxlength="60" placeholder="مثال: لابتوب الشغل"></label>
+      <div class="modal-actions"><button class="btn btn-primary" id="pairGo" type="button">ربط الجهاز</button>
+      <button class="btn btn-secondary" id="pairCancel" type="button">إلغاء</button></div>
     </div>`);
-  $("pairStep2").onclick = () => { $("pairStep2Box").classList.remove("hidden"); $("pairStep2").classList.add("hidden"); };
+  $("pairStep2").onclick = () => { $("pairStep1").classList.add("hidden"); $("pairStep2Box").classList.remove("hidden"); $("st2").classList.add("on"); $("pairCode").focus(); };
   $("pairCancel").onclick = closeModal;
-  $("pairGo").onclick = doClaim;
+  $("pairGo").onclick = () => withBusy($("pairGo"), doClaim);
   $("qrBtn").onclick = startQr;
-};
+  $("pairCode").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); });
+  $("pairName").addEventListener("keydown", (e) => { if (e.key === "Enter") $("pairGo").click(); });
+}
+window.openPair = openPair;
 let qrStream = null, qrTimer = null;
 function onQrRaw(raw){
   try { const j = JSON.parse(raw); if (j.code) raw = String(j.code); } catch {}
   const digits = String(raw).replace(/\D/g, "").slice(0, 6);
-  if (digits.length === 6){ $("pairCode").value = digits; stopQr(); toast("اتقرأ الكود — اكتبي اسم الجهاز ودوسي ربط."); return true; }
+  if (digits.length === 6 && $("pairCode")){ $("pairCode").value = digits; stopQr(); toast("اتقرأ الكود ✓ — اكتب اسم الجهاز ودوس ربط.", "ok"); $("pairName").focus(); return true; }
   return false;
 }
 async function startQr(){
-  if (!navigator.mediaDevices?.getUserMedia){
-    toast("المتصفح ده مش بيدعم فتح الكاميرا — اكتبي الكود يدويًا.", true); return;
-  }
+  if (!navigator.mediaDevices?.getUserMedia){ toast("المتصفح ده مش بيدعم الكاميرا — اكتب الكود يدويًا.", "bad"); return; }
   try{
     qrStream = await navigator.mediaDevices.getUserMedia({video: {facingMode: "environment"}});
     const v = $("qrVideo"); v.classList.remove("hidden"); v.srcObject = qrStream; await v.play();
     if ("BarcodeDetector" in window){
       const det = new BarcodeDetector({formats: ["qr_code"]});
-      qrTimer = setInterval(async () => {
-        try{
-          const codes = await det.detect(v);
-          if (codes.length) onQrRaw(codes[0].rawValue || "");
-        }catch{}
-      }, 400);
+      qrTimer = setInterval(async () => { try { const c = await det.detect(v); if (c.length) onQrRaw(c[0].rawValue || ""); } catch {} }, 400);
     } else {
-      // Fallback decoder for browsers without BarcodeDetector
-      // (Safari, Firefox, older Chrome): jsQR reads frames off a canvas.
-      if (!window.jsQR){
-        await new Promise((res, rej) => {
-          const s = document.createElement("script");
-          s.src = "/jsqr.js"; s.onload = res; s.onerror = rej;
-          document.head.appendChild(s);
-        });
-      }
-      const canvas = document.createElement("canvas");
-      const ctx = canvas.getContext("2d", {willReadFrequently: true});
-      qrTimer = setInterval(() => {
-        try{
-          if (!v.videoWidth) return;
-          canvas.width = v.videoWidth; canvas.height = v.videoHeight;
-          ctx.drawImage(v, 0, 0);
-          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const found = window.jsQR(img.data, img.width, img.height);
-          if (found) onQrRaw(found.data);
-        }catch{}
-      }, 300);
+      if (!window.jsQR) await new Promise((res, rej) => { const s = document.createElement("script"); s.src = "/jsqr.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+      const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", {willReadFrequently: true});
+      qrTimer = setInterval(() => { try {
+        if (!v.videoWidth) return;
+        canvas.width = v.videoWidth; canvas.height = v.videoHeight; ctx.drawImage(v, 0, 0);
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height); const f = window.jsQR(img.data, img.width, img.height);
+        if (f) onQrRaw(f.data);
+      } catch {} }, 300);
     }
   }catch(e){
-    const name = e && e.name ? e.name : "";
-    if (name === "NotAllowedError") toast("الكاميرا مرفوضة — اسمحي للموقع باستخدام الكاميرا من إعدادات المتصفح، أو اكتبي الكود يدويًا.", true);
-    else if (name === "NotFoundError") toast("مش لاقي كاميرا على الجهاز ده — اكتبي الكود يدويًا.", true);
-    else toast("مش قادر أفتح الكاميرا (" + (name || "خطأ") + ") — اكتبي الكود يدويًا.", true);
+    const n = e?.name || "";
+    toast(n === "NotAllowedError" ? "الكاميرا مرفوضة — اسمح بيها من إعدادات المتصفح، أو اكتب الكود يدويًا." :
+          n === "NotFoundError" ? "مفيش كاميرا على الجهاز ده — اكتب الكود يدويًا." : "مقدرناش نفتح الكاميرا — اكتب الكود يدويًا.", "bad");
   }
 }
 function stopQr(){
@@ -549,22 +1031,20 @@ function stopQr(){
   if (qrStream){ qrStream.getTracks().forEach(t => t.stop()); qrStream = null; }
 }
 async function doClaim(){
-  const code = $("pairCode").value.trim();
-  const name = $("pairName").value.trim();
-  if (!/^[0-9]{6}$/.test(code)){ toast("الكود لازم يكون ٦ أرقام.", true); return; }
-  if (!name){ toast("اكتبي اسم للجهاز.", true); return; }
-  $("pairGo").disabled = true;
+  const code = $("pairCode").value.trim(), name = $("pairName").value.trim();
+  if (!/^[0-9]{6}$/.test(code)){ toast("الكود لازم يكون ٦ أرقام.", "bad"); $("pairCode").focus(); return; }
+  if (!name){ toast("اكتب اسم للجهاز.", "bad"); $("pairName").focus(); return; }
   const knownIds = new Set(devices.map(d => d.id));
   const r = await api("/functions/v1/command-engine/pair/claim", {method:"POST", body:{code, device_name: name}});
-  $("pairGo").disabled = false;
   if (!r.ok){
-    toast(r.status === 429 ? "محاولات غلط كتير — استني شوية وجرّبي تاني." : "الكود مش صح أو انتهت صلاحيته. اطلبي كود جديد من الجهاز.", true);
+    toast(r.status === 429 ? "محاولات غلط كتير — استنى كام دقيقة وجرّب تاني." : r.status === 0 ? "مفيش اتصال بالإنترنت." : "الكود غلط أو انتهت صلاحيته. اطلب كود جديد من الجهاز.", "bad");
     return;
   }
   stopQr();
-  openModal(`<h3>منتظر موافقة الجهاز…</h3>
-    <p class="muted">على الجهاز هيظهر سؤال: «الحساب ده عايز يربط الجهاز». صاحب الجهاز يدوس «موافقة» وهيظهر هنا على طول.</p>
-    <div class="row" style="margin-top:14px"><button class="secondary grow" id="pairWaitCancel" type="button">إلغاء الانتظار</button></div>`);
+  openModal(`<h3>مستنيين موافقة الجهاز…</h3><div class="steps"><i class="on"></i><i class="on"></i><i class="on"></i></div>
+    <div class="row" style="gap:var(--s3)"><div class="skel" style="width:22px;height:22px;border-radius:50%"></div>
+    <p class="muted grow">على الجهاز هيظهر سؤال إن حسابك عايز يربطه. أول ما صاحب الجهاز يوافق، هيظهر هنا تلقائي.</p></div>
+    <div class="modal-actions"><button class="btn btn-secondary" id="pairWaitCancel" type="button">إلغاء الانتظار</button></div>`);
   $("pairWaitCancel").onclick = () => { stopPairWatch(); closeModal(); };
   pairWatch = { knownIds, started: Date.now() };
 }
@@ -572,136 +1052,72 @@ function stopPairWatch(){ pairWatch = null; }
 function checkPairWatch(){
   if (!pairWatch) return;
   const fresh = devices.find(d => !pairWatch.knownIds.has(d.id));
-  if (fresh){
-    stopPairWatch(); closeModal();
-    toast(`اتربط «${fresh.name}» بنجاح ✓`);
-    openDevice(fresh.id);
-  } else if (Date.now() - pairWatch.started > 10 * 60_000){
-    stopPairWatch(); closeModal();
-    toast("انتهت مهلة الربط. اطلبي كود جديد من الجهاز وجرّبي تاني.", true);
-  }
+  if (fresh){ stopPairWatch(); closeModal(); toast(`اتربط «${fresh.name}» بنجاح ✓`, "ok"); openDevice(fresh.id); }
+  else if (Date.now() - pairWatch.started > 10 * 60_000){ stopPairWatch(); closeModal(); toast("انتهت مهلة الربط. اطلب كود جديد من الجهاز وجرّب تاني.", "bad"); }
 }
 
-// ---------- devices list ----------
-async function loadAll(){
-  if (!session) return;
-  const r = await api("/rest/v1/devices?select=*&order=created_at.asc");
-  if (r.ok){
-    devices = r.data || [];
-    renderDeviceList();
-    checkPairWatch();
-    checkDeviceAlerts();
-    if (currentDeviceId){
-      const d = devices.find(x => x.id === currentDeviceId);
-      if (d){ updateDeviceHeader(d); loadCommands(); loadRules(); pollAppsCommand(); }
-    }
-    renderAdvTokens();
-  }
-  loadActivity();
-}
-// Online means the device heartbeated recently. The stored status
-// flag alone lies: it stays "online" after the phone dies.
-function isOnline(d){
-  return !!d.last_seen_at && (Date.now() - new Date(d.last_seen_at).getTime()) < 120000;
-}
-function renderDeviceList(){
-  const wrap = $("deviceList");
-  if (!devices.length){
-    wrap.innerHTML = `<div class="card"><h3>لسه مفيش أجهزة مربوطة</h3>
-      <p class="muted">اربطي أول جهاز بالكود اللي هيظهر على شاشته.</p>
-      <button class="big" type="button" onclick="document.getElementById('pairBtn').click()">＋ ربط جهاز جديد</button></div>`;
-    return;
-  }
-  wrap.innerHTML = devices.map(d => `
-    <div class="card devitem" onclick="openDevice('${d.id}')">
-      <div><div class="devname">${esc(d.name)}</div>
-      <div class="muted">${d.platform==="android" ? "موبايل / تابلت أندرويد" : "لاب ويندوز"} · آخر ظهور: ${d.last_seen_at ? esc(new Date(d.last_seen_at).toLocaleString("ar-EG")) : "لسه مظهرش"}</div></div>
-      <span class="badge ${isOnline(d) ? "on" : "off"}">${isOnline(d) ? "متصل ✓" : "غير متصل"}</span>
-    </div>`).join("");
-}
-async function loadActivity(){
-  const r = await api("/rest/v1/activity_logs?select=*&order=created_at.desc&limit=30");
-  const el = $("activity");
-  if (!r.ok){ el.textContent = "مش قادر أجيب السجل دلوقتي."; return; }
-  if (!r.data?.length){ el.textContent = "لسه مفيش نشاط."; return; }
-  const nameOf = (id) => devices.find(d => d.id === id)?.name || "";
-  const label = {device_paired:"اتربط جهاز جديد", "command.issued":"اتبعث أمر", command_created:"اتبعث أمر", command_success:"أمر اتنفذ", command_failed:"أمر فشل", block:"حظر تطبيق"};
-  el.innerHTML = `<div class="card"><table><tr><th>الوقت</th><th>الحدث</th><th>الجهاز</th></tr>` + r.data.map(a =>
-    `<tr><td>${esc(new Date(a.created_at).toLocaleString("ar-EG"))}</td><td>${esc(label[a.action] || a.action)}</td><td>${esc(nameOf(a.device_id))}</td></tr>`).join("") + "</table></div>";
-}
-
-// ---------- device page ----------
-window.openDevice = (id) => {
+// ---------------- device page ----------------
+function openDevice(id){
+  if (!devices.some(d => d.id === id)) return;
   currentDeviceId = id;
-  $("app").classList.add("hidden");
+  document.querySelectorAll("[data-page]").forEach(s => s.classList.add("hidden"));
   $("devicePage").classList.remove("hidden");
+  window.scrollTo({top:0});
   setDTab("overview");
-  const d = devices.find(x => x.id === id);
-  if (d) updateDeviceHeader(d);
-  loadCommands(); loadRules(); renderApps();
-};
-$("backBtn").onclick = () => {
-  currentDeviceId = null;
-  $("devicePage").classList.add("hidden");
-  $("app").classList.remove("hidden");
-};
+  updateDeviceHeader(devices.find(x => x.id === id));
+  loadRules();
+}
+window.openDevice = openDevice;
+$("backBtn").onclick = () => showPage(currentPage === "home" ? "home" : "devices");
 document.querySelectorAll("[data-dtab]").forEach(b => b.onclick = () => setDTab(b.dataset.dtab));
 function setDTab(t){
   currentDTab = t;
-  document.querySelectorAll("[data-dtab]").forEach(x => x.classList.toggle("active", x.dataset.dtab === t));
-  ["overview","apps","usage","rules","commands"].forEach(x => $("dtab-" + x).classList.toggle("hidden", x !== t));
+  document.querySelectorAll("[data-dtab]").forEach(x => { x.classList.toggle("active", x.dataset.dtab === t); x.setAttribute("aria-selected", x.dataset.dtab === t); });
+  ["overview","focus","usage","apps","commands"].forEach(x => $("dtab-" + x).classList.toggle("hidden", x !== t));
+  if (t === "overview"){ loadCommands(); renderFocusLive(); pollScreenFrame(); }
+  if (t === "focus"){ loadRules(); renderFocusApps(); }
   if (t === "apps") renderApps();
   if (t === "usage") loadUsage();
-  if (t === "rules") loadRules();
   if (t === "commands") loadCommands();
 }
 function updateDeviceHeader(d){
-  $("dpName").textContent = d.name;
   const on = isOnline(d);
+  $("dpName").textContent = d.name;
+  setHTML("dpIcon", platformIcon(d.platform));
   $("dpStatus").textContent = on ? "متصل — بيستقبل أوامر" : "غير متصل";
-  $("dpStatus").className = "badge " + (on ? "on" : "off");
-  $("dpMeta").textContent = (d.platform==="android" ? "أندرويد" : "ويندوز") +
-    " · آخر ظهور: " + (d.last_seen_at ? new Date(d.last_seen_at).toLocaleString("ar-EG") : "لسه مظهرش") +
-    (d.agent_version ? " · إصدار التطبيق على الجهاز: " + d.agent_version.replace("android-","") : "") +
-    (on ? "" : " — اتأكدي إن تطبيق ControlMe شغال على الجهاز والنت شغال.");
+  $("dpStatus").className = "badge " + (on ? "ok" : "warn");
+  $("dpMeta").textContent = platformName(d.platform) + " · آخر ظهور: " + ago(d.last_seen_at) +
+    (d.agent_version ? " · إصدار " + d.agent_version.replace(/^(android|windows)-/,"") : "");
+  $("dpOffline").classList.toggle("hidden", on);
 }
 
-const ICONS = {
-  ping:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12a7 7 0 0 1 14 0"/><path d="M8.5 15.5a3.5 3.5 0 0 1 7 0"/><path d="M12 19h.01"/></svg>',
-  lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
-  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 3l9 8"/><path d="M6 9v11h12V9"/></svg>',
-  back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6 4 12l5 6"/><path d="M4 12h10a6 6 0 0 1 0 12h-3"/></svg>',
-  shot:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 7l1.5-3h5L16 7"/></svg>',
-  share:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M12 9v6M9.5 11.5 12 9l2.5 2.5"/></svg>'
-};
 const QUICK = [
-  ["PING","اختبار اتصال",ICONS.ping],["LOCK_DEVICE","قفل الشاشة",ICONS.lock],
-  ["PRESS_HOME","الشاشة الرئيسية",ICONS.home],["PRESS_BACK","رجوع",ICONS.back],
-  ["TAKE_SCREENSHOT","لقطة شاشة",ICONS.shot],["START_SCREEN_SHARE","مشاركة الشاشة",ICONS.share]
+  ["PING","اختبار الاتصال",I.ping],["LOCK_DEVICE","قفل الشاشة",I.lock],
+  ["PRESS_HOME","الشاشة الرئيسية",I.homeBtn],["PRESS_BACK","رجوع",I.back],
+  ["TAKE_SCREENSHOT","لقطة شاشة",I.shot],["START_SCREEN_SHARE","مشاركة الشاشة",I.share]
 ];
-$("quickGrid").innerHTML = QUICK.map(([t,label,icon]) =>
-  `<button class="secondary" type="button" onclick="sendCommand('${t}')">${icon}<span>${label}</span></button>`).join("");
+$("quickGrid").innerHTML = QUICK.map(([t,l,ic]) => `<button type="button" data-action="send" data-type="${t}">${ic}<span>${l}</span></button>`).join("");
 
-const CMD_LABEL = {PING:"اختبار اتصال",LOCK_DEVICE:"قفل الشاشة",UNLOCK_DEVICE:"فتح الشاشة",PRESS_HOME:"الشاشة الرئيسية",PRESS_BACK:"رجوع",LOCK_APP:"قفل تطبيق",UNLOCK_APP:"فتح تطبيق",BLOCK_APP:"حظر تطبيق",ALLOW_APP:"إلغاء حظر",TEMP_LOCK:"قفل مؤقت",GET_INSTALLED_APPS:"قائمة التطبيقات",TAKE_SCREENSHOT:"لقطة شاشة",START_SCREEN_SHARE:"مشاركة الشاشة",STOP_SCREEN_SHARE:"إيقاف المشاركة",GET_USAGE:"إحصائيات الاستخدام"};
-const CMD_STATUS = {pending:['منتظر الجهاز يستلمه','st-wait'],delivered:['وصل للجهاز','st-wait'],executing:['بيتنفذ دلوقتي','st-wait'],success:['اتنفذ ✓','st-ok'],failed:['فشل','st-bad'],expired:['انتهت صلاحيته','st-bad'],cancelled:['اتلغى قبل ما الجهاز يستلمه','st-wait'],ranAfterCancel:['اتنفذ ✓ (الإلغاء وصل متأخر)','st-ok']};
+const CMD_LABEL = {PING:"اختبار الاتصال",LOCK_DEVICE:"قفل الشاشة",UNLOCK_DEVICE:"فتح الشاشة",PRESS_HOME:"الشاشة الرئيسية",PRESS_BACK:"رجوع",LOCK_APP:"إيقاف تطبيق",UNLOCK_APP:"تشغيل تطبيق",BLOCK_APP:"إيقاف دائم",ALLOW_APP:"إلغاء الإيقاف الدائم",TEMP_LOCK:"إيقاف مؤقت",GET_INSTALLED_APPS:"قائمة التطبيقات",TAKE_SCREENSHOT:"لقطة شاشة",START_SCREEN_SHARE:"مشاركة الشاشة",STOP_SCREEN_SHARE:"إيقاف المشاركة",GET_USAGE:"إحصائيات الاستخدام"};
+const CMD_STATUS = {pending:["منتظر الجهاز","warn"],delivered:["وصل للجهاز","warn"],executing:["بيتنفذ","warn"],success:["اتنفذ ✓","ok"],failed:["فشل","bad"],expired:["انتهت صلاحيته","bad"],cancelled:["اتلغى",""],ranAfterCancel:["اتنفذ (الإلغاء اتأخر)","ok"]};
+const ERR_HINT = {ENFORCEMENT_UNAVAILABLE:"محتاج تفعيل «مسؤول الجهاز» من التطبيق على الجهاز", ACCESSIBILITY_DISABLED:"خدمة إمكانية الوصول مقفولة على الجهاز"};
 
-window.sendCommand = async (type, payload = {}) => {
+async function sendCommand(type, payload = {}, quiet = false){
   if (!currentDeviceId) return null;
   const r = await api("/functions/v1/command-engine/commands", {method:"POST", body:{device_id: currentDeviceId, type, payload}});
   if (!r.ok){
     const err = r.data?.error || "";
     if (err.includes("screen-share session"))
-      toast("مشاركة الشاشة محتاجة موافقة صاحب الجهاز الأول: من تطبيق ControlMe على جهازه ← الإعدادات ← فعّل «مشاركة الشاشة»، وبعدين دوسي مشاركة تاني.", true);
-    else toast("إرسال الأمر فشل: " + (err || ("HTTP " + r.status)), true);
+      toast("مشاركة الشاشة محتاجة موافقة صاحب الجهاز: من تطبيق ControlMe على جهازه ← الإعدادات ← فعّل «مشاركة الشاشة»، وبعدين جرّب تاني.", "bad");
+    else toast("مقدرناش نبعت الأمر: " + (err || errText(r)), "bad");
     return null;
   }
-  toast(`اتبعت «${CMD_LABEL[type] || type}» — منتظر تأكيد الجهاز.`);
-  loadCommands();
+  if (!quiet) toast(`اتبعت «${CMD_LABEL[type] || type}» — مستنيين تأكيد الجهاز.`);
+  if (currentDTab === "overview" || currentDTab === "commands") loadCommands();
   return r.data?.command?.id || null;
-};
+}
+window.sendCommand = sendCommand;
 
-// Status shown to the user. The database can still say "pending" for a
-// command whose time ran out (cleanup runs lazily), so derive honestly.
 function effectiveStatus(c){
   if (c.status === "expired" && c.error === "CANCELLED_BY_CONTROLLER") return "cancelled";
   if (c.status === "success" && (c.error || "").includes("RAN_AFTER_CANCEL")) return "ranAfterCancel";
@@ -709,69 +1125,60 @@ function effectiveStatus(c){
   if (open && c.expires_at && new Date(c.expires_at).getTime() < Date.now()) return "expired";
   return c.status;
 }
-window.cancelCommand = async (id) => {
-  const r = await api(`/functions/v1/command-engine/commands/${id}/cancel`, {method:"POST", body:{}});
-  if (r.ok) toast("اتلغى الأمر — الجهاز مستلموش.");
-  else if (r.status === 409) toast("الأمر وصل للجهاز خلاص، مينفعش يتلغى.", true);
-  else toast("الإلغاء فشل: " + (r.data?.error || ("HTTP " + r.status)), true);
+async function cancelCommand(id, btn){
+  await withBusy(btn, async () => {
+    const r = await api(`/functions/v1/command-engine/commands/${enc(id)}/cancel`, {method:"POST", body:{}});
+    if (r.ok) toast("اتلغى الأمر — الجهاز ماستلموش.", "ok");
+    else if (r.status === 409) toast("الجهاز استلم الأمر خلاص، مينفعش يتلغي.", "bad");
+    else toast("الإلغاء فشل: " + errText(r), "bad");
+  });
   loadCommands();
-};
+}
 async function loadCommands(){
   if (!currentDeviceId) return;
-  const r = await api(`/rest/v1/commands?select=id,type,status,created_at,expires_at,error&device_id=eq.${currentDeviceId}&order=created_at.desc&limit=15`);
+  const r = await api(`/rest/v1/commands?select=id,type,status,created_at,expires_at,error,payload&device_id=eq.${enc(currentDeviceId)}&order=created_at.desc&limit=20`);
   if (!r.ok) return;
   const rows = r.data || [];
-  $("cmdList").innerHTML = rows.length ? "<table><tr><th>الأمر</th><th>الحالة</th><th>الوقت</th></tr>" + rows.map(c => {
-    const eff = effectiveStatus(c);
-    const s = CMD_STATUS[eff] || [eff,''];
-    const showErr = c.error && eff !== "cancelled" && eff !== "ranAfterCancel";
-    const cancelBtn = eff === "pending"
-      ? ` <button class="secondary" type="button" onclick="cancelCommand('${esc(c.id)}')">إلغاء</button>` : "";
-    return `<tr><td>${esc(CMD_LABEL[c.type]||c.type)}</td><td class="${s[1]}">${esc(s[0])}${showErr?` <span class="muted">(${esc(c.error)})</span>`:""}${cancelBtn}</td><td>${esc(new Date(c.created_at).toLocaleTimeString("ar-EG"))}</td></tr>`;
-  }).join("") + "</table>" : "لسه مفيش أوامر.";
+  setHTML("cmdList", rows.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>الأمر</th><th>الحالة</th><th>الوقت</th><th></th></tr></thead><tbody>` + rows.map(c => {
+    const eff = effectiveStatus(c); const [lbl, k] = CMD_STATUS[eff] || [eff, ""];
+    const errCode = c.error && eff !== "cancelled" && eff !== "ranAfterCancel" ? c.error : "";
+    const app = c.payload?.package_name || c.payload?.app_id;
+    return `<tr><td><div style="font-weight:600">${esc(CMD_LABEL[c.type] || c.type)}</div>${app ? `<div class="muted small ltr" style="text-align:right">${esc(app)}</div>` : ""}</td>
+      <td><span class="badge ${k}">${esc(lbl)}</span>${errCode ? `<div class="muted small" style="margin-top:4px">${esc(ERR_HINT[errCode] || errCode)}</div>` : ""}</td>
+      <td class="muted small" style="white-space:nowrap">${esc(fmtTime(c.created_at))}</td>
+      <td>${eff === "pending" ? `<button class="btn btn-secondary btn-sm" type="button" data-action="cancel-cmd" data-id="${esc(c.id)}">إلغاء</button>` : ""}</td></tr>`;
+  }).join("") + "</tbody></table></div>" : `<div class="empty"><div class="ic">${I.ping}</div><h3>لسه مفيش أوامر</h3><p class="muted">جرّب «اختبار الاتصال» من نظرة عامة.</p></div>`);
   const last = rows[0];
-  $("lastCmd").textContent = last ? `آخر أمر: ${CMD_LABEL[last.type]||last.type} — ${(CMD_STATUS[effectiveStatus(last)]||[last.status])[0]}` : "";
+  $("lastCmd").textContent = last ? `آخر أمر: ${CMD_LABEL[last.type] || last.type} — ${(CMD_STATUS[effectiveStatus(last)] || [last.status])[0]}` : "";
 }
 
-
-// Delete a device (two taps, in-page confirmation: published pages cannot
-// rely on confirm()). RLS only lets the owner delete their own devices.
-let delArmed = null;
-$("delDevBtn").onclick = async () => {
-  if (!currentDeviceId) return;
-  const btn = $("delDevBtn");
-  if (!delArmed){
-    btn.textContent = "متأكدة؟ دوسي تاني للحذف النهائي";
-    delArmed = setTimeout(() => { delArmed = null; btn.textContent = "حذف الجهاز"; }, 6000);
-    return;
-  }
-  clearTimeout(delArmed); delArmed = null; btn.textContent = "حذف الجهاز";
-  const r = await api(`/rest/v1/devices?id=eq.${currentDeviceId}`, {method:"DELETE"});
-  if (r.ok){
-    toast("اتحذف الجهاز.");
-    $("backBtn").click();
-    loadAll();
-  } else toast("الحذف فشل: " + (r.data?.message || ("HTTP " + r.status)), true);
+$("delDevBtn").onclick = () => {
+  const d = devices.find(x => x.id === currentDeviceId); if (!d) return;
+  confirmModal(`حذف «${d.name}»؟`, "هيتشال الجهاز من حسابك مع كل أوامره وقواعده وسجله. لو التطبيق لسه عليه، هيحتاج يتربط من جديد.", "حذف نهائي", async () => {
+    const r = await api(`/rest/v1/devices?id=eq.${enc(d.id)}`, {method:"DELETE"});
+    if (r.ok){ toast("اتحذف الجهاز.", "ok"); showPage("devices"); loadAll(); }
+    else toast("الحذف فشل: " + errText(r), "bad");
+  });
 };
 
-// ---------- screen viewer ----------
+// ---------------- screen viewer ----------------
 async function pollScreenFrame(){
-  if (!currentDeviceId || !session) return;
-  const r = await api(`/functions/v1/command-engine/device/screen-frame?device_id=${currentDeviceId}`);
+  if (!currentDeviceId || !session || currentDTab !== "overview" || document.hidden) return;
+  const r = await api(`/functions/v1/command-engine/device/screen-frame?device_id=${enc(currentDeviceId)}`);
   if (!r.ok) return;
   const d = r.data || {};
   if (d.jpeg_base64){
     $("screenImg").src = "data:image/jpeg;base64," + d.jpeg_base64;
     $("screenImg").classList.remove("hidden");
-    $("screenTime").textContent = "آخر تحديث: " + new Date(d.updated_at).toLocaleTimeString("ar-EG");
-    $("screenHint").textContent = d.sharing ? "المشاركة شغالة — الصورة بتتحدث كل ثواني." : "دي آخر لقطة وصلت من الجهاز.";
-  }
+    $("screenTime").textContent = "آخر تحديث: " + fmtTime(d.updated_at);
+    $("screenHint").textContent = d.sharing ? "المشاركة شغالة — الصورة بتتحدث كل ثانيتين تقريبًا." : "دي آخر لقطة وصلت من الجهاز.";
+  } else { $("screenImg").classList.add("hidden"); $("screenTime").textContent = ""; }
   $("stopShareBtn").classList.toggle("hidden", !d.sharing);
 }
 setInterval(pollScreenFrame, 2500);
 $("stopShareBtn").onclick = () => sendCommand("STOP_SCREEN_SHARE", {});
 
-// ---------- apps tab ----------
+// ---------------- apps ----------------
 function normalizeApps(result){
   let list = null;
   if (Array.isArray(result)) list = result;
@@ -781,372 +1188,450 @@ function normalizeApps(result){
   return list.map(a => {
     if (typeof a === "string") return {label: a, id: a, blocked: false};
     return {
-      label: a.label || a.name || a.DisplayName || a.packageName || a.package_name || a.app_id || "",
-      id: a.packageName || a.package_name || a.app_id || a.executable || a.label || a.name || "",
+      label: String(a.label || a.name || a.DisplayName || a.packageName || a.package_name || a.app_id || ""),
+      id: String(a.packageName || a.package_name || a.app_id || a.executable || a.label || a.name || ""),
       blocked: !!(a.isBlocked ?? a.is_blocked ?? a.blocked)
     };
-  }).filter(a => a.id);
+  }).filter(a => a.id).sort((x,y) => x.label.localeCompare(y.label, "ar"));
 }
-$("appsRefreshBtn").onclick = async () => {
-  const id = await sendCommand("GET_INSTALLED_APPS");
-  if (id){
-    appsCache[currentDeviceId] = {...(appsCache[currentDeviceId]||{}), pendingCmdId: id};
-    $("appsHint").textContent = "طلبنا القائمة من الجهاز — هتظهر أول ما يرد.";
+// Remember the last fetched app list per device so a page reload does not
+// force another round-trip to the phone.
+function saveApps(id){ try { localStorage.setItem("cm_apps_" + id, JSON.stringify({apps: appsCache[id].apps, at: appsCache[id].fetchedAt})); } catch {} }
+function getApps(id){
+  if (!appsCache[id]){
+    appsCache[id] = {};
+    try { const s = JSON.parse(localStorage.getItem("cm_apps_" + id) || "null"); if (s?.apps) { appsCache[id].apps = s.apps; appsCache[id].fetchedAt = s.at; } } catch {}
   }
-};
+  return appsCache[id];
+}
+$("appsRefreshBtn").onclick = () => withBusy($("appsRefreshBtn"), async () => {
+  const id = await sendCommand("GET_INSTALLED_APPS", {}, true);
+  if (id){ getApps(currentDeviceId).pendingCmdId = id; $("appsHint").textContent = "طلبنا القائمة من الجهاز — هتظهر أول ما يرد."; renderApps(); }
+});
 async function pollAppsCommand(){
-  const c = appsCache[currentDeviceId];
-  if (!c?.pendingCmdId) return;
-  const r = await api(`/rest/v1/commands?select=id,status,result,error&id=eq.${c.pendingCmdId}`);
-  const cmd = r.data?.[0];
-  if (!cmd) return;
-  if (cmd.status === "success"){
-    c.apps = normalizeApps(cmd.result);
-    c.pendingCmdId = null;
-    c.fetchedAt = Date.now();
-    renderApps(); fillRuleAppSelect();
-    toast(`وصلت قائمة التطبيقات (${c.apps.length} تطبيق).`);
-  } else if (cmd.status === "failed" || cmd.status === "expired"){
-    c.pendingCmdId = null;
-    toast("الجهاز مقدرش يبعت قائمة التطبيقات: " + (cmd.error || cmd.status), true);
+  const c = getApps(currentDeviceId);
+  if (!c.pendingCmdId) return;
+  const r = await api(`/rest/v1/commands?select=id,status,result,error,expires_at&id=eq.${enc(c.pendingCmdId)}`);
+  const cmd = r.data?.[0]; if (!cmd) return;
+  const eff = effectiveStatus(cmd);
+  if (eff === "success"){
+    c.apps = normalizeApps(cmd.result); c.pendingCmdId = null; c.fetchedAt = Date.now(); saveApps(currentDeviceId);
+    renderApps(); fillAppSelects(); renderFocusApps(); renderModes();
+    toast(`وصلت قائمة التطبيقات (${nf.format(c.apps.length)} تطبيق).`, "ok");
+  } else if (eff === "failed" || eff === "expired"){
+    c.pendingCmdId = null; renderApps();
+    toast("الجهاز مقدرش يبعت قائمة التطبيقات: " + (cmd.error || "انتهت المهلة — الجهاز غير متصل؟"), "bad");
   }
 }
 $("appsSearch").addEventListener("input", renderApps);
-function appPayload(app){
-  return {executable: app.id, app_id: app.id, package_name: app.id};
-}
+const appPayload = (id) => ({executable: id, app_id: id, package_name: id});
 function renderApps(){
-  const wrap = $("appsList");
-  const c = appsCache[currentDeviceId];
-  if (!c?.apps?.length){
-    wrap.innerHTML = `<p class="muted">لسه مفيش قائمة. دوسي «تحديث القائمة» والجهاز هيبعت تطبيقاته (لازم يكون متصل).</p>`;
+  const c = getApps(currentDeviceId);
+  if (!c.apps?.length){
+    setHTML("appsList", c.pendingCmdId ? `<div class="stack"><div class="skel"></div><div class="skel" style="width:80%"></div><div class="skel" style="width:60%"></div></div>`
+      : `<div class="empty"><div class="ic">${I.devices}</div><h3>لسه مفيش قائمة</h3><p class="muted">دوس «تحديث القائمة» والجهاز هيبعت تطبيقاته (لازم يكون متصل).</p></div>`);
     return;
   }
+  if (c.fetchedAt && !c.pendingCmdId) $("appsHint").textContent = `${nf.format(c.apps.length)} تطبيق · آخر تحديث ${ago(new Date(c.fetchedAt).toISOString())}`;
   const q = $("appsSearch").value.trim().toLowerCase();
   const rules = rulesCache[currentDeviceId] || [];
   const banned = new Set(rules.filter(r => r.action === "block" && !r.schedule).map(r => r.app_id || r.package_name));
-  wrap.innerHTML = c.apps
-    .filter(a => !q || a.label.toLowerCase().includes(q) || a.id.toLowerCase().includes(q))
-    .map(a => {
-      const isBanned = banned.has(a.id);
-      const state = isBanned ? '<span class="chip banned">ممنوع دايمًا</span>' : a.blocked ? '<span class="chip locked">مقفول</span>' : '<span class="chip open">مفتوح</span>';
-      return `<div class="appitem">
-        <div class="row" style="justify-content:space-between"><span class="nm">${esc(a.label)}</span>${state}</div>
-        <div class="pkg">${esc(a.id)}</div>
-        <div class="appbtns">
-          ${a.blocked && !isBanned
-            ? `<button class="secondary" type="button" onclick="appAction('${esc(a.id)}','UNLOCK_APP')">افتحه</button>`
-            : `<button class="secondary" type="button" onclick="appAction('${esc(a.id)}','LOCK_APP')">اقفله دلوقتي</button>`}
-          <button class="secondary" type="button" onclick="tempLock('${esc(a.id)}','${esc(a.label)}')">اقفله لمدة…</button>
-          ${isBanned
-            ? `<button class="secondary" type="button" onclick="appAction('${esc(a.id)}','ALLOW_APP')">إلغاء المنع الدائم</button>`
-            : `<button class="secondary" type="button" onclick="appAction('${esc(a.id)}','BLOCK_APP')">ممنوع دايمًا</button>`}
-        </div></div>`;
-    }).join("") || `<p class="muted">مفيش تطبيق بالاسم ده.</p>`;
+  const shown = c.apps.filter(a => !q || a.label.toLowerCase().includes(q) || a.id.toLowerCase().includes(q));
+  setHTML("appsList", shown.map(a => {
+    const isBanned = banned.has(a.id);
+    const state = isBanned ? '<span class="badge bad">موقوف دايمًا</span>' : a.blocked ? '<span class="badge warn">موقوف</span>' : '';
+    const A = `data-app="${esc(a.id)}"`;
+    return `<div class="app">${appAvatar(a.label, a.id)}
+      <div class="grow" style="min-width:0"><div class="row" style="gap:8px"><span class="nm">${esc(a.label)}</span>${state}</div><div class="pk">${esc(a.id)}</div></div>
+      <div class="acts">
+        ${a.blocked && !isBanned ? `<button class="btn btn-secondary btn-sm" type="button" data-action="app-cmd" data-type="UNLOCK_APP" ${A}>تشغيل</button>`
+          : `<button class="btn btn-secondary btn-sm" type="button" data-action="app-cmd" data-type="LOCK_APP" ${A}>إيقاف</button>`}
+        <button class="btn btn-secondary btn-sm" type="button" data-action="temp-lock" ${A} data-label="${esc(a.label)}">إيقاف لمدة…</button>
+        ${isBanned ? `<button class="btn btn-ghost btn-sm" type="button" data-action="app-cmd" data-type="ALLOW_APP" ${A}>إلغاء الإيقاف الدائم</button>`
+          : `<button class="btn btn-ghost btn-sm" type="button" data-action="app-cmd" data-type="BLOCK_APP" ${A}>إيقاف دائم</button>`}
+      </div></div>`;
+  }).join("") || `<p class="muted" style="padding:var(--s4) 0">مفيش تطبيق بالاسم ده.</p>`);
 }
-window.appAction = async (appId, type) => {
-  await sendCommand(type, appPayload({id: appId}));
-  setTimeout(() => $("appsRefreshBtn").click(), 4000);
-};
-window.tempLock = (appId, label) => {
-  openModal(`<h3>قفل مؤقت: ${esc(label)}</h3>
-    <label>المدة بالدقائق</label>
-    <input id="tlMins" type="number" min="1" value="30">
-    <div class="row" style="margin-top:14px"><button class="grow" id="tlGo" type="button">اقفل</button>
-    <button class="secondary grow" id="tlCancel" type="button">إلغاء</button></div>`);
+async function appAction(appId, type){
+  await sendCommand(type, appPayload(appId));
+  if (type === "BLOCK_APP" || type === "ALLOW_APP") loadRules();
+  setTimeout(() => { if (currentDeviceId) $("appsRefreshBtn").click(); }, 4000);
+}
+function tempLock(appId, label){
+  openModal(`<h3>إيقاف مؤقت: ${esc(label)}</h3><p class="muted" style="margin-top:4px">التطبيق هيقف لحد ما المدة تخلص، وبعدها يرجع تلقائي.</p>
+    <div class="chips" style="margin-top:var(--s4)">${[15,30,60,120].map(m => `<button class="chip" type="button" data-tl="${m}" aria-pressed="${m===30}">${nf.format(m)} د</button>`).join("")}</div>
+    <label class="field"><span>أو مدة مخصصة (بالدقايق)</span><input class="input" id="tlMins" type="number" min="1" max="1440" value="30"></label>
+    <div class="modal-actions"><button class="btn btn-primary" id="tlGo" type="button">إيقاف</button><button class="btn btn-secondary" id="tlCancel" type="button">إلغاء</button></div>`);
+  $("modal").querySelectorAll("[data-tl]").forEach(b => b.onclick = () => {
+    $("modal").querySelectorAll("[data-tl]").forEach(x => x.setAttribute("aria-pressed", x === b)); $("tlMins").value = b.dataset.tl;
+  });
   $("tlCancel").onclick = closeModal;
   $("tlGo").onclick = async () => {
     const n = parseInt($("tlMins").value, 10);
-    if (!n || n <= 0){ toast("اكتبي عدد دقائق صحيح.", true); return; }
+    if (!(n >= 1 && n <= 1440)){ toast("اكتب عدد دقايق من ١ لـ ١٤٤٠.", "bad"); return; }
     closeModal();
-    await sendCommand("TEMP_LOCK", {...appPayload({id: appId}), duration_seconds: n * 60});
-    setTimeout(() => $("appsRefreshBtn").click(), 4000);
+    await sendCommand("TEMP_LOCK", {...appPayload(appId), duration_seconds: n * 60});
   };
-};
+}
 
-// ---------- rules tab ----------
-const rulesCache = {};
-const DAYS = [[1,"الاتنين"],[2,"التلات"],[3,"الأربع"],[4,"الخميس"],[5,"الجمعة"],[6,"السبت"],[7,"الحد"]];
-$("daysRow").innerHTML = DAYS.map(([n,l]) => `<label><input type="checkbox" value="${n}" ${n<=5?"checked":""}>${l}</label>`).join("");
+// ---------------- focus sessions ----------------
+// A focus session = one TEMP_LOCK per chosen app, same duration. The end
+// time is remembered locally so the dashboard can show a countdown; the
+// device itself enforces the lock and lifts it on time.
+const DISTRACTING = /facebook|instagram|tiktok|musically|youtube|twitter|twitter|snapchat|reddit|netflix|pinterest|discord|twitch|threads|com\.zhiliaoapp|game|games|pubg|freefire|candy|roblox|steam|epicgames|\bx\.android|telegram/i;
+const focusSessions = () => { try { return JSON.parse(localStorage.getItem("cm_focus") || "{}"); } catch { return {}; } };
+const saveFocus = (o) => localStorage.setItem("cm_focus", JSON.stringify(o));
+let focusMinutes = 25;
+document.querySelectorAll("#focusDur .chip").forEach(b => b.onclick = () => {
+  focusMinutes = +b.dataset.min;
+  document.querySelectorAll("#focusDur .chip").forEach(x => x.setAttribute("aria-pressed", x === b));
+});
+function renderFocusApps(){
+  if (!currentDeviceId) return;
+  const apps = getApps(currentDeviceId).apps || [];
+  if (!apps.length){
+    setHTML("focusApps", `<div class="alert info" style="margin-top:var(--s4)">${I.info}<span>محتاجين قائمة تطبيقات الجهاز الأول. <button class="btn btn-sm btn-secondary" type="button" data-action="goto-apps" style="margin-inline-start:6px">هات القائمة</button></span></div>`);
+    $("focusStart").disabled = true; return;
+  }
+  $("focusStart").disabled = false;
+  const prev = new Set([...document.querySelectorAll("#focusApps input:checked")].map(i => i.value));
+  const fresh = !document.querySelector("#focusApps input");
+  const sorted = [...apps].sort((a,b) => (DISTRACTING.test(b.id+b.label) - DISTRACTING.test(a.id+a.label)) || a.label.localeCompare(b.label, "ar"));
+  setHTML("focusApps", `<p class="muted small" style="margin-top:var(--s4)">اخترنالك التطبيقات اللي غالبًا بتشتت — عدّل براحتك.</p><div class="pick">` +
+    sorted.map(a => `<label><input type="checkbox" value="${esc(a.id)}" data-label="${esc(a.label)}" ${(fresh ? DISTRACTING.test(a.id+" "+a.label) : prev.has(a.id)) ? "checked" : ""}>${esc(a.label)}</label>`).join("") + `</div>`);
+}
+$("focusStart").onclick = () => withBusy($("focusStart"), async () => {
+  const picked = [...document.querySelectorAll("#focusApps input:checked")];
+  if (!picked.length){ toast("اختار تطبيق واحد على الأقل يتوقف أثناء الجلسة.", "bad"); return; }
+  let ok = 0;
+  for (const i of picked){ if (await sendCommand("TEMP_LOCK", {...appPayload(i.value), duration_seconds: focusMinutes * 60}, true)) ok++; }
+  if (!ok) return;
+  const s = focusSessions();
+  s[currentDeviceId] = {end: Date.now() + focusMinutes * 60000, apps: picked.map(i => i.value), minutes: focusMinutes};
+  saveFocus(s);
+  toast(`بدأت جلسة تركيز ${nf.format(focusMinutes)} دقيقة — اتبعت إيقاف ${nf.format(ok)} تطبيق. الجهاز هيأكد التنفيذ.`, "ok");
+  setDTab("overview");
+});
+function focusStop(deviceId){
+  confirmModal("إنهاء جلسة التركيز؟", "التطبيقات هترجع تشتغل على الجهاز دلوقتي.", "إنهاء الجلسة", async () => {
+    const s = focusSessions(), f = s[deviceId]; if (!f) return;
+    for (const app of f.apps) await sendCommand("UNLOCK_APP", appPayload(app), true);
+    delete s[deviceId]; saveFocus(s);
+    toast("اتبعت إنهاء الجلسة.", "ok"); renderFocusLive(); renderKpis();
+  }, false);
+}
+function renderFocusLive(){
+  if (!currentDeviceId) return;
+  const f = focusSessions()[currentDeviceId];
+  if (!f || f.end <= Date.now()){ setHTML("focusLive", ""); return; }
+  const left = Math.max(0, Math.round((f.end - Date.now()) / 1000));
+  const mm = String(Math.floor(left / 60)).padStart(2,"0"), ss = String(left % 60).padStart(2,"0");
+  setHTML("focusLive", `<div class="focus-live" style="margin-bottom:var(--s4)"><div class="ic" style="color:var(--ok)">${I.target}</div>
+    <div class="grow"><div style="font-weight:700">جلسة تركيز شغالة</div><div class="muted small">${nf.format(f.apps.length)} تطبيق موقوف لحد ما الوقت يخلص</div></div>
+    <div class="tm" id="focusTimer">${mm}:${ss}</div>
+    <button class="btn btn-secondary btn-sm" type="button" data-action="focus-stop" data-id="${esc(currentDeviceId)}">إنهاء</button></div>`);
+}
+setInterval(() => { if (currentDeviceId && currentDTab === "overview" && !document.hidden) renderFocusLive(); }, 1000);
+function focusPick(){
+  if (!devices.length){ openPair(); return; }
+  if (devices.length === 1){ openDevice(devices[0].id); setDTab("focus"); return; }
+  openModal(`<h3>جلسة تركيز على أي جهاز؟</h3><div class="list" style="margin-top:var(--s3)">` + devices.map(d =>
+    `<div class="li" style="cursor:pointer" data-pick="${esc(d.id)}"><div class="ic">${platformIcon(d.platform)}</div><div class="grow"><div class="t">${esc(d.name)}</div><div class="s">${isOnline(d) ? "متصل" : "غير متصل"}</div></div></div>`).join("") +
+    `</div><div class="modal-actions"><button class="btn btn-secondary" type="button" id="fpCancel">إلغاء</button></div>`);
+  $("fpCancel").onclick = closeModal;
+  $("modal").querySelectorAll("[data-pick]").forEach(el => el.onclick = () => { const id = el.dataset.pick; closeModal(); openDevice(id); setDTab("focus"); });
+}
+
+// ---------------- rules + modes ----------------
+const DAYS = [[6,"السبت"],[7,"الحد"],[1,"الاتنين"],[2,"التلات"],[3,"الأربع"],[4,"الخميس"],[5,"الجمعة"]];
+$("daysRow").innerHTML = DAYS.map(([n,l]) => `<label><input type="checkbox" value="${n}" ${[7,1,2,3,4].includes(n)?"checked":""}>${l}</label>`).join("");
 $("ruleKind").onchange = (e) => $("schedBox").classList.toggle("hidden", e.target.value !== "schedule");
-function fillRuleAppSelect(){
-  const c = appsCache[currentDeviceId];
-  const sel = $("ruleAppSel");
-  if (!c?.apps?.length){ sel.innerHTML = `<option value="">— حدّثي قائمة التطبيقات الأول —</option>`; return; }
-  sel.innerHTML = c.apps.map(a => `<option value="${esc(a.id)}">${esc(a.label)}</option>`).join("");
+function fillAppSelects(){
+  const c = getApps(currentDeviceId);
+  const sel = $("ruleAppSel"), v = sel.value;
+  setHTML(sel, c.apps?.length ? c.apps.map(a => `<option value="${esc(a.id)}">${esc(a.label)}</option>`).join("") : `<option value="">— هات قائمة التطبيقات الأول —</option>`);
+  if (v) sel.value = v;
 }
 function scheduleText(s){
-  if (!s) return "دايمًا";
-  const days = (s.days || []).map(n => (DAYS.find(d => d[0] === n) || [])[1]).filter(Boolean).join("، ");
-  return `${s.start || ""} ← ${s.end || ""}${days ? " · " + days : ""}`;
+  if (!s) return "طول الوقت";
+  const days = (s.days || []).map(n => (DAYS.find(d => d[0] === n) || [])[1]).filter(Boolean);
+  return `${s.start || ""} ← ${s.end || ""}${days.length === 7 ? " · كل يوم" : days.length ? " · " + days.join("، ") : ""}`;
 }
 async function loadRules(){
   if (!currentDeviceId) return;
-  const r = await api(`/rest/v1/app_rules?select=*&device_id=eq.${currentDeviceId}&order=created_at.asc`);
+  const r = await api(`/rest/v1/app_rules?select=*&device_id=eq.${enc(currentDeviceId)}&order=created_at.asc`);
   if (!r.ok) return;
   rulesCache[currentDeviceId] = r.data || [];
-  const act = {block:"ممنوع",allow:"مسموح",lock:"مقفول",unlock:"مفتوح"};
-  $("rulesList").innerHTML = rulesCache[currentDeviceId].length
-    ? "<table><tr><th>التطبيق</th><th>القاعدة</th><th>المواعيد</th><th></th></tr>" + rulesCache[currentDeviceId].map(x =>
-      `<tr><td>${esc(x.app_label || x.app_id || x.package_name || "")}${x.mode?` <span class="badge">${esc((MODES[x.mode]||{}).label||x.mode)}</span>`:""}</td><td>${esc(act[x.action]||x.action)}</td><td>${esc(scheduleText(x.schedule))}</td><td><button class="danger" type="button" onclick="delRule('${x.id}')">حذف</button></td></tr>`).join("") + "</table>"
-    : "لسه مفيش قواعد ثابتة.";
-  fillRuleAppSelect();
-  renderModes();
+  const act = {block:["موقوف","bad"],allow:["مسموح","ok"],lock:["موقوف","bad"],unlock:["مسموح","ok"]};
+  const rules = rulesCache[currentDeviceId].filter(x => !x.mode);
+  setHTML("rulesList", rules.length
+    ? `<div class="table-wrap"><table class="table"><thead><tr><th>التطبيق</th><th>القاعدة</th><th>المواعيد</th><th></th></tr></thead><tbody>` + rules.map(x => {
+      const [l,k] = act[x.action] || [x.action,""];
+      return `<tr><td style="font-weight:600">${esc(x.app_label || x.app_id || x.package_name || "")}</td><td><span class="badge ${k}">${l}</span></td><td class="muted small">${esc(scheduleText(x.schedule))}</td>
+      <td><button class="btn btn-ghost btn-sm" type="button" data-action="del-rule" data-id="${esc(x.id)}">حذف</button></td></tr>`; }).join("") + "</tbody></table></div>"
+    : `<p class="muted">لسه مفيش قواعد.</p>`);
+  fillAppSelects(); renderModes();
   if (currentDTab === "apps") renderApps();
 }
-$("ruleAddBtn").onclick = async () => {
+$("ruleAddBtn").onclick = () => withBusy($("ruleAddBtn"), async () => {
   const appId = $("ruleAppSel").value;
-  if (!appId){ toast("حدّثي قائمة التطبيقات واختاري تطبيق الأول.", true); return; }
+  if (!appId){ toast("هات قائمة التطبيقات واختار تطبيق الأول.", "bad"); return; }
   const kind = $("ruleKind").value;
   const dev = devices.find(d => d.id === currentDeviceId);
-  const appLabel = appsCache[currentDeviceId]?.apps?.find(a => a.id === appId)?.label || appId;
+  const appLabel = getApps(currentDeviceId).apps?.find(a => a.id === appId)?.label || appId;
   const body = {device_id: currentDeviceId, action: kind === "allow" ? "allow" : "block", created_by: session.user.id, app_label: appLabel};
   if (dev?.platform === "android") body.package_name = appId; else body.app_id = appId;
   if (kind === "schedule"){
     const days = [...$("daysRow").querySelectorAll("input:checked")].map(i => parseInt(i.value, 10));
+    if (!days.length){ toast("اختار يوم واحد على الأقل.", "bad"); return; }
+    if ($("schedStart").value === $("schedEnd").value){ toast("وقت البداية والنهاية لازم يختلفوا.", "bad"); return; }
     body.schedule = {start: $("schedStart").value, end: $("schedEnd").value, days};
   }
   const r = await api("/rest/v1/app_rules", {method:"POST", body});
-  if (r.ok || r.status === 201){ toast("اتضافت القاعدة."); loadRules(); }
-  else toast("إضافة القاعدة فشلت: " + (r.data?.message || ("HTTP " + r.status)), true);
-};
-window.delRule = (ruleId) => confirmModal("حذف القاعدة", "القاعدة دي هتتمسح والجهاز هيطبق الباقي بس.", "حذف", async () => {
-  await api(`/rest/v1/app_rules?id=eq.${ruleId}`, {method:"DELETE"});
-  toast("اتمسحت القاعدة."); loadRules();
+  if (r.ok){ toast("اتضافت القاعدة — هتوصل للجهاز في المزامنة الجاية.", "ok"); loadRules(); }
+  else toast("إضافة القاعدة فشلت: " + errText(r), "bad");
 });
+function delRule(ruleId){
+  confirmModal("حذف القاعدة؟", "القاعدة هتتشال والجهاز هيطبق الباقي بس.", "حذف", async () => {
+    const r = await api(`/rest/v1/app_rules?id=eq.${enc(ruleId)}`, {method:"DELETE"});
+    r.ok ? toast("اتشالت القاعدة.", "ok") : toast("الحذف فشل: " + errText(r), "bad");
+    loadRules();
+  });
+}
+const MODES = {
+  deepwork:{label:"العمل العميق", icon:"🎯", desc:"ساعات الشغل اللي محتاجة تركيز كامل", start:"09:00", end:"13:00", days:[7,1,2,3,4]},
+  study:   {label:"المذاكرة",      icon:"📚", desc:"وقت مذاكرة من غير سوشيال ميديا", start:"16:00", end:"20:00", days:[1,2,3,4,5,6,7]},
+  school:  {label:"الدراسة / الدوام", icon:"🏫", desc:"أثناء اليوم الدراسي أو الدوام", start:"08:00", end:"14:00", days:[7,1,2,3,4]},
+  sleep:   {label:"النوم",          icon:"🌙", desc:"نوم أحسن من غير شاشات متأخر", start:"23:00", end:"07:00", days:[1,2,3,4,5,6,7]},
+};
+function renderModes(){
+  if (!currentDeviceId) return;
+  const rules = rulesCache[currentDeviceId] || [], apps = getApps(currentDeviceId).apps || [];
+  // Keep what the user already ticked/typed across the 5-second refresh.
+  const keep = {};
+  document.querySelectorAll("#modesBox input").forEach(i => { keep[i.id || (i.dataset.mode + "|" + i.value)] = i.type === "checkbox" ? i.checked : i.value; });
+  setHTML("modesBox", Object.entries(MODES).map(([k,m]) => {
+    const active = rules.filter(r => r.mode === k);
+    const sched = active[0]?.schedule;
+    return `<div class="mode ${active.length ? "on" : ""}">
+      <div class="row" style="gap:var(--s3)"><div class="em">${m.icon}</div><div class="grow"><b>${m.label}</b><div class="muted small">${m.desc}</div></div>
+      <span class="badge ${active.length ? "ok" : ""}">${active.length ? "مفعّل" : "متوقف"}</span></div>
+      ${active.length ? `<p class="muted small" style="margin-top:var(--s3)">${nf.format(active.length)} تطبيق · ${esc(scheduleText(sched))}</p>
+        <button class="btn btn-secondary btn-block" type="button" style="margin-top:var(--s3)" data-action="mode-off" data-mode="${k}">إيقاف الوضع</button>`
+      : `<div class="grid grid-2" style="gap:var(--s2)"><label class="field" style="margin-top:var(--s3)"><span>من</span><input class="input" type="time" id="md_s_${k}" value="${m.start}"></label>
+        <label class="field" style="margin-top:var(--s3)"><span>لحد</span><input class="input" type="time" id="md_e_${k}" value="${m.end}"></label></div>
+        ${apps.length ? `<div class="pick" style="max-height:150px">${apps.map(a => `<label><input type="checkbox" data-mode="${k}" value="${esc(a.id)}" data-label="${esc(a.label)}">${esc(a.label)}</label>`).join("")}</div>
+          <button class="btn btn-primary btn-block" type="button" style="margin-top:var(--s3)" data-action="mode-on" data-mode="${k}">تفعيل الوضع</button>`
+          : `<p class="muted small" style="margin-top:var(--s3)">هات قائمة التطبيقات الأول عشان تختار اللي يتوقف.</p>`}`}
+    </div>`;
+  }).join(""));
+  document.querySelectorAll("#modesBox input").forEach(i => { const key = i.id || (i.dataset.mode + "|" + i.value); if (key in keep){ if (i.type === "checkbox") i.checked = keep[key]; else i.value = keep[key]; } });
+}
+async function modeOn(k, btn){
+  const picked = [...document.querySelectorAll(`input[data-mode="${k}"]:checked`)];
+  if (!picked.length){ toast("اختار تطبيق واحد على الأقل.", "bad"); return; }
+  const s = $("md_s_"+k).value, e = $("md_e_"+k).value;
+  if (!s || !e || s === e){ toast("حدد وقت بداية ونهاية مختلفين.", "bad"); return; }
+  const dev = devices.find(d => d.id === currentDeviceId), m = MODES[k];
+  const schedule = {start: s, end: e, days: m.days};
+  const body = picked.map(i => { const o = {device_id: currentDeviceId, action:"block", created_by: session.user.id, app_label: i.dataset.label, schedule, mode: k}; if (dev?.platform === "android") o.package_name = i.value; else o.app_id = i.value; return o; });
+  await withBusy(btn, async () => {
+    const r = await api("/rest/v1/app_rules", {method:"POST", body});
+    if (r.ok){ toast(`اتفعّل وضع ${m.label}.`, "ok"); loadRules(); }
+    else toast("تفعيل الوضع فشل: " + errText(r), "bad");
+  });
+}
+async function modeOff(k, btn){
+  await withBusy(btn, async () => {
+    const r = await api(`/rest/v1/app_rules?device_id=eq.${enc(currentDeviceId)}&mode=eq.${enc(k)}`, {method:"DELETE"});
+    r.ok ? toast(`اتوقف وضع ${MODES[k]?.label || k}.`, "ok") : toast("الإيقاف فشل: " + errText(r), "bad");
+    loadRules();
+  });
+}
 
-
-// ---------- usage dashboard (controller side) ----------
-const dayStr = (offset=0) => { const d = new Date(Date.now() + offset*86400000); const p = n => String(n).padStart(2,"0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
-const fmtDur = (sec) => { sec = Math.round(sec||0); const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60); return h ? `${h} س ${m} د` : `${m} د`; };
-let usageState = {rows:[], limits:[]};
+// ---------------- usage ----------------
+let usageState = {rows:[], limits:[], stats:[]};
 async function loadUsage(){
   if (!currentDeviceId) return;
-  const since = dayStr(-6);
+  const since = dayStr(-6), id = enc(currentDeviceId);
   const [r, l, st] = await Promise.all([
-    api(`/rest/v1/usage_daily?select=day,app_key,app_label,seconds,updated_at&device_id=eq.${currentDeviceId}&day=gte.${since}&limit=3000`),
-    api(`/rest/v1/usage_limits?select=*&device_id=eq.${currentDeviceId}&order=created_at.asc`),
-    api(`/rest/v1/usage_day_stats?select=*&device_id=eq.${currentDeviceId}&day=gte.${since}`)
+    api(`/rest/v1/usage_daily?select=day,app_key,app_label,seconds,updated_at&device_id=eq.${id}&day=gte.${since}&limit=3000`),
+    api(`/rest/v1/usage_limits?select=*&device_id=eq.${id}&order=created_at.asc`),
+    api(`/rest/v1/usage_day_stats?select=*&device_id=eq.${id}&day=gte.${since}`)
   ]);
   if (!r.ok){
-    $("usageNote").textContent = "جدول الاستهلاك لسه مش متعمل في Supabase — شغّلي ملف SQL الجديد (20261215_usage_limits.sql) الأول.";
-    $("usageStats").innerHTML = ""; $("usageWeek").innerHTML = ""; $("usageTop").textContent = "";
+    setHTML("usageStats", ""); setHTML("usageWeek", ""); setHTML("usageTop", "");
+    $("usageNote").textContent = "بيانات الاستخدام مش متاحة على الخادم لسه (محتاج تشغيل ملف SQL الخاص بالاستخدام).";
     return;
   }
   usageState = {rows: r.data || [], limits: l.ok ? (l.data || []) : [], stats: st.ok ? (st.data || []) : [], statsMissing: !st.ok};
   renderUsage(); loadUsageCompare();
 }
 function renderUsage(){
-  const {rows, limits} = usageState;
-  const today = dayStr(0);
-  const byDay = {};
+  const {rows, limits} = usageState, today = dayStr(0), byDay = {};
   rows.forEach(x => byDay[x.day] = (byDay[x.day]||0) + x.seconds);
   const todayTotal = byDay[today] || 0;
   const days = [...Array(7)].map((_,i) => dayStr(i-6));
   const weekTotal = days.reduce((a,d) => a + (byDay[d]||0), 0);
-  $("usageStats").innerHTML =
-    `<div class="stat">النهارده<b>${fmtDur(todayTotal)}</b></div>` +
-    `<div class="stat">متوسط يومي (7 أيام)<b>${fmtDur(weekTotal/7)}</b></div>`;
+  const yesterday = byDay[dayStr(-1)] || 0;
+  const delta = yesterday ? Math.round((todayTotal - yesterday) / yesterday * 100) : null;
+  const st = (usageState.stats || []).find(x => x.day === today) || {};
+  const blocked = Object.values(st.blocked || {}).reduce((a,b) => a+b, 0);
+  const k = (lbl, val, sub) => `<div class="kpi"><div class="lbl">${lbl}</div><div class="val">${val}</div><div class="sub">${sub}</div></div>`;
+  setHTML("usageStats",
+    k("النهارده", fmtDur(todayTotal), delta == null ? "—" : `${delta > 0 ? "▲" : "▼"} ${nf.format(Math.abs(delta))}% عن امبارح`) +
+    k("المتوسط اليومي", fmtDur(weekTotal/7), "آخر ٧ أيام") +
+    k("فتح القفل", nf.format(st.unlocks ?? 0), st.first_use ? `أول استخدام ${fmtTime(st.first_use)}` : "النهارده") +
+    k("تشتيت اتمنع", nf.format(blocked), "محاولات فتح تطبيقات موقوفة"));
   const last = rows.reduce((m,x) => x.updated_at > m ? x.updated_at : m, "");
-  $("usageNote").textContent = rows.length
-    ? "آخر تحديث وصل من الجهاز: " + new Date(last).toLocaleString("ar-EG") + " (الجهاز بيبعت الأرقام كل شوية، مش لحظيًا)."
-    : "لسه مفيش أرقام وصلت. محتاج إصدار التطبيق الجديد على الجهاز + تفعيل «الوصول لبيانات الاستخدام».";
+  $("usageNote").textContent = rows.length ? "آخر تحديث من الجهاز: " + ago(last) + " (الأرقام بتوصل كل كام دقيقة)" : "لسه مفيش أرقام. محتاج إذن «الوصول لبيانات الاستخدام» على الجهاز.";
   const max = Math.max(1, ...days.map(d => byDay[d]||0));
-  $("usageWeek").innerHTML = days.map(d => {
-    const v = byDay[d]||0;
-    const nm = new Date(d + "T12:00:00").toLocaleDateString("ar-EG",{weekday:"short"});
-    return `<div class="col" title="${fmtDur(v)}"><div class="b" style="height:${Math.round(v/max*100)}%"></div><small>${esc(nm)}</small></div>`;
-  }).join("");
+  setHTML("usageWeek", days.map(d => {
+    const v = byDay[d]||0, nm = new Date(d + "T12:00:00").toLocaleDateString("ar-EG",{weekday:"short"});
+    return `<div class="c ${d === today ? "today" : ""}" title="${esc(nm)}: ${fmtDur(v)}"><span class="muted" style="font-size:10.5px">${v ? fmtDur(v) : ""}</span><i style="height:${Math.round(v/max*100)}%"></i><small>${esc(nm)}</small></div>`;
+  }).join(""));
   renderUsageDetails();
   const limMap = {}; limits.forEach(x => limMap[x.app_key] = x);
   const todayRows = rows.filter(x => x.day === today).sort((a,b) => b.seconds - a.seconds);
-  const opensToday = ((usageState.stats||[]).find(x => x.day === today) || {}).opens || {};
+  const opens = st.opens || {};
   const topMax = Math.max(1, ...todayRows.map(x => x.seconds));
-  $("usageTop").innerHTML = todayRows.length ? todayRows.slice(0,10).map(x => {
-    const lim = limMap[x.app_key];
-    const over = lim && x.seconds >= lim.daily_minutes*60;
-    return `<div class="ubar ${over?"over":""}"><div class="t"><span>${esc(x.app_label || x.app_key)}</span><span>${fmtDur(x.seconds)}${opensToday[x.app_key]?` · ${opensToday[x.app_key]} مرة`:""}${lim?` / ${lim.daily_minutes} د`:""}</span></div><div class="tr"><div class="f" style="width:${Math.round(x.seconds/topMax*100)}%"></div></div></div>`;
-  }).join("") : "مفيش استخدام متسجل النهارده لسه.";
+  setHTML("usageTop", todayRows.length ? todayRows.slice(0,10).map(x => {
+    const lim = limMap[x.app_key], over = lim && x.seconds >= lim.daily_minutes*60;
+    return `<div class="urow"><div class="h"><span>${esc(x.app_label || x.app_key)}</span><span>${fmtDur(x.seconds)}${lim ? ` من ${nf.format(lim.daily_minutes)} د` : ""}${opens[x.app_key] ? ` · اتفتح ${nf.format(opens[x.app_key])} مرة` : ""}</span></div><div class="bar ${over ? "over" : ""}"><i style="width:${Math.round(x.seconds/topMax*100)}%"></i></div></div>`;
+  }).join("") : `<p class="muted">مفيش استخدام متسجل النهارده لسه.</p>`);
   const overs = todayRows.filter(x => limMap[x.app_key] && x.seconds >= limMap[x.app_key].daily_minutes*60);
-  $("usageAlerts").innerHTML = overs.map(x => `<div class="alertbox">⚠️ «${esc(x.app_label||x.app_key)}» وصل لحده اليومي (${limMap[x.app_key].daily_minutes} د).</div>`).join("");
-  $("limitsList").innerHTML = limits.length ? "<table><tr><th>التطبيق</th><th>الحد</th><th>النهارده</th><th></th></tr>" + limits.map(x => {
-    const u = (todayRows.find(r => r.app_key === x.app_key)||{}).seconds || 0;
-    return `<tr><td>${esc(x.app_label||x.app_key)}</td><td>${x.daily_minutes} د</td><td>${fmtDur(u)}</td><td><button class="danger" type="button" onclick="delLimit('${esc(x.id)}')">حذف</button></td></tr>`;
-  }).join("") + "</table>" : "لسه مفيش حدود.";
-  // app choices: installed list if fetched, plus apps seen in usage
+  setHTML("usageAlerts", overs.map(x => `<div class="alert warn" style="margin-bottom:var(--s3)">${I.warn}<span>«${esc(x.app_label||x.app_key)}» وصل لحده اليومي (${nf.format(limMap[x.app_key].daily_minutes)} د) واتوقف.</span></div>`).join(""));
+  setHTML("limitsList", limits.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>التطبيق</th><th>الحد</th><th>استُخدم النهارده</th><th></th></tr></thead><tbody>` + limits.map(x => {
+    const u = (todayRows.find(r => r.app_key === x.app_key)||{}).seconds || 0, pct = Math.min(100, Math.round(u / (x.daily_minutes*60) * 100));
+    return `<tr><td style="font-weight:600">${esc(x.app_label||x.app_key)}</td><td>${nf.format(x.daily_minutes)} د</td><td style="min-width:140px">${fmtDur(u)}<div class="bar ${pct>=100?"over":""}"><i style="width:${pct}%"></i></div></td>
+      <td><button class="btn btn-ghost btn-sm" type="button" data-action="del-limit" data-id="${esc(x.id)}">حذف</button></td></tr>`;
+  }).join("") + "</tbody></table></div>" : `<p class="muted">لسه مفيش حدود.</p>`);
   const opts = new Map();
-  (appsCache[currentDeviceId]?.apps || []).forEach(a => opts.set(a.id, a.label));
+  (getApps(currentDeviceId).apps || []).forEach(a => opts.set(a.id, a.label));
   rows.forEach(x => { if (!opts.has(x.app_key)) opts.set(x.app_key, x.app_label || x.app_key); });
-  $("limitAppSel").innerHTML = opts.size ? [...opts].map(([k,v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("") : `<option value="">— مفيش تطبيقات لسه (حدّثي قائمة التطبيقات) —</option>`;
+  const sel = $("limitAppSel"), v = sel.value;
+  setHTML(sel, opts.size ? [...opts].sort((a,b) => String(a[1]).localeCompare(String(b[1]), "ar")).map(([k,v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("") : `<option value="">— مفيش تطبيقات لسه —</option>`);
+  if (v) sel.value = v;
 }
-
 function renderUsageDetails(){
-  const today = dayStr(0);
-  const st = (usageState.stats || []).find(x => x.day === today);
-  if (usageState.statsMissing){
-    $("usageDetailStats").innerHTML = ""; $("usageHourly").innerHTML = ""; $("usageBlocked").textContent = "";
-    $("usageDetailNote").textContent = "جدول التفاصيل لسه مش متعمل — شغّلي ملف SQL الجديد (20261216_usage_details.sql).";
+  const st = (usageState.stats || []).find(x => x.day === dayStr(0));
+  if (usageState.statsMissing || !st){
+    setHTML("usageHourly", ""); setHTML("usageBlocked", "—");
+    $("usageDetailNote").textContent = usageState.statsMissing ? "تفاصيل اليوم مش متاحة على الخادم لسه." : "التفاصيل لسه ما وصلتش من الجهاز (محتاج إصدار 0.4.1 أو أحدث).";
     return;
   }
-  if (!st){
-    $("usageDetailStats").innerHTML = ""; $("usageHourly").innerHTML = ""; $("usageBlocked").textContent = "لسه مفيش.";
-    $("usageDetailNote").textContent = "التفاصيل لسه ما وصلتش من الجهاز (محتاج إصدار التطبيق 0.4.1 أو أحدث).";
-    return;
-  }
-  const t = v => v ? new Date(v).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}) : "—";
-  $("usageDetailStats").innerHTML =
-    `<div class="stat">مرات فتح الشاشة<b>${st.screen_ons ?? 0}</b></div>` +
-    `<div class="stat">مرات فتح القفل<b>${st.unlocks ?? 0}</b></div>` +
-    `<div class="stat">أول استخدام<b>${t(st.first_use)}</b></div>` +
-    `<div class="stat">آخر استخدام<b>${t(st.last_use)}</b></div>`;
-  $("usageDetailNote").textContent = "آخر تحديث: " + new Date(st.updated_at).toLocaleString("ar-EG");
-  const h = Array.isArray(st.hourly) ? st.hourly : [];
-  const hm = Math.max(1, ...h);
-  $("usageHourly").innerHTML = h.map((v,i) => `<div class="col" title="${i}:00 — ${fmtDur(v)}"><div class="b" style="height:${Math.round(v/hm*100)}%"></div></div>`).join("");
-  const labelOf = {}; (usageState.rows||[]).forEach(x => labelOf[x.app_key] = x.app_label);
+  $("usageDetailNote").textContent = "آخر تحديث: " + ago(st.updated_at);
+  const h = Array.isArray(st.hourly) ? st.hourly : [], hm = Math.max(1, ...h);
+  setHTML("usageHourly", h.map((v,i) => `<div class="c" title="${i}:00 — ${fmtDur(v)}"><i style="height:${Math.round(v/hm*100)}%"></i></div>`).join(""));
+  const labelOf = {}; (getApps(currentDeviceId).apps||[]).forEach(a => labelOf[a.id] = a.label); (usageState.rows||[]).forEach(x => { if (x.app_label) labelOf[x.app_key] = x.app_label; });
   const bl = Object.entries(st.blocked || {}).sort((a,b) => b[1]-a[1]);
-  $("usageBlocked").innerHTML = bl.length ? bl.map(([k,v]) => `<div class="ubar"><div class="t"><span>${esc(labelOf[k] || k)}</span><span>${v} محاولة</span></div></div>`).join("") : "مفيش محاولات النهارده.";
+  setHTML("usageBlocked", bl.length ? bl.map(([k,v]) => `<div class="urow"><div class="h"><span>${esc(labelOf[k] || k)}</span><span>${nf.format(v)} محاولة</span></div></div>`).join("") : "مفيش محاولات النهارده 👏");
 }
 async function loadUsageCompare(){
   const r = await api(`/rest/v1/usage_daily?select=device_id,seconds&day=eq.${dayStr(0)}&limit=5000`);
   if (!r.ok) return;
   const tot = {}; (r.data||[]).forEach(x => tot[x.device_id] = (tot[x.device_id]||0) + x.seconds);
-  const max = Math.max(1, ...Object.values(tot), 1);
-  $("usageCompare").innerHTML = devices.length ? devices.map(d => {
-    const v = tot[d.id] || 0;
-    return `<div class="ubar"><div class="t"><span>${esc(d.name)}</span><span>${v ? fmtDur(v) : "مفيش بيانات"}</span></div><div class="tr"><div class="f" style="width:${Math.round(v/max*100)}%"></div></div></div>`;
-  }).join("") : "";
+  const max = Math.max(1, ...Object.values(tot));
+  setHTML("usageCompare", devices.map(d => { const v = tot[d.id] || 0;
+    return `<div class="urow"><div class="h"><span>${esc(d.name)}${d.id === currentDeviceId ? ' <span class="badge brand plain">الحالي</span>' : ""}</span><span>${v ? fmtDur(v) : "مفيش بيانات"}</span></div><div class="bar"><i style="width:${Math.round(v/max*100)}%"></i></div></div>`; }).join(""));
 }
-$("limitAddBtn").onclick = async () => {
+$("limitAddBtn").onclick = () => withBusy($("limitAddBtn"), async () => {
   const key = $("limitAppSel").value, mins = parseInt($("limitMinutes").value, 10);
-  if (!key){ toast("اختاري تطبيق الأول.", true); return; }
-  if (!(mins >= 1 && mins <= 1440)){ toast("الحد لازم يكون بين 1 و 1440 دقيقة.", true); return; }
+  if (!key){ toast("اختار تطبيق الأول.", "bad"); return; }
+  if (!(mins >= 1 && mins <= 1440)){ toast("الحد لازم يكون بين ١ و ١٤٤٠ دقيقة.", "bad"); return; }
   const label = $("limitAppSel").selectedOptions[0]?.textContent || key;
   const r = await api("/rest/v1/usage_limits?on_conflict=device_id,app_key", {method:"POST", body:{device_id: currentDeviceId, app_key: key, app_label: label, daily_minutes: mins, created_by: session.user.id}, prefer:"resolution=merge-duplicates"});
-  if (r.ok || r.status === 201){ toast("اتحفظ الحد. هيوصل للجهاز في دورة المزامنة الجاية (حتى 15 ثانية)."); loadUsage(); }
-  else toast("حفظ الحد فشل: " + (r.data?.message || ("HTTP " + r.status)), true);
-};
-window.delLimit = async (id) => { await api(`/rest/v1/usage_limits?id=eq.${id}`, {method:"DELETE"}); toast("اتمسح الحد."); loadUsage(); };
-
-// ---------- ready-made modes ----------
-const MODES = {
-  school: {label:"المدرسة", icon:"🎒", start:"07:00", end:"14:00", days:[7,1,2,3,4]},
-  sleep:  {label:"النوم",   icon:"🌙", start:"22:00", end:"07:00", days:[1,2,3,4,5,6,7]},
-  study:  {label:"المذاكرة", icon:"📚", start:"16:00", end:"20:00", days:[1,2,3,4,5,6,7]}
-};
-function renderModes(){
-  const box = $("modesBox");
-  const rules = rulesCache[currentDeviceId] || [];
-  const apps = appsCache[currentDeviceId]?.apps || [];
-  box.innerHTML = Object.entries(MODES).map(([k,m]) => {
-    const active = rules.filter(r => r.mode === k);
-    return `<div class="modecard"><div class="row" style="justify-content:space-between"><b>${m.icon} وضع ${m.label}</b><span class="badge ${active.length?"on":"off"}">${active.length?"شغال ("+active.length+" تطبيق)":"مطفي"}</span></div>
-      <div class="row"><div class="grow"><label>من</label><input type="time" id="md_s_${k}" value="${m.start}"></div><div class="grow"><label>لحد</label><input type="time" id="md_e_${k}" value="${m.end}"></div></div>
-      ${active.length ? `<button class="danger big" type="button" style="margin-top:10px" onclick="modeOff('${k}')">إطفاء الوضع</button>` :
-        (apps.length ? `<div style="max-height:150px;overflow:auto;margin-top:8px">${apps.map(a=>`<label class="chk"><input type="checkbox" data-mode="${k}" value="${esc(a.id)}" data-label="${esc(a.label)}">${esc(a.label)}</label>`).join("")}</div>
-        <button class="big" type="button" style="margin-top:10px" onclick="modeOn('${k}')">تفعيل الوضع</button>` : `<p class="muted">حدّثي قائمة التطبيقات (من تبويب التطبيقات) عشان تختاري اللي يتمنع.</p>`)}
-    </div>`;
-  }).join("");
+  if (r.ok){ toast("اتحفظ الحد — هيوصل للجهاز خلال ثواني.", "ok"); loadUsage(); }
+  else toast("حفظ الحد فشل: " + errText(r), "bad");
+});
+function delLimit(id){
+  confirmModal("حذف الحد اليومي؟", "التطبيق هيرجع من غير حد وقت.", "حذف", async () => {
+    const r = await api(`/rest/v1/usage_limits?id=eq.${enc(id)}`, {method:"DELETE"});
+    r.ok ? toast("اتشال الحد.", "ok") : toast("الحذف فشل: " + errText(r), "bad");
+    loadUsage();
+  });
 }
-window.modeOn = async (k) => {
-  const picked = [...document.querySelectorAll(`input[data-mode="${k}"]:checked`)];
-  if (!picked.length){ toast("اختاري تطبيق واحد على الأقل.", true); return; }
-  const dev = devices.find(d => d.id === currentDeviceId);
-  const m = MODES[k];
-  const schedule = {start: $("md_s_"+k).value, end: $("md_e_"+k).value, days: m.days};
-  const body = picked.map(i => { const o = {device_id: currentDeviceId, action:"block", created_by: session.user.id, app_label: i.dataset.label, schedule, mode: k}; if (dev?.platform === "android") o.package_name = i.value; else o.app_id = i.value; return o; });
-  const r = await api("/rest/v1/app_rules", {method:"POST", body});
-  if (r.ok || r.status === 201){ toast(`اتفعّل وضع ${m.label}.`); loadRules(); }
-  else toast("تفعيل الوضع فشل: " + (r.data?.message || ("HTTP " + r.status)), true);
-};
-window.modeOff = async (k) => {
-  const r = await api(`/rest/v1/app_rules?device_id=eq.${currentDeviceId}&mode=eq.${k}`, {method:"DELETE"});
-  if (r.ok) toast(`اتطفى وضع ${MODES[k].label}.`); else toast("الإطفاء فشل.", true);
-  loadRules();
-};
 
-// ---------- advanced: manual register + tokens ----------
-$("advAddBtn").onclick = async () => {
+// ---------------- advanced: manual register + tokens ----------------
+$("advAddBtn").onclick = () => withBusy($("advAddBtn"), async () => {
   const name = $("advDevName").value.trim();
-  if (!name){ toast("اكتبي اسم الجهاز الأول.", true); return; }
+  if (!name){ toast("اكتب اسم الجهاز الأول.", "bad"); return; }
   const r = await api("/rest/v1/devices", {method:"POST", body:{name, platform: $("advDevPlatform").value, owner_id: session.user.id, status: "offline"}});
-  if (r.ok || r.status === 201){ $("advDevName").value = ""; toast("الجهاز اتسجل. اعملي له توكن من تحت."); loadAll(); }
-  else toast("تسجيل الجهاز فشل: " + (r.data?.message || ("HTTP " + r.status)), true);
-};
-function renderAdvTokens(){
-  const wrap = $("advTokens");
-  if (!devices.length){ wrap.innerHTML = ""; return; }
-  wrap.innerHTML = devices.map(d => `
-    <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
-      <div class="row" style="justify-content:space-between"><strong>${esc(d.name)}</strong>
-      <button class="secondary" type="button" onclick="createToken('${d.id}')">إنشاء توكن</button></div>
-      <div id="tokbox-${d.id}"></div>
-      <div id="tokens-${d.id}" class="muted">جارٍ التحميل…</div>
-    </div>`).join("");
-  devices.forEach(d => { loadTokens(d.id); if (shownTokens[d.id]) paintTokenBox(d.id); });
-}
-function paintTokenBox(deviceId){
-  const box = $("tokbox-" + deviceId); if (!box) return;
-  const tok = shownTokens[deviceId];
-  box.innerHTML = `<div class="tokenbox"><strong>انسخي التوكن والصقيه في تطبيق الجهاز — هيفضل ظاهر لحد ما تدوسي «تم، نسخته»:</strong><br><code>${esc(tok)}</code><br><button type="button" style="margin-top:8px" onclick="navigator.clipboard.writeText('${esc(tok)}')">نسخ التوكن</button> <button type="button" class="secondary" onclick="dismissToken('${deviceId}')">تم، نسخته</button></div>`;
-}
-window.dismissToken = (deviceId) => { delete shownTokens[deviceId]; const b = $("tokbox-" + deviceId); if (b) b.innerHTML = ""; };
-window.createToken = async (deviceId) => {
-  const r = await api("/functions/v1/command-engine/device/tokens", {method:"POST", body:{device_id: deviceId, label: "dashboard"}});
-  if (r.ok && r.data?.token){ shownTokens[deviceId] = r.data.token; paintTokenBox(deviceId); }
-  else toast("إنشاء التوكن فشل: " + (r.data?.error || ("HTTP " + r.status)), true);
-  loadTokens(deviceId);
-};
-async function loadTokens(deviceId){
-  const el = $("tokens-" + deviceId); if (!el) return;
-  const r = await api(`/functions/v1/command-engine/device/tokens?device_id=${deviceId}`);
-  if (!r.ok){ el.textContent = "مش قادر أجيب التوكنات دلوقتي."; return; }
-  if (!r.data?.tokens?.length){ el.textContent = "لسه مفيش توكنات."; return; }
-  el.innerHTML = "<table><tr><th>اتعمل</th><th>آخر استخدام</th><th>الحالة</th><th></th></tr>" + r.data.tokens.map(t =>
-    `<tr><td>${esc(new Date(t.created_at).toLocaleString("ar-EG"))}</td><td>${t.last_used_at?esc(new Date(t.last_used_at).toLocaleString("ar-EG")):"لم يُستخدم بعد"}</td><td>${t.revoked_at?"ملغي":"نشط"}</td><td>${t.revoked_at?"":`<button class="danger" type="button" onclick="revokeToken('${deviceId}','${t.id}')">إلغاء</button>`}</td></tr>`).join("") + "</table>";
-}
-window.revokeToken = (deviceId, tokenId) => confirmModal("إلغاء التوكن", "الجهاز هيفصل فورًا لحد ما يتربط تاني.", "إلغاء التوكن", async () => {
-  const r = await api(`/functions/v1/command-engine/device/tokens/${tokenId}/revoke`, {method:"POST", body:{}});
-  if (!r.ok) toast("الإلغاء فشل: " + (r.data?.error || ("HTTP " + r.status)), true);
-  else toast("اتلغى التوكن.");
-  loadTokens(deviceId);
+  if (r.ok){ $("advDevName").value = ""; toast("اتسجل الجهاز. اعمل له توكن من تحت.", "ok"); loadAll(); }
+  else toast("تسجيل الجهاز فشل: " + errText(r), "bad");
 });
+let tokensLoadedAt = 0;
+function renderAdvTokens(force = true){
+  if (!$("advDetails").open && !force) return;
+  setHTML("advTokens", devices.map(d => `
+    <div style="margin-top:var(--s4);border-top:1px solid var(--line);padding-top:var(--s3)">
+      <div class="row between"><strong>${esc(d.name)}</strong>
+      <button class="btn btn-secondary btn-sm" type="button" data-action="create-token" data-id="${esc(d.id)}">إنشاء توكن</button></div>
+      <div id="tokbox-${esc(d.id)}"></div><div id="tokens-${esc(d.id)}" class="muted small"></div>
+    </div>`).join(""));
+  devices.forEach(d => { if (shownTokens[d.id]) paintTokenBox(d.id); });
+  if (force || Date.now() - tokensLoadedAt > 30000){ tokensLoadedAt = Date.now(); devices.forEach(d => loadTokens(d.id)); }
+}
+$("advDetails").addEventListener("toggle", () => { if ($("advDetails").open) renderAdvTokens(true); });
+function paintTokenBox(id){
+  const box = $("tokbox-" + id); if (!box) return;
+  setHTML(box, `<div class="tokenbox"><strong>انسخ التوكن ده وحطه في تطبيق الجهاز. مش هيظهر تاني بعد ما تقفله:</strong><br><code style="margin-top:6px">${esc(shownTokens[id])}</code>
+    <div class="row" style="margin-top:8px"><button class="btn btn-primary btn-sm" type="button" data-action="copy-token" data-id="${esc(id)}">نسخ</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-action="dismiss-token" data-id="${esc(id)}">تم، نسخته</button></div></div>`);
+}
+function dismissToken(id){ delete shownTokens[id]; const b = $("tokbox-" + id); if (b) setHTML(b, ""); }
+async function createToken(id, btn){
+  await withBusy(btn, async () => {
+    const r = await api("/functions/v1/command-engine/device/tokens", {method:"POST", body:{device_id: id, label: "dashboard"}});
+    if (r.ok && r.data?.token){ shownTokens[id] = r.data.token; paintTokenBox(id); }
+    else toast("إنشاء التوكن فشل: " + errText(r), "bad");
+  });
+  loadTokens(id);
+}
+async function loadTokens(id){
+  const el = $("tokens-" + id); if (!el) return;
+  const r = await api(`/functions/v1/command-engine/device/tokens?device_id=${enc(id)}`);
+  if (!r.ok){ setHTML(el, "مقدرناش نجيب التوكنات دلوقتي."); return; }
+  if (!r.data?.tokens?.length){ setHTML(el, "لسه مفيش توكنات."); return; }
+  setHTML(el, `<table class="table"><thead><tr><th>اتعمل</th><th>آخر استخدام</th><th>الحالة</th><th></th></tr></thead><tbody>` + r.data.tokens.map(t =>
+    `<tr><td>${esc(fmtDateTime(t.created_at))}</td><td>${t.last_used_at ? esc(ago(t.last_used_at)) : "لسه"}</td><td><span class="badge ${t.revoked_at ? "" : "ok"}">${t.revoked_at ? "ملغي" : "نشط"}</span></td>
+    <td>${t.revoked_at ? "" : `<button class="btn btn-ghost btn-sm" type="button" data-action="revoke-token" data-device="${esc(id)}" data-id="${esc(t.id)}">إلغاء</button>`}</td></tr>`).join("") + "</tbody></table>");
+}
+function revokeToken(deviceId, tokenId){
+  confirmModal("إلغاء التوكن؟", "الجهاز هيفصل فورًا لحد ما يتربط تاني.", "إلغاء التوكن", async () => {
+    const r = await api(`/functions/v1/command-engine/device/tokens/${enc(tokenId)}/revoke`, {method:"POST", body:{}});
+    r.ok ? toast("اتلغى التوكن.", "ok") : toast("الإلغاء فشل: " + errText(r), "bad");
+    loadTokens(deviceId);
+  });
+}
 
-// ---------- boot ----------
-checkConn();
-// ---------- PWA + notifications ----------
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+// ---------------- PWA + notifications ----------------
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});
 let deferredInstall = null;
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault(); deferredInstall = e;
-  $("installBtn").classList.remove("hidden");
-});
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; $("installBtn").classList.remove("hidden"); });
 $("installBtn").onclick = async () => {
   if (!deferredInstall) return;
-  deferredInstall.prompt();
-  await deferredInstall.userChoice;
-  deferredInstall = null;
-  $("installBtn").classList.add("hidden");
+  deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; $("installBtn").classList.add("hidden");
 };
-
 const notifyOn = () => localStorage.getItem("cm_notify") === "1";
 $("notifySwitch").checked = notifyOn();
 $("offlineMins").value = localStorage.getItem("cm_offline_mins") || "10";
 $("notifySwitch").onchange = async () => {
   localStorage.setItem("cm_notify", $("notifySwitch").checked ? "1" : "0");
-  if ($("notifySwitch").checked && "Notification" in window && Notification.permission === "default")
-    await Notification.requestPermission();
+  if ($("notifySwitch").checked && "Notification" in window && Notification.permission === "default") await Notification.requestPermission();
+  if ($("notifySwitch").checked && "Notification" in window && Notification.permission === "denied") toast("الإشعارات مرفوضة من المتصفح — فعّلها من إعدادات الموقع.", "bad");
 };
-$("offlineMins").onchange = () =>
-  localStorage.setItem("cm_offline_mins", String(Math.max(1, Number($("offlineMins").value) || 10)));
-
-function notify(title, body){
-  toast(body);
-  if (notifyOn() && "Notification" in window && Notification.permission === "granted")
-    new Notification(title, { body, icon: "/icon-192.png" });
+$("offlineMins").onchange = () => {
+  const v = Math.min(240, Math.max(1, Number($("offlineMins").value) || 10));
+  $("offlineMins").value = v; localStorage.setItem("cm_offline_mins", String(v));
+};
+function notify(title, body, kind = ""){
+  toast(body, kind);
+  if (notifyOn() && "Notification" in window && Notification.permission === "granted") new Notification(title, { body, icon: "/icon-192.png" });
 }
-
-const offlineNotified = new Set();
+// First pass only records the current state; alerts fire on changes after
+// sign-in (no burst of old alerts every time the dashboard opens).
+const offlineNotified = new Set(); let alertsPrimed = false;
 function checkDeviceAlerts(){
   const mins = Math.max(1, Number(localStorage.getItem("cm_offline_mins") || "10"));
   for (const d of devices){
@@ -1154,34 +1639,39 @@ function checkDeviceAlerts(){
     const ageMin = (Date.now() - new Date(d.last_seen_at).getTime()) / 60000;
     if (ageMin > mins && !offlineNotified.has(d.id)){
       offlineNotified.add(d.id);
-      notify("ControlMe", `جهاز «${d.name}» فصل من أكتر من ${mins} دقيقة.`);
-    } else if (ageMin <= mins){
-      offlineNotified.delete(d.id);
-    }
+      if (alertsPrimed) notify("ControlMe", `الجهاز «${d.name}» فاصل من أكتر من ${nf.format(mins)} دقيقة.`, "bad");
+    } else if (ageMin <= mins) offlineNotified.delete(d.id);
   }
+  alertsPrimed = true;
 }
-
 async function checkFailedCommands(){
-  if (!session) return;
-  const seen = new Set(JSON.parse(localStorage.getItem("cm_failed_seen") || "[]"));
-  const r = await api("/rest/v1/commands?select=id,type,device_id,error,created_at&status=eq.failed&order=created_at.desc&limit=10");
+  if (!session || document.hidden) return;
+  const raw = localStorage.getItem("cm_failed_seen");
+  const seen = new Set(JSON.parse(raw || "[]"));
+  const r = await api("/rest/v1/commands?select=id,type,device_id,error&status=eq.failed&order=created_at.desc&limit=10");
   if (!r.ok) return;
   let changed = false;
   for (const c of (r.data || [])){
     if (seen.has(c.id)) continue;
     seen.add(c.id); changed = true;
+    if (raw === null) continue; // first run on this browser: just remember
     const d = devices.find(x => x.id === c.device_id);
-    notify("ControlMe", `أمر ${CMD_LABEL[c.type] || c.type} فشل على «${d ? d.name : "جهاز"}».`);
+    notify("ControlMe", `أمر «${CMD_LABEL[c.type] || c.type}» فشل على «${d ? d.name : "جهاز"}»${c.error ? " — " + (ERR_HINT[c.error] || c.error) : ""}.`, "bad");
   }
-  if (changed) localStorage.setItem("cm_failed_seen", JSON.stringify([...seen].slice(-50)));
+  if (changed || raw === null) localStorage.setItem("cm_failed_seen", JSON.stringify([...seen].slice(-50)));
 }
 setInterval(checkFailedCommands, 30000);
 
-setInterval(checkConn, 30000);
+// ---------------- boot ----------------
+$("verText").textContent = "v" + APP_VERSION;
+checkConn(); setInterval(checkConn, 30000);
 try{
   const saved = JSON.parse(localStorage.getItem("cm_session") || "null");
-  if (saved?.access_token){ session = saved; refreshSession().then(ok => { if (ok) enterApp(); else clearSession(); }); }
-}catch{}
+  if (saved?.access_token){
+    session = saved;
+    refreshSession().then(ok => { if (ok){ enterApp(); checkFailedCommands(); } else { clearSession(); } });
+  }
+}catch{ clearSession(); }
 </script>
 </body>
 </html>
