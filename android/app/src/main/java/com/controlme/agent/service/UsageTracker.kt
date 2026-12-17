@@ -56,7 +56,8 @@ object UsageTracker {
         if (!forceFresh && now - cacheAt < CACHE_MS) return cache
         synchronized(lock) {
             if (!forceFresh && System.currentTimeMillis() - cacheAt < CACHE_MS) return cache
-            val fresh = if (hasAccess(context)) runCatching { compute(context) }.getOrDefault(Snapshot())
+            val (start, end) = dayBounds(0)
+            val fresh = if (hasAccess(context)) runCatching { compute(context, start, end) }.getOrDefault(Snapshot())
                         else Snapshot()
             cache = fresh
             cacheAt = System.currentTimeMillis()
@@ -64,40 +65,79 @@ object UsageTracker {
         }
     }
 
+    // Past days never change once over: keep them for 10 minutes.
+    private const val PAST_CACHE_MS = 10 * 60_000L
+    private val pastCache = HashMap<Int, Pair<Long, Snapshot>>()
+
+    /**
+     * Snapshot of a whole local day: [daysAgo] = 0 is today (up to now),
+     * 1 is yesterday, … Android keeps usage events for about a week, so
+     * older days come back empty rather than wrong.
+     */
+    fun snapshotFor(context: Context, daysAgo: Int): Snapshot {
+        if (daysAgo <= 0) return snapshot(context)
+        synchronized(lock) {
+            val hit = pastCache[daysAgo]
+            if (hit != null && System.currentTimeMillis() - hit.first < PAST_CACHE_MS) return hit.second
+            val (start, end) = dayBounds(daysAgo)
+            val fresh = if (hasAccess(context)) runCatching { compute(context, start, end) }.getOrDefault(Snapshot())
+                        else Snapshot()
+            pastCache[daysAgo] = System.currentTimeMillis() to fresh
+            return fresh
+        }
+    }
+
+    /** Apps of any snapshot with labels, biggest first. */
+    fun appsOf(context: Context, snap: Snapshot): List<AppUsage> {
+        val pm = context.packageManager
+        return snap.seconds
+            .filter { it.value >= MIN_SECONDS }
+            .map { (pkg, sec) ->
+                AppUsage(pkg, labelOf(context, pkg), sec, snap.opens[pkg] ?: 0)
+            }
+            .sortedByDescending { it.seconds }
+    }
+
+    private val labelCache = HashMap<String, String>()
+    fun labelOf(context: Context, pkg: String): String = synchronized(labelCache) {
+        labelCache.getOrPut(pkg) {
+            val pm = context.packageManager
+            runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+        }
+    }
+
+    /** Local midnight [daysAgo] days back → the next midnight (or now for today). */
+    fun dayBounds(daysAgo: Int): Pair<Long, Long> {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_YEAR, -daysAgo)
+        }
+        val start = cal.timeInMillis
+        cal.add(Calendar.DAY_OF_YEAR, 1)
+        val end = if (daysAgo == 0) System.currentTimeMillis() else cal.timeInMillis
+        return start to end
+    }
+
     /** Seconds per package today (kept for the limit checks). */
     fun todaySeconds(context: Context, forceFresh: Boolean = false): Map<String, Long> =
         snapshot(context, forceFresh).seconds
 
     /** Today's apps with labels, biggest first (tiny entries dropped). */
-    fun todayApps(context: Context, forceFresh: Boolean = false): List<AppUsage> {
-        val pm = context.packageManager
-        val snap = snapshot(context, forceFresh)
-        return snap.seconds
-            .filter { it.value >= MIN_SECONDS }
-            .map { (pkg, sec) ->
-                val label = runCatching {
-                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-                }.getOrDefault(pkg)
-                AppUsage(pkg, label, sec, snap.opens[pkg] ?: 0)
-            }
-            .sortedByDescending { it.seconds }
-    }
+    fun todayApps(context: Context, forceFresh: Boolean = false): List<AppUsage> =
+        appsOf(context, snapshot(context, forceFresh))
 
     @Suppress("DEPRECATION")
-    private fun compute(context: Context): Snapshot {
+    private fun compute(context: Context, start: Long, end: Long): Snapshot {
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }
-        val start = cal.timeInMillis
-        val end = System.currentTimeMillis()
         val home = context.packageManager.resolveActivity(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
         )?.activityInfo?.packageName
         fun excluded(pkg: String) = pkg == context.packageName || pkg == home
 
-        val events = usm.queryEvents(start, end)
+        // Start reading 3 h early so an app that was already open at
+        // midnight counts from midnight, not from its next switch.
+        val events = usm.queryEvents(start - 3 * 3_600_000L, end)
         val ev = UsageEvents.Event()
         val openAt = HashMap<String, Long>()   // pkg -> time it came to foreground
         val totals = HashMap<String, Long>()   // pkg -> millis
@@ -115,30 +155,46 @@ object UsageTracker {
                 if (overlap > 0) hourlyMs[h] += overlap
             }
         }
+        val lastCloseAt = HashMap<String, Long>() // pkg -> last time it left foreground
         fun close(pkg: String, at: Long) {
-            val from = openAt.remove(pkg) ?: return
+            val from = maxOf(openAt.remove(pkg) ?: return, start)
+            lastCloseAt[pkg] = at
             if (at <= from || excluded(pkg)) return
             totals[pkg] = (totals[pkg] ?: 0L) + (at - from)
             addHours(from, at)
             if (at > last) last = at
+            if (first == 0L || from < first) first = from
         }
         while (events.hasNextEvent()) {
             events.getNextEvent(ev)
+            val inDay = ev.timeStamp >= start
+            // Screen/keyguard events are counted before the package check:
+            // they do not always carry a package name, and skipping them
+            // would leave "screen-ons / unlocks" stuck at zero.
+            when (ev.eventType) {
+                15 -> { if (inDay) screenOns++; continue } // SCREEN_INTERACTIVE (API 28+)
+                18 -> { if (inDay) unlocks++; continue } // KEYGUARD_HIDDEN (API 28+): phone unlocked
+                // 16 = SCREEN_NON_INTERACTIVE, 17 = KEYGUARD_SHOWN: whatever
+                // was open stopped.
+                16, 17 -> { openAt.keys.toList().forEach { close(it, ev.timeStamp) }; continue }
+            }
             val pkg = ev.packageName ?: continue
             when (ev.eventType) {
                 UsageEvents.Event.MOVE_TO_FOREGROUND -> if (!openAt.containsKey(pkg)) {
                     openAt[pkg] = ev.timeStamp
-                    if (!excluded(pkg)) {
-                        opens[pkg] = (opens[pkg] ?: 0) + 1
+                    if (inDay && !excluded(pkg)) {
+                        // Moving between screens inside one app pauses and
+                        // resumes it within a moment; that is the same
+                        // opening, not a new one. Count a new open only
+                        // when the app was really away for a bit.
+                        val awayMs = ev.timeStamp - (lastCloseAt[pkg] ?: 0L)
+                        if (lastCloseAt[pkg] == null || awayMs > 2_000L) {
+                            opens[pkg] = (opens[pkg] ?: 0) + 1
+                        }
                         if (first == 0L) first = ev.timeStamp
                     }
                 }
                 UsageEvents.Event.MOVE_TO_BACKGROUND -> close(pkg, ev.timeStamp)
-                15 -> screenOns++ // SCREEN_INTERACTIVE (API 28+)
-                // 16 = SCREEN_NON_INTERACTIVE, 17 = KEYGUARD_SHOWN: whatever
-                // was open stopped.
-                16, 17 -> openAt.keys.toList().forEach { close(it, ev.timeStamp) }
-                18 -> unlocks++ // KEYGUARD_HIDDEN (API 28+): phone unlocked
             }
         }
         // Apps still in the foreground right now count up to "now".
@@ -159,33 +215,50 @@ object UsageTracker {
     private const val PREFS = "controlme"
 
     /** Count one attempt to open a blocked app (called when the user
-     *  actually opens it, not on the periodic re-check). */
+     *  actually opens it, not on the periodic re-check). Kept per day
+     *  for a week, so yesterday's final numbers can still be sent. */
     fun recordBlockedAttempt(context: Context, pkg: String) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val day = todayString()
         synchronized(lock) {
-            val obj = runCatching { org.json.JSONObject(prefs.getString("blocked_attempts", "{}") ?: "{}") }
-                .getOrDefault(org.json.JSONObject())
-            if (obj.optString("day") != day) { obj.put("day", day); obj.put("counts", org.json.JSONObject()) }
-            val counts = obj.optJSONObject("counts") ?: org.json.JSONObject().also { obj.put("counts", it) }
+            val all = blockedHistory(prefs)
+            val counts = all.optJSONObject(day) ?: org.json.JSONObject().also { all.put(day, it) }
             counts.put(pkg, counts.optInt(pkg, 0) + 1)
-            prefs.edit().putString("blocked_attempts", obj.toString()).apply()
+            // keep the newest 7 days
+            val days = all.keys().asSequence().toList().sortedDescending()
+            days.drop(7).forEach { all.remove(it) }
+            prefs.edit().putString("blocked_attempts_by_day", all.toString()).apply()
         }
     }
 
-    /** Today's blocked attempts per package (empty if the stored day is old). */
-    fun blockedToday(context: Context): Map<String, Int> {
+    private fun blockedHistory(prefs: android.content.SharedPreferences): org.json.JSONObject {
+        val all = runCatching { org.json.JSONObject(prefs.getString("blocked_attempts_by_day", "{}") ?: "{}") }
+            .getOrDefault(org.json.JSONObject())
+        // One-time move of the older single-day format.
+        val legacy = runCatching { org.json.JSONObject(prefs.getString("blocked_attempts", "{}") ?: "{}") }.getOrNull()
+        if (legacy != null && legacy.has("day") && !all.has(legacy.optString("day"))) {
+            legacy.optJSONObject("counts")?.let { all.put(legacy.optString("day"), it) }
+            prefs.edit().remove("blocked_attempts").putString("blocked_attempts_by_day", all.toString()).apply()
+        }
+        return all
+    }
+
+    /** Blocked attempts per package for [day] (yyyy-MM-dd). */
+    fun blockedOn(context: Context, day: String): Map<String, Int> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val obj = runCatching { org.json.JSONObject(prefs.getString("blocked_attempts", "{}") ?: "{}") }
-            .getOrNull() ?: return emptyMap()
-        if (obj.optString("day") != todayString()) return emptyMap()
-        val counts = obj.optJSONObject("counts") ?: return emptyMap()
+        val counts = synchronized(lock) { blockedHistory(prefs) }.optJSONObject(day) ?: return emptyMap()
         return counts.keys().asSequence().associateWith { counts.optInt(it, 0) }
     }
 
+    /** Today's blocked attempts per package. */
+    fun blockedToday(context: Context): Map<String, Int> = blockedOn(context, todayString())
+
     /** yyyy-MM-dd in the device's local time (the day the numbers belong to). */
-    fun todayString(): String {
-        val c = Calendar.getInstance()
+    fun todayString(): String = dayString(0)
+
+    /** yyyy-MM-dd of the local day [daysAgo] days back. */
+    fun dayString(daysAgo: Int): String {
+        val c = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -daysAgo) }
         return "%04d-%02d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
     }
 }
