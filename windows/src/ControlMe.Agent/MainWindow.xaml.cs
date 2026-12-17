@@ -131,12 +131,21 @@ public partial class MainWindow : Window
         _pair = started;
         PairCodeText.Text = started.Code[..3] + " " + started.Code[3..];
         PairQrImage.Source = QrImage($"{{\"code\":\"{started.Code}\"}}");
-        PairHintText.Text = "الكود صالح ١٠ دقايق. مستني اللوحة تكتبه…";
+        PairHintText.Text = "اكتب الكود ده في اللوحة. بيتجدد لوحده كل ١٠ دقايق.";
+        // The server forgets a code after 10 minutes; renew it a little early
+        // so the code on screen is always one the dashboard accepts.
+        var renewAt = (DateTimeOffset.TryParse(started.ExpiresAt, out var exp)
+            ? exp : DateTimeOffset.UtcNow.AddMinutes(10)).AddSeconds(-30);
 
         while (!ct.IsCancellationRequested)
         {
             await Task.Delay(3000, ct).ContinueWith(_ => { });
             if (ct.IsCancellationRequested) return;
+            if (ApprovePanel.Visibility != Visibility.Visible && DateTimeOffset.UtcNow >= renewAt)
+            {
+                _ = StartPairingAsync();   // starts a fresh loop; this one ends
+                return;
+            }
             var st = await _supabase.PairStatusAsync(started.PairingId, started.PairSecret, ct);
             if (st is null) continue;
             switch (st.Status)
@@ -160,8 +169,11 @@ public partial class MainWindow : Window
                     }
                     break;
                 case "expired":
+                    // Nobody used the code in time: show a fresh one.
+                    _ = StartPairingAsync();
+                    return;
                 case "rejected":
-                    PairHintText.Text = "الكود انتهت صلاحيته. دوس «كود جديد».";
+                    PairHintText.Text = "اترفض الطلب. دوس «كود جديد» لو عايز تربط تاني.";
                     return;
             }
         }
@@ -263,7 +275,7 @@ public partial class MainWindow : Window
         var token = TokenBox.Password.Trim();
         if (!token.StartsWith("cm_live_"))
         {
-            MessageBox.Show("التوكن مش صح — لازم يبدأ بـ cm_live_.", "محاميحو للإنتاجية");
+            MessageBox.Show("التوكن مش صح — لازم يبدأ بـ cm_live_.", "ControlMe");
             return;
         }
         DeviceTokenStore.Save(token);
