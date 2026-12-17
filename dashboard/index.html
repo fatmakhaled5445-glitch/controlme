@@ -1165,6 +1165,16 @@ $("quickGrid").innerHTML = QUICK.map(([t,l,ic]) => `<button type="button" data-a
 const CMD_LABEL = {PING:"اختبار الاتصال",LOCK_DEVICE:"قفل الشاشة",UNLOCK_DEVICE:"فتح الشاشة",PRESS_HOME:"الشاشة الرئيسية",PRESS_BACK:"رجوع",LOCK_APP:"إيقاف تطبيق",UNLOCK_APP:"تشغيل تطبيق",BLOCK_APP:"إيقاف دائم",ALLOW_APP:"إلغاء الإيقاف الدائم",TEMP_LOCK:"إيقاف مؤقت",GET_INSTALLED_APPS:"قائمة التطبيقات",TAKE_SCREENSHOT:"لقطة شاشة",START_SCREEN_SHARE:"مشاركة الشاشة",STOP_SCREEN_SHARE:"إيقاف المشاركة",GET_USAGE:"إحصائيات الاستخدام"};
 const CMD_STATUS = {pending:["منتظر الجهاز","warn"],delivered:["وصل للجهاز","warn"],executing:["بيتنفذ","warn"],success:["اتنفذ ✓","ok"],failed:["فشل","bad"],expired:["انتهت صلاحيته","bad"],cancelled:["اتلغى",""],ranAfterCancel:["اتنفذ (الإلغاء اتأخر)","ok"]};
 const ERR_HINT = {ENFORCEMENT_UNAVAILABLE:"محتاج تفعيل «مسؤول الجهاز» من التطبيق على الجهاز", ACCESSIBILITY_DISABLED:"خدمة إمكانية الوصول مقفولة على الجهاز"};
+// The device sends "CODE: details"; turn the common ones into plain Arabic.
+function errHint(e){
+  e = String(e || "");
+  if (ERR_HINT[e]) return ERR_HINT[e];
+  if (/Accessibility service is not enabled|accessibility_off/i.test(e)) return "«إمكانية الوصول» مقفولة على الجهاز (ممكن تكون مقفولة عشان إنستاباي أو تطبيقات البنوك). قفل التطبيقات شغال عادي، بس «الرئيسية» و«رجوع» ومشاركة الشاشة محتاجينها.";
+  if (/Device Admin is not enabled/i.test(e)) return ERR_HINT.ENFORCEMENT_UNAVAILABLE;
+  if (/screen capture failed/i.test(e)) return "تصوير الشاشة فشل على الجهاز — اتأكد إن «إمكانية الوصول» مفعّلة.";
+  if (/^NOT_SUPPORTED/.test(e)) return "مش مدعوم على الجهاز ده.";
+  return e;
+}
 
 async function sendCommand(type, payload = {}, quiet = false){
   if (!currentDeviceId) return null;
@@ -1208,7 +1218,7 @@ async function loadCommands(){
     const errCode = c.error && eff !== "cancelled" && eff !== "ranAfterCancel" ? c.error : "";
     const app = c.payload?.package_name || c.payload?.app_id;
     return `<tr><td><div style="font-weight:600">${esc(CMD_LABEL[c.type] || c.type)}</div>${app ? `<div class="muted small ltr" style="text-align:right">${esc(app)}</div>` : ""}</td>
-      <td><span class="badge ${k}">${esc(lbl)}</span>${errCode ? `<div class="muted small" style="margin-top:4px">${esc(ERR_HINT[errCode] || errCode)}</div>` : ""}</td>
+      <td><span class="badge ${k}">${esc(lbl)}</span>${errCode ? `<div class="muted small" style="margin-top:4px">${esc(errHint(errCode))}</div>` : ""}</td>
       <td class="muted small" style="white-space:nowrap">${esc(fmtTime(c.created_at))}</td>
       <td>${eff === "pending" ? `<button class="btn btn-secondary btn-sm" type="button" data-action="cancel-cmd" data-id="${esc(c.id)}">إلغاء</button>` : ""}</td></tr>`;
   }).join("") + "</tbody></table></div>" : `<div class="empty"><div class="ic">${I.ping}</div><h3>لسه مفيش أوامر</h3><p class="muted">جرّب «اختبار الاتصال» من نظرة عامة.</p></div>`);
@@ -1918,7 +1928,7 @@ async function checkFailedCommands(){
     seen.add(c.id); changed = true;
     if (raw === null) continue; // first run on this browser: just remember
     const d = devices.find(x => x.id === c.device_id);
-    notify("محاميحو للإنتاجية", `أمر «${CMD_LABEL[c.type] || c.type}» فشل على «${d ? d.name : "جهاز"}»${c.error ? " — " + (ERR_HINT[c.error] || c.error) : ""}.`, "bad");
+    notify("محاميحو للإنتاجية", `أمر «${CMD_LABEL[c.type] || c.type}» فشل على «${d ? d.name : "جهاز"}»${c.error ? " — " + errHint(c.error) : ""}.`, "bad");
   }
   if (changed || raw === null) localStorage.setItem("cm_failed_seen", JSON.stringify([...seen].slice(-50)));
 }
