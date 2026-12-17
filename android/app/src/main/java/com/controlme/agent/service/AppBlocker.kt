@@ -110,18 +110,27 @@ class AppBlocker : AccessibilityService() {
 
     fun pressBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
 
+    /** Owner switches Accessibility off from inside the app (e.g. to use
+     * InstaPay). Blocking continues through [LightBlocker]. */
+    fun turnOff() = disableSelf()
+
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         // Record every foreground change, including our own block
         // screen, so the periodic re-check does not relaunch it
         // while it is already showing.
+        val previousPkg = lastForegroundPkg
         lastForegroundPkg = pkg
         if (pkg == packageName) return // ignore our own screens
         if (executor.isBlocked(pkg)) {
-            // Count only a real open (window event), never the 5 s re-check,
-            // so the number means "times the user tried to open it".
-            runCatching { UsageTracker.recordBlockedAttempt(this, pkg) }
+            // Count only a real open: the foreground actually changed to
+            // this app. One open can fire several window events (splash,
+            // then main screen); counting each would inflate "attempts".
+            // The 5 s re-check never reaches here, so it never counts.
+            if (previousPkg != pkg) {
+                runCatching { UsageTracker.recordBlockedAttempt(this, pkg) }
+            }
             showBlockScreen(pkg)
         }
     }
