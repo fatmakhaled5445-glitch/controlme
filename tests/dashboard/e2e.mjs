@@ -25,7 +25,14 @@ const URL0 = `http://127.0.0.1:${server.address().port}/`;
 
 // ---------------- mock backend state ----------------
 const NOW = Date.now(), iso = (ms) => new Date(ms).toISOString();
-const today = (() => { const d = new Date(); const p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; })();
+const dayAgo = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); const p = (x) => String(x).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+const today = dayAgo(0);
+// 20 past days of history for d1, so the 7/30-day views, movers and trends have something to show
+const HISTORY = Array.from({ length: 20 }, (_, i) => i + 1).flatMap((n) => [
+  { device_id: "d1", day: dayAgo(n), app_key: "com.instagram.android", app_label: "Instagram", seconds: 1200 + n * 60, updated_at: iso(NOW - n * 864e5) },
+  { device_id: "d1", day: dayAgo(n), app_key: "com.google.android.youtube", app_label: "YouTube", seconds: n % 3 ? 1800 : 0, updated_at: iso(NOW - n * 864e5) },
+  { device_id: "d1", day: dayAgo(n), app_key: "com.whatsapp", app_label: "WhatsApp", seconds: 600, updated_at: iso(NOW - n * 864e5) },
+]).filter((r) => r.seconds);
 const XSS = `');window.__pwned=1;//<img src=x onerror="window.__pwned=1">`;
 function freshState() {
   return {
@@ -40,6 +47,7 @@ function freshState() {
       { device_id: "d1", day: today, app_key: "com.instagram.android", app_label: "Instagram", seconds: 2400, updated_at: iso(NOW - 6e4) },
       { device_id: "d1", day: today, app_key: "com.google.android.gm", app_label: "Gmail", seconds: 900, updated_at: iso(NOW - 6e4) },
       { device_id: "d2", day: today, app_key: "chrome.exe", app_label: "Chrome", seconds: 5400, updated_at: iso(NOW - 6e4) },
+      ...HISTORY,
     ],
     stats: [{ device_id: "d1", day: today, unlocks: 41, screen_ons: 60, first_use: iso(NOW - 3e7), last_use: iso(NOW - 6e4), hourly: Array.from({ length: 24 }, (_, i) => (i > 8 && i < 23 ? 300 + i * 20 : 0)), opens: { "com.instagram.android": 17 }, blocked: { "com.zhiliaoapp.musically": 6 }, updated_at: iso(NOW - 6e4) }],
     apps: [
@@ -81,7 +89,7 @@ function handle(method, url, body, auth) {
     if (method === "DELETE") { const before = S.rules.length; S.rules = S.rules.filter((r) => !((q.get("id") ? r.id === eqv("id") : true) && (q.get("mode") ? r.mode === eqv("mode") : true) && r.device_id === (eqv("device_id") || r.device_id))); return [before === S.rules.length ? 200 : 204, null]; }
     return [200, S.rules.filter((r) => r.device_id === eqv("device_id"))];
   }
-  if (p === "/rest/v1/usage_daily") return [200, S.usage.filter((r) => (!q.get("device_id") || r.device_id === eqv("device_id")) && (!q.get("day") || q.get("day").startsWith("gte.") || r.day === eqv("day")))];
+  if (p === "/rest/v1/usage_daily") return [200, S.usage.filter((r) => (!q.get("device_id") || r.device_id === eqv("device_id")) && (!q.get("day") || (q.get("day").startsWith("gte.") ? r.day >= q.get("day").slice(4) : r.day === eqv("day"))))];
   if (p === "/rest/v1/usage_day_stats") return [200, S.stats.filter((r) => !q.get("device_id") || r.device_id === eqv("device_id"))];
   if (p === "/rest/v1/usage_limits") {
     if (method === "POST") { S.limits = S.limits.filter((l) => !(l.device_id === body.device_id && l.app_key === body.app_key)); S.limits.push({ id: "l" + ++S.n, ...body }); S.posted.push(["limit", body]); return [201, null]; }
@@ -101,7 +109,7 @@ function handle(method, url, body, auth) {
   if ((m = fn.match(/^\/commands\/(.+)\/cancel$/))) { const c = S.commands.find((x) => x.id === m[1]); if (c?.status !== "pending") return [409, {}]; c.status = "expired"; c.error = "CANCELLED_BY_CONTROLLER"; return [200, { command: c }]; }
   if (fn === "/device/screen-frame") return [200, { sharing: false, jpeg_base64: null }];
   if (fn === "/device/tokens" && method === "GET") return [200, { tokens: [{ id: "t1", created_at: iso(NOW - 1e6), last_used_at: iso(NOW - 6e4), revoked_at: null }] }];
-  if (fn === "/pair/claim") return body.code === "123456" ? [200, { status: "claimed" }] : [404, { error: "Code not found" }];
+  if (fn === "/pair/claim") return body.code === "123456" ? [200, { status: "claimed" }] : body.code === "111111" ? [404, { error: "Code expired", reason: "expired" }] : [404, { error: "Code not found", reason: "unknown-code" }];
   return [404, { error: "unmocked " + method + " " + p }];
 }
 
@@ -246,17 +254,43 @@ await scenario("modes + rules: selections survive the 5s refresh; mode on/off; s
   await page.waitForFunction(() => !document.querySelector(".mode.on"));
 });
 
-await scenario("usage: KPIs, week chart, limit alert, add limit", async (page) => {
+await scenario("usage: KPIs, charts, insights, ranges, limit alert, CSV, add limit", async (page) => {
   await login(page);
   await page.evaluate(() => openDevice("d1"));
   await page.click("[data-dtab=usage]");
-  await page.waitForFunction(() => document.querySelectorAll("#usageStats .kpi").length === 4 && document.querySelectorAll("#usageWeek .c").length === 7);
+  await page.waitForFunction(() => document.querySelectorAll("#usageStats .kpi").length === 8 && document.querySelectorAll("#usageWeek .vchart .b").length === 7);
   assert.match(await page.textContent("#usageAlerts"), /Instagram/); // 40 min > 30 min limit
-  assert.equal(await page.locator("#usageHourly .c").count(), 24);
+  assert.equal(await page.locator("#usageHourly .vchart .b").count(), 24);
+  assert.ok(await page.locator("#usageInsights li").count() >= 2, "insights shown");
+  assert.match(await page.textContent("#usageStats"), /فتح القفل/);
+  assert.match(await page.textContent("#usageBlocked"), /TikTok/); // label, not package name
+  assert.match(await page.textContent("#usageCats"), /سوشيال ميديا/);
+  assert.match(await page.textContent("#usageTop"), /Instagram/);
+  // yesterday: no hourly details for it in the mock, so the chart is empty with a note
+  await page.click("#usageRange [data-range=y]");
+  await page.waitForFunction(() => /التفاصيل لسه/.test(document.querySelector("#usageDetailNote").textContent));
+  assert.match(await page.textContent("#usageTop"), /YouTube|Instagram/);
+  // 30 days: dense trend, weekday card, movers vs previous month
+  await page.click("#usageRange [data-range='30']");
+  await page.waitForFunction(() => document.querySelectorAll("#usageWeek .vchart.dense .b").length === 30);
+  assert.ok(await page.isVisible("#usageWeekdayCard"));
+  assert.equal(await page.locator("#usageWeekday .b").count(), 7);
+  assert.equal(await page.locator("#usageStats .kpi").count(), 8);
+  // CSV export of the shown range
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#usageExport")]);
+  const csv = fs.readFileSync(await dl.path(), "utf8");
+  assert.match(csv, /Instagram/); assert.match(csv, /سوشيال ميديا/);
+  await page.click("#usageRange [data-range='7']");
+  await page.waitForFunction(() => document.querySelectorAll("#usageWeek .vchart .b").length === 7);
+  assert.ok(await page.isHidden("#usageWeekdayCard"));
   await page.selectOption("#limitAppSel", "com.google.android.gm"); await page.fill("#limitMinutes", "45");
   await page.click("#limitAddBtn");
   await toastHas(page, /اتحفظ الحد/);
   assert.equal(S.posted.at(-1)[1].daily_minutes, 45);
+  await page.click("#usageRange [data-range='30']");
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(SHOTS, "07b-usage-30days.png"), fullPage: true });
+  await page.click("#usageRange [data-range='1']");
   await page.screenshot({ path: path.join(SHOTS, "07-usage.png"), fullPage: true });
 });
 
@@ -269,7 +303,10 @@ await scenario("pairing modal: code filter, wrong code, keyboard Escape", async 
   assert.equal(await page.inputValue("#pairCode"), "1234");
   await page.fill("#pairCode", "999999"); await page.fill("#pairName", "تابلت");
   await page.click("#pairGo");
-  await toastHas(page, /الكود غلط/);
+  await toastHas(page, /مش موجود/);
+  await page.fill("#pairCode", "111111");
+  await page.click("#pairGo");
+  await toastHas(page, /انتهت صلاحيته/);
   await page.keyboard.press("Escape");
   await page.waitForSelector("#modalWrap:not(.open)", { state: "attached" });
 });
