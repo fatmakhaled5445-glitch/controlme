@@ -380,8 +380,11 @@ fun SetupStepScreen(
 /** All steps with ticks; tapping a row jumps to that step. */
 @Composable
 fun SetupChecklist(steps: List<SetupStep>, onOpen: (Int) -> Unit, onContinue: () -> Unit) {
-    val done = steps.count { it.done }
-    val next = steps.indexOfFirst { !it.done && it.unsupported == null }
+    // Only required steps decide "ناقص". Optional ones stay listed (tap to
+    // turn on any time) but never turn the header into a reminder.
+    val required = steps.filter { !it.optional && it.unsupported == null }
+    val done = required.count { it.done }
+    val next = steps.indexOfFirst { !it.optional && !it.done && it.unsupported == null }
     ScreenColumn {
         Text("الصلاحيات", style = MaterialTheme.typography.headlineSmall)
         AppCard(padding = 18.dp) {
@@ -390,12 +393,12 @@ fun SetupChecklist(steps: List<SetupStep>, onOpen: (Int) -> Unit, onContinue: ()
                     if (next == -1) Tone.Ok else Tone.Warn)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(if (next == -1) "كل حاجة شغالة" else "فاضل ${steps.size - done} من ${steps.size}",
+                    Text(if (next == -1) "كل حاجة شغالة" else "فاضل ${required.size - done} من ${required.size}",
                         style = MaterialTheme.typography.titleLarge)
                     Muted(if (next == -1) "الجهاز محمي والأوامر بتتنفذ." else "الخطوة الجاية: ${steps[next].title}", size = 14)
                 }
             }
-            Bar(done.toFloat() / steps.size)
+            Bar(if (required.isEmpty()) 1f else done.toFloat() / required.size)
             if (next != -1) PrimaryButton("كمّل الإعداد", onClick = onContinue)
         }
         AppCard(padding = 8.dp) {
