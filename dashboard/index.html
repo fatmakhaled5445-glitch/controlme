@@ -1187,10 +1187,26 @@ async function sendCommand(type, payload = {}, quiet = false){
     return null;
   }
   if (!quiet) toast(`اتبعت «${CMD_LABEL[type] || type}» — مستنيين تأكيد الجهاز.`);
-  if (currentDTab === "overview" || currentDTab === "commands") loadCommands();
+  // The device wakes on a push and runs the command in ~1s; refresh the
+  // command list in a short burst so its result shows up right away
+  // instead of waiting for the next 5s poll.
+  burstRefresh();
   return r.data?.command?.id || null;
 }
 window.sendCommand = sendCommand;
+
+// A few quick refreshes after an action, so the screen reflects the
+// device's response within a second or two. Cheap and self-cancelling.
+let burstTimers = [];
+function burstRefresh(){
+  burstTimers.forEach(clearTimeout); burstTimers = [];
+  [400, 1000, 2000, 3500, 5500].forEach(ms => burstTimers.push(setTimeout(() => {
+    if (document.hidden || !currentDeviceId) return;
+    if (currentDTab === "overview" || currentDTab === "commands") loadCommands();
+    if (currentDTab === "apps") pollAppsCommand();
+    if (currentDTab === "focus" || currentDTab === "overview") renderFocusLive();
+  }, ms)));
+}
 
 function effectiveStatus(c){
   if (c.status === "expired" && c.error === "CANCELLED_BY_CONTROLLER") return "cancelled";
