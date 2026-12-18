@@ -1,15 +1,14 @@
 package com.controlme.agent
 
 import android.Manifest
-import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
-import android.os.Process
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -161,7 +160,7 @@ class MainActivity : ComponentActivity() {
 
     private fun buildSteps(): List<SetupStep> {
         val usage = hasUsageAccess()
-        val access = AppBlocker.instance != null
+        val access = isAccessibilityOn()
         val overlay = Settings.canDrawOverlays(this)
         val steps = mutableListOf(
             SetupStep(
@@ -219,8 +218,14 @@ class MainActivity : ComponentActivity() {
             key = "battery", title = "التشغيل في الخلفية",
             why = "من غيره الموبايل ممكن يقفل التطبيق عشان يوفّر بطارية، والأوامر توصل متأخر.",
             howTo = listOf("دوس الزرار تحت", "اختار «السماح» أو «غير مقيد»"),
-            button = "اسمح بالتشغيل في الخلفية", done = isBatteryExempt(), optional = false,
-            kind = StepKind.SETTINGS, icon = StepIcons.battery
+            button = "اسمح بالتشغيل في الخلفية",
+            // Some makers' own battery screens don't report back to Android;
+            // there, once the user says it's done we believe them instead of
+            // asking again forever.
+            done = isBatteryExempt() || (oemAutostart && prefs.getBoolean("battery_confirmed", false)),
+            optional = false,
+            kind = if (oemAutostart && prefs.getBoolean("battery_tried", false)) StepKind.CONFIRM else StepKind.SETTINGS,
+            icon = StepIcons.battery
         )
         if (oemAutostart) {
             steps += SetupStep(
@@ -234,6 +239,23 @@ class MainActivity : ComponentActivity() {
         }
         return steps
     }
+
+    /** Accessibility as the system sees it. [AppBlocker.instance] alone
+     * is null for a moment while Android (re)connects the service — e.g.
+     * right after the app is opened — which used to flash "missing" and
+     * nag for a permission that was already given. */
+    private fun isAccessibilityOn(): Boolean {
+        if (AppBlocker.instance != null) return true
+        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        val me = ComponentName(this, AppBlocker::class.java)
+        return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
+    }
+
+    /** Only REQUIRED steps that are really off count as "missing". Optional
+     * ones (screen share, accessibility, lock screen, notifications,
+     * autostart) are offered once during setup and never nagged about. */
+    private fun missingRequired(steps: List<SetupStep>) =
+        steps.filter { !it.optional && !it.done && it.unsupported == null }
 
     private fun skippedSteps(): Set<String> = prefs.getStringSet("setup_skipped", emptySet())!!
 
@@ -250,7 +272,7 @@ class MainActivity : ComponentActivity() {
             "screen" -> setConsent(true)
             "notify" -> requestNotifications()
             "admin" -> openDeviceAdmin()
-            "battery" -> openBatteryExemption()
+            "battery" -> { prefs.edit().putBoolean("battery_tried", true).apply(); openBatteryExemption() }
             "autostart" -> openAutostart()
         }
         tick++
@@ -259,6 +281,7 @@ class MainActivity : ComponentActivity() {
     /** Second button: "مش دلوقتي" (screen) or "تم، فعّلته" (autostart). */
     private fun declineStep(step: SetupStep) {
         if (step.key == "autostart") prefs.edit().putBoolean("autostart_confirmed", true).apply()
+        else if (step.key == "battery") prefs.edit().putBoolean("battery_confirmed", true).apply()
         else skip(step.key)
         tick++
     }
@@ -533,14 +556,15 @@ class MainActivity : ComponentActivity() {
                         val h = home
                         val left = ((10 * 60_000L - (System.currentTimeMillis() - prefs.getLong("screen_sharing_since", 0L))) / 60_000L)
                             .toInt().coerceIn(0, 10)
-                        val next = steps.firstOrNull { !it.done && it.unsupported == null }
+                        val required = steps.filter { !it.optional && it.unsupported == null }
+                        val next = missingRequired(steps).firstOrNull()
                         HomeScreen(
                             ui = HomeUi(
                                 connected = isConnected(),
                                 lastContact = prefs.getLong("last_server_ok_at", 0L).takeIf { it > 0 }?.let { fmtClock(it) },
                                 controller = prefs.getString("controller_email", null),
                                 sharingNow = sharing, sharingMinutesLeft = left,
-                                setupDone = steps.count { it.done || it.unsupported != null }, setupTotal = steps.size,
+                                setupDone = required.count { it.done }, setupTotal = required.size,
                                 nextStep = next?.title, updateVersion = updateVersion,
                                 todaySeconds = h?.today ?: 0, yesterdaySeconds = h?.yesterday ?: 0,
                                 unlocks = h?.unlocks ?: 0, blockedToday = h?.blocked ?: 0,
@@ -568,7 +592,7 @@ class MainActivity : ComponentActivity() {
                         // A step opened from the list stays until it is done,
                         // then the walk-through continues with the next one.
                         val forced = permStep?.takeIf { it in steps.indices && !steps[it].done }
-                        val auto = steps.indexOfFirst { !it.done && it.unsupported == null }
+                        val auto = steps.indexOfFirst { !it.optional && !it.done && it.unsupported == null }
                         val current = forced ?: if (permFlow) auto else -1
                         if (current == -1) {
                             SetupChecklist(steps,
@@ -593,7 +617,7 @@ class MainActivity : ComponentActivity() {
                             lastFrame = prefs.getLong("screen_last_frame_at", 0L).takeIf { it > 0 }?.let { fmtClock(it) },
                             screenError = prefs.getString("screen_last_error", null),
                             screenSupported = Build.VERSION.SDK_INT >= 30,
-                            accessibilityOn = AppBlocker.instance != null,
+                            accessibilityOn = isAccessibilityOn(),
                             overlayOn = Settings.canDrawOverlays(this@MainActivity),
                             controller = prefs.getString("controller_email", null),
                             version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?",
@@ -859,11 +883,5 @@ class MainActivity : ComponentActivity() {
         null
     }.getOrNull()
 
-    private fun hasUsageAccess(): Boolean {
-        val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-        val mode = appOps.checkOpNoThrow(
-            AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName
-        )
-        return mode == AppOpsManager.MODE_ALLOWED
-    }
+    private fun hasUsageAccess(): Boolean = UsageTracker.hasAccess(this)
 }
