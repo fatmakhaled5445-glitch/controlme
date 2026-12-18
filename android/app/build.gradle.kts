@@ -22,8 +22,8 @@ android {
         applicationId = "com.controlme.agent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 16
-        versionName = "0.6.1"
+        versionCode = 17
+        versionName = "0.6.2"
 
         // Supabase config comes from local.properties — never hardcoded.
         // local.properties keys: supabase.url, supabase.anon.key
