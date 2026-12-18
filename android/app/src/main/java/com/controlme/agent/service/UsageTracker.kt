@@ -47,7 +47,12 @@ object UsageTracker {
         val mode = appOps.checkOpNoThrow(
             AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName
         )
-        return mode == AppOpsManager.MODE_ALLOWED
+        // Some phones (Xiaomi, some Samsung) answer MODE_DEFAULT even after
+        // the user turned it on; then the permission itself decides.
+        // Without this the app kept asking for a permission already given.
+        return mode == AppOpsManager.MODE_ALLOWED || (mode == AppOpsManager.MODE_DEFAULT &&
+            context.checkCallingOrSelfPermission(android.Manifest.permission.PACKAGE_USAGE_STATS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED)
     }
 
     /** Today's snapshot, cached for 30 s so frequent checks stay cheap. */
