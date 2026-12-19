@@ -73,7 +73,9 @@ class CommandService : Service() {
             loopJob = scope.launch {
                 while (isActive) {
                     pollOnce()
-                    delay(POLL_INTERVAL_MS)
+                    // While the screen is shared, poll fast so REMOTE_INPUT
+                    // taps land in ~1s instead of waiting out the 15s cycle.
+                    delay(if (prefs.getBoolean("screen_sharing", false)) 1_000 else POLL_INTERVAL_MS)
                 }
             }
         }
@@ -99,7 +101,7 @@ class CommandService : Service() {
                         } else {
                             captureAndUploadFrame()
                         }
-                        delay(2_000)
+                        delay(1_000)
                     } else {
                         delay(3_000)
                     }
@@ -155,9 +157,13 @@ class CommandService : Service() {
         // server-side, so mirror the in-app switch whenever it differs
         // from the last value the server confirmed.
         val consent = prefs.getBoolean("screen_share_consent", false)
-        if (prefs.getBoolean("screen_consent_synced", false) != consent) {
-            val landed = runCatching { client.setScreenConsent(consent) }.getOrDefault(false)
-            if (landed) prefs.edit().putBoolean("screen_consent_synced", consent).apply()
+        // Remote control is a second, separate consent (default off) and is
+        // only meaningful while screen sharing is allowed.
+        val remoteInput = consent && prefs.getBoolean("screen_remote_input", false)
+        val syncedState = "$consent|$remoteInput"
+        if (prefs.getString("screen_consent_synced_state", null) != syncedState) {
+            val landed = runCatching { client.setScreenConsent(consent, remoteInput) }.getOrDefault(false)
+            if (landed) prefs.edit().putString("screen_consent_synced_state", syncedState).apply()
         }
         // 5. Screen frames: while sharing (max 10 min) or for a
         // one-shot screenshot, capture via accessibility and upload.
