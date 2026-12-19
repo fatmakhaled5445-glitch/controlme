@@ -50,10 +50,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Design system for the managed device's app: one indigo brand colour,
- * status colours that mean the same thing everywhere (green = working,
- * amber = needs a tap, red = stopped), roomy cards, and large clear
- * buttons. The whole UI is Arabic, so it is always laid out RTL.
+ * Design system for the managed device's app — Mahameho 2.0
+ * "BRIGHT FIRE x DARK NEON": a hot-pink brand colour over a bright or
+ * deep-neon surface, status colours that mean the same thing everywhere
+ * (green = working, amber = needs a tap, red = stopped), roomy cards, and
+ * large clear buttons. The whole UI is Arabic, so it is always laid out RTL.
  */
 
 /** Status colours that read well on both light and dark backgrounds. */
@@ -68,19 +69,19 @@ private val LightStatus = StatusColors(
     ok = Color(0xFF15803D), okBg = Color(0xFFDCFCE7),
     warn = Color(0xFFB45309), warnBg = Color(0xFFFEF3C7),
     bad = Color(0xFFB91C1C), badBg = Color(0xFFFEE2E2),
-    muted = Color(0xFF64748B), line = Color(0xFFE2E8F0), track = Color(0xFFEEF2FF)
+    muted = Color(0xFF85818E), line = Color(0xFFECEAF1), track = Color(0xFFF3EDF7)
 )
 private val DarkStatus = StatusColors(
-    ok = Color(0xFF4ADE80), okBg = Color(0xFF14532D),
-    warn = Color(0xFFFBBF24), warnBg = Color(0xFF451A03),
-    bad = Color(0xFFF87171), badBg = Color(0xFF450A0A),
-    muted = Color(0xFF94A3B8), line = Color(0xFF262B40), track = Color(0xFF1E2238)
+    ok = Color(0xFF4ADE80), okBg = Color(0xFF123A24),
+    warn = Color(0xFFFBBF24), warnBg = Color(0xFF3A2A06),
+    bad = Color(0xFFFB7185), badBg = Color(0xFF3F1620),
+    muted = Color(0xFF8E8899), line = Color(0xFF393342), track = Color(0xFF2B2536)
 )
 private val RedLightStatus = LightStatus.copy(
-    muted = Color(0xFF876A6E), line = Color(0xFFF0DDDD), track = Color(0xFFFCE7E7)
+    muted = Color(0xFF8C6A6E), line = Color(0xFFF1DCDC), track = Color(0xFFFBE4E8)
 )
 private val RedDarkStatus = DarkStatus.copy(
-    muted = Color(0xFFA3848A), line = Color(0xFF3A2025), track = Color(0xFF331C20)
+    muted = Color(0xFFA6868C), line = Color(0xFF3E2228), track = Color(0xFF351C21)
 )
 
 /** The four colour themes the user can pick (System follows the phone). */
@@ -96,9 +97,12 @@ val LocalStatus = staticCompositionLocalOf { LightStatus }
 val LocalInitialScroll = staticCompositionLocalOf { 0 }
 
 object Brand {
-    val Indigo = Color(0xFF4F46E5)
-    val IndigoDeep = Color(0xFF312E81)
-    val IndigoLight = Color(0xFFA5B4FC)
+    // Bright Fire x Dark Neon accents.
+    val Fire = Color(0xFFFF3D71)       // hot pink — primary (light)
+    val FireDeep = Color(0xFFB01245)   // deep pink — containers / text-on-tint
+    val FireNeon = Color(0xFFFF5C8A)   // lighter neon pink — primary (dark)
+    val Orange = Color(0xFFFF6B35)     // flame orange — secondary accent
+    val Purple = Color(0xFFA855F7)     // electric purple
 }
 
 @Composable
@@ -115,40 +119,40 @@ fun AppTheme(
     val red = themeId == AppThemeId.RedLight || themeId == AppThemeId.RedDark
     val scheme = when {
         red && isDark -> darkColorScheme(
-            primary = Color(0xFFF87171), onPrimary = Color(0xFF120A0B),
-            primaryContainer = Color(0xFF7F1D1D), onPrimaryContainer = Color(0xFFFECACA),
-            secondaryContainer = Color(0xFF331C20), onSecondaryContainer = Color(0xFFFECACA),
-            background = Color(0xFF120A0B), onBackground = Color(0xFFF7EEF0),
-            surface = Color(0xFF1D1113), onSurface = Color(0xFFF7EEF0),
-            surfaceVariant = Color(0xFF331C20), onSurfaceVariant = Color(0xFFA3848A),
-            outline = Color(0xFF3A2025)
+            primary = Color(0xFFFF5A5F), onPrimary = Color(0xFF140B0D),
+            primaryContainer = Color(0xFF9F0E35), onPrimaryContainer = Color(0xFFFFE0E0),
+            secondaryContainer = Color(0xFF351C21), onSecondaryContainer = Color(0xFFFFE0E0),
+            background = Color(0xFF140B0D), onBackground = Color(0xFFFBEDEF),
+            surface = Color(0xFF271619), onSurface = Color(0xFFFBEDEF),
+            surfaceVariant = Color(0xFF351C21), onSurfaceVariant = Color(0xFFA6868C),
+            outline = Color(0xFF3E2228)
         )
         red -> lightColorScheme(
-            primary = Color(0xFFDC2626), onPrimary = Color.White,
-            primaryContainer = Color(0xFFFCE7E7), onPrimaryContainer = Color(0xFF7F1D1D),
-            secondaryContainer = Color(0xFFFCE7E7), onSecondaryContainer = Color(0xFF7F1D1D),
-            background = Color(0xFFFBF6F6), onBackground = Color(0xFF1D1416),
-            surface = Color.White, onSurface = Color(0xFF1D1416),
-            surfaceVariant = Color(0xFFF6E7E7), onSurfaceVariant = Color(0xFF876A6E),
-            outline = Color(0xFFF0DDDD)
+            primary = Color(0xFFE11D48), onPrimary = Color.White,
+            primaryContainer = Color(0xFFFBE4E8), onPrimaryContainer = Color(0xFF9F0E35),
+            secondaryContainer = Color(0xFFFBE4E8), onSecondaryContainer = Color(0xFF9F0E35),
+            background = Color(0xFFFDF7F7), onBackground = Color(0xFF241315),
+            surface = Color.White, onSurface = Color(0xFF241315),
+            surfaceVariant = Color(0xFFF7E8E8), onSurfaceVariant = Color(0xFF8C6A6E),
+            outline = Color(0xFFF1DCDC)
         )
-        isDark -> darkColorScheme(
-            primary = Brand.IndigoLight, onPrimary = Color(0xFF1E1B4B),
-            primaryContainer = Color(0xFF312E81), onPrimaryContainer = Color(0xFFE0E7FF),
-            secondaryContainer = Color(0xFF262B4A), onSecondaryContainer = Color(0xFFE0E7FF),
-            background = Color(0xFF0B0D17), onBackground = Color(0xFFE2E8F0),
-            surface = Color(0xFF151827), onSurface = Color(0xFFE2E8F0),
-            surfaceVariant = Color(0xFF1E2238), onSurfaceVariant = Color(0xFF94A3B8),
-            outline = Color(0xFF262B40)
+        isDark -> darkColorScheme(  // DARK NEON
+            primary = Brand.FireNeon, onPrimary = Color(0xFF17151F),
+            primaryContainer = Color(0xFF8A1E45), onPrimaryContainer = Color(0xFFFFE3EC),
+            secondaryContainer = Color(0xFF332D3D), onSecondaryContainer = Color(0xFFFFE3EC),
+            background = Color(0xFF17151F), onBackground = Color(0xFFF5F2FA),
+            surface = Color(0xFF292431), onSurface = Color(0xFFF5F2FA),
+            surfaceVariant = Color(0xFF332D3D), onSurfaceVariant = Color(0xFF8E8899),
+            outline = Color(0xFF393342)
         )
-        else -> lightColorScheme(
-            primary = Brand.Indigo, onPrimary = Color.White,
-            primaryContainer = Color(0xFFE0E7FF), onPrimaryContainer = Color(0xFF312E81),
-            secondaryContainer = Color(0xFFEEF2FF), onSecondaryContainer = Color(0xFF312E81),
-            background = Color(0xFFF6F7FB), onBackground = Color(0xFF0F172A),
-            surface = Color.White, onSurface = Color(0xFF0F172A),
-            surfaceVariant = Color(0xFFF1F5F9), onSurfaceVariant = Color(0xFF64748B),
-            outline = Color(0xFFE2E8F0)
+        else -> lightColorScheme(  // BRIGHT FIRE
+            primary = Brand.Fire, onPrimary = Color.White,
+            primaryContainer = Color(0xFFFFE3EC), onPrimaryContainer = Brand.FireDeep,
+            secondaryContainer = Color(0xFFFFE8DE), onSecondaryContainer = Color(0xFFB0421C),
+            background = Color(0xFFFAF9FC), onBackground = Color(0xFF272331),
+            surface = Color.White, onSurface = Color(0xFF272331),
+            surfaceVariant = Color(0xFFF1EEF7), onSurfaceVariant = Color(0xFF85818E),
+            outline = Color(0xFFECEAF1)
         )
     }
     val base = Typography()
