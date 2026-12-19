@@ -199,6 +199,10 @@
 
             <Button Content="فصل الجهاز عن اللوحة" Click="Unlink_Click" Margin="0,4,0,8"
                     HorizontalAlignment="Left" Background="{StaticResource DangerBrush}" Foreground="White"/>
+
+            <TextBlock x:Name="VersionText" Margin="0,4,0,0" FontSize="11"
+                       Foreground="{StaticResource MutedBrush}" FlowDirection="LeftToRight"
+                       HorizontalAlignment="Right" Text="v?"/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>
