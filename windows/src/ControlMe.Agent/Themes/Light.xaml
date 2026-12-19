@@ -28,7 +28,7 @@
   <SolidColorBrush x:Key="LineBrush" Color="{StaticResource Line}" />
 
   <!-- A white rounded card, like the phone's AppCard. -->
-  <Style x:Key="Card" TargetType="Border">
+  <Style x:Key="CardStyle" TargetType="Border">
     <Setter Property="Background" Value="{StaticResource CardBrush}" />
     <Setter Property="CornerRadius" Value="14" />
     <Setter Property="Padding" Value="16" />
