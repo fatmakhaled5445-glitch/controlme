@@ -27,6 +27,10 @@ namespace ControlMe.Agent.Core;
 /// </summary>
 public sealed class AppBlocker : IDisposable
 {
+    /// <summary>Raised with the executable name each time a blocked app is
+    /// stopped, so the usage tracker can count it like the phone does.</summary>
+    public event Action<string>? BlockedAttempt;
+
     private readonly AgentLogger _log;
     private readonly System.Threading.Timer _timer;
     private readonly string _dbPath;
@@ -394,6 +398,7 @@ public sealed class AppBlocker : IDisposable
             cmd.Parameters.AddWithValue("$exe", executable);
             cmd.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("o"));
             cmd.ExecuteNonQuery();
+            BlockedAttempt?.Invoke(executable.ToLowerInvariant());
         }
         catch (Exception ex) { _log.Error($"Block-event log failed: {ex.Message}"); }
     }
