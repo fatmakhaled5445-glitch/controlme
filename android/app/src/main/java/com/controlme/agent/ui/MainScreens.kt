@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -92,6 +94,7 @@ data class DayUi(
 data class SettingsUi(
     val consent: Boolean,
     val consentSynced: Boolean,
+    val remoteInput: Boolean,
     val sharingNow: Boolean,
     val lastFrame: String?,
     val screenError: String?,
@@ -228,11 +231,6 @@ fun HomeScreen(
             }
         }
 
-        SectionTitle("آخر الأوامر")
-        AppCard(padding = 6.dp) {
-            if (ui.recent.isEmpty()) Muted("لسه مفيش أوامر وصلت.", modifier = Modifier.padding(10.dp))
-            ui.recent.forEach { LogRow(it) }
-        }
     }
 }
 
@@ -480,7 +478,10 @@ fun insightsFor(day: DayUi, week: Boolean, avg: Long, activeDays: Int): List<Str
 fun SettingsScreen(
     ui: SettingsUi,
     showLog: Boolean,
+    currentTheme: AppThemeId = AppThemeId.System,
+    onTheme: (AppThemeId) -> Unit = {},
     onConsent: (Boolean) -> Unit,
+    onRemoteInput: (Boolean) -> Unit = {},
     onStopSharing: () -> Unit,
     onAccessOff: () -> Unit,
     onAccessOn: () -> Unit,
@@ -491,6 +492,29 @@ fun SettingsScreen(
 ) {
     Page {
         Text("الإعدادات", style = MaterialTheme.typography.headlineSmall)
+
+        AppCard {
+            Text("المظهر والألوان", style = MaterialTheme.typography.titleMedium)
+            Muted("اختاري شكل التطبيق.", size = 13)
+            val opts = listOf(
+                AppThemeId.Light to "فاتح", AppThemeId.Dark to "غامق",
+                AppThemeId.RedLight to "أحمر فاتح", AppThemeId.RedDark to "أحمر غامق"
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(opts.subList(0, 2), opts.subList(2, 4)).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { (id, label) ->
+                            FilterChip(
+                                selected = currentTheme == id,
+                                onClick = { onTheme(id) },
+                                label = { Text(label) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         AppCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -508,6 +532,21 @@ fun SettingsScreen(
             }
             if (ui.consent && !ui.accessibilityOn) Notice("محتاجة «إمكانية الوصول» مفعّلة عشان تشتغل.", Tone.Warn)
             if (ui.consent) Muted(if (ui.consentSynced) "الموافقة وصلت للخادم ✓" else "بنبعت الموافقة للخادم…", size = 12)
+            if (ui.consent) {
+                HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("السماح بالتحكم عن بُعد", style = MaterialTheme.typography.titleSmall)
+                        Muted(
+                            if (ui.remoteInput) "مسموح — المتحكم يقدر يضغط ويكتب على الشاشة. اقفليه في أي وقت."
+                            else "مقفول — المتحكم يقدر يشوف بس، من غير ضغط أو كتابة.", size = 13
+                        )
+                    }
+                    Switch(checked = ui.remoteInput, onCheckedChange = onRemoteInput, enabled = ui.accessibilityOn)
+                }
+                if (ui.remoteInput && !ui.accessibilityOn)
+                    Notice("التحكم محتاج «إمكانية الوصول» مفعّلة.", Tone.Warn)
+            }
             if (ui.sharingNow) {
                 Notice("الشاشة بتتشارك دلوقتي.", Tone.Bad)
                 SecondaryButton("إيقاف المشاركة فورًا", color = LocalStatus.current.bad, onClick = onStopSharing)
