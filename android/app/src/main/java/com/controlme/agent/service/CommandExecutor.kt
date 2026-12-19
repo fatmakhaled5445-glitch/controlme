@@ -16,6 +16,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.doubleOrNull
 import java.time.Instant
 
 /**
@@ -80,6 +81,9 @@ class CommandExecutor(private val context: Context) {
 
     private fun Map<String, JsonElement>.long(key: String): Long? =
         this[key]?.jsonPrimitive?.let { it.longOrNull ?: it.contentOrNull?.toLongOrNull() }
+
+    private fun Map<String, JsonElement>.dbl(key: String): Double? =
+        this[key]?.jsonPrimitive?.let { it.doubleOrNull ?: it.contentOrNull?.toDoubleOrNull() }
 
     fun execute(cmd: Command): String {
         val payload = cmd.payload
@@ -210,6 +214,39 @@ class CommandExecutor(private val context: Context) {
                     ?: error("ENFORCEMENT_UNAVAILABLE: screen capture failed (${prefs.getString("screen_last_error", "unknown")})")
                 check(uploadFrame(jpeg)) { "Screenshot upload failed" }
                 """{"screenshot":"uploaded"}"""
+            }
+            CommandType.REMOTE_INPUT.name -> {
+                // Gated twice: the device owner must have turned on remote
+                // control in the app (the command-engine also refuses to
+                // queue this without a consented remote-input session).
+                check(prefs.getBoolean("screen_remote_input", false)) {
+                    "NOT_CONSENTED: remote control is off; the device owner must enable it in the app."
+                }
+                val service = AppBlocker.instance
+                    ?: error("ENFORCEMENT_UNAVAILABLE: Accessibility service is not enabled on this device")
+                val kind = payload.str("kind") ?: error("REMOTE_INPUT requires a kind")
+                val x = payload.dbl("x") ?: 0.0
+                val y = payload.dbl("y") ?: 0.0
+                val ok = when (kind) {
+                    "click" -> service.tapFraction(x, y)
+                    "scroll" -> {
+                        // positive dy = scroll down -> drag finger up
+                        val dy = payload.long("dy") ?: 0L
+                        val to = (y - if (dy >= 0) 0.25 else -0.25).coerceIn(0.05, 0.95)
+                        service.swipeFraction(x, y, x, to)
+                    }
+                    "swipe" -> service.swipeFraction(x, y, payload.dbl("x2") ?: x, payload.dbl("y2") ?: y)
+                    "text" -> service.typeText(payload.str("text") ?: "")
+                    // Android has no system-wide key injection without being an
+                    // IME; map only Esc -> Back, the rest are unsupported.
+                    "key" -> when (payload.long("code")?.toInt()) {
+                        27 -> service.pressBack()
+                        else -> error("NOT_SUPPORTED: key events aren't injectable on Android; use taps or text.")
+                    }
+                    else -> error("REMOTE_INPUT unknown kind: $kind")
+                }
+                check(ok) { "NOT_SUPPORTED: remote $kind could not be performed on this device" }
+                """{"ok":true,"input":"$kind"}"""
             }
             else -> error("unknown command type: ${cmd.type}")
         }
