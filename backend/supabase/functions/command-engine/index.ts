@@ -99,6 +99,7 @@ const COMMAND_TYPES = new Set([
   "START_SCREEN_SHARE",
   "STOP_SCREEN_SHARE",
   "TAKE_SCREENSHOT",
+  "REMOTE_INPUT",
   "PING",
 ]);
 
@@ -122,6 +123,14 @@ const REQUIRED_PAYLOAD: Record<string, string[]> = {
   START_SCREEN_SHARE: [],
   STOP_SCREEN_SHARE: [],
   TAKE_SCREENSHOT: [],
+  // REMOTE_INPUT: one input action during a consented remote-input session.
+  //   kind: "click" | "key" | "text" | "scroll"
+  //   click/scroll carry x,y as 0..1 fractions of the shared frame (so the
+  //     agent maps them to its own resolution). button: 0=left 1=right 2=middle.
+  //     scroll adds dy (+down / -up).
+  //   key:  code (platform virtual-key) and optional mods [ctrl,alt,shift,meta]
+  //   text: text (a short string to type)
+  REMOTE_INPUT: ["kind"],
   PING: [],
 };
 
@@ -560,6 +569,33 @@ async function createCommand(
     if (!session) {
       return json(409, {
         error: "No active consented screen-share session for this device",
+      });
+    }
+  }
+
+  // 3b. REMOTE_INPUT additionally requires that the active, consented
+  //     session has remote_input granted on the device itself. The agent
+  //     is the final gate (it refuses injection unless its own toggle is
+  //     on), but we refuse to even queue input without a consented
+  //     input-enabled session, and we validate the action shape.
+  if (type === "REMOTE_INPUT") {
+    const kind = String(payload.kind || "");
+    if (!["click", "key", "text", "scroll"].includes(kind)) {
+      return json(400, { error: `Invalid REMOTE_INPUT kind: ${kind}` });
+    }
+    const { data: session } = await client
+      .from("screen_sessions")
+      .select("id, remote_input")
+      .eq("device_id", deviceId)
+      .eq("status", "active")
+      .eq("remote_input", true)
+      .not("consent_granted_at", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .single();
+    if (!session) {
+      return json(409, {
+        error: "No active consented session with remote input for this device",
       });
     }
   }
@@ -1043,7 +1079,7 @@ async function deviceFcmToken(
 async function activeConsentedSession(client: SupabaseClient, deviceId: string) {
   const { data } = await client
     .from("screen_sessions")
-    .select("id")
+    .select("id, remote_input")
     .eq("device_id", deviceId)
     .eq("status", "active")
     .not("consent_granted_at", "is", null)
@@ -1065,10 +1101,21 @@ async function deviceScreenConsent(
     return json(400, { error: "Invalid JSON body" });
   }
   const granted = body.granted === true;
+  // Remote mouse/keyboard control is a SECOND, separate consent the device
+  // grants (default off). The owner can never set it — only the device's own
+  // token call carries it here. The agent is still the final gate.
+  const remoteInput = body.remote_input === true;
   const now = new Date().toISOString();
   if (granted) {
     const existing = await activeConsentedSession(client, device.deviceId);
-    if (existing) return json(200, { ok: true, session_id: existing.id });
+    if (existing) {
+      // Let the device raise/lower remote-input consent within a live session.
+      await client
+        .from("screen_sessions")
+        .update({ remote_input: remoteInput })
+        .eq("id", existing.id);
+      return json(200, { ok: true, session_id: existing.id, remote_input: remoteInput });
+    }
     const { data: dev } = await client
       .from("devices").select("owner_id").eq("id", device.deviceId).single();
     if (!dev) return json(404, { error: "Device not found" });
@@ -1079,6 +1126,7 @@ async function deviceScreenConsent(
         requested_by: dev.owner_id,
         status: "active",
         consent_required: true,
+        remote_input: remoteInput,
         consent_granted_at: now,
         started_at: now,
       })
@@ -1136,6 +1184,7 @@ async function deviceScreenFrameRead(
     .from("screen_frames").select("jpeg_base64, updated_at").eq("device_id", deviceId).maybeSingle();
   return json(200, {
     sharing: !!session,
+    remote_input: !!session?.remote_input,
     jpeg_base64: data?.jpeg_base64 ?? null,
     updated_at: data?.updated_at ?? null,
   });
