@@ -45,9 +45,19 @@ public sealed class CommandExecutor
         if (_screenShare.IsSessionActive) _screenShare.Stop();
     }
 
+    /// <summary>Begin a local screen-share session if consent is on.</summary>
+    public bool StartScreenShareLocal() => _screenShare.Start();
+
+    /// <summary>Raise/lower remote-control permission within a live session.</summary>
+    public void SetInputAllowed(bool allowed) => _screenShare.SetInputAllowed(allowed);
+
+    /// <summary>Capture one JPEG frame (base64) if a session is active.</summary>
+    public string? CaptureScreenFrame() => _screenShare.CaptureJpegBase64();
+
     public async Task<CommandResult> ExecuteAsync(Command cmd)
     {
         _log.Info($"Executing {cmd.Type} ({cmd.Id})");
+        await Task.CompletedTask; // all executors are synchronous today
         try
         {
             return cmd.Type switch
@@ -60,8 +70,9 @@ public sealed class CommandExecutor
                 CommandType.GetInstalledApps => GetInstalledAppsResult(),
                 CommandType.GetUsage => GetUsageResult(),
                 CommandType.Ping => CommandResult.Success("pong"),
-                CommandType.StartScreenShare => await StartScreenShareAsync(cmd),
+                CommandType.StartScreenShare => StartScreenShare(),
                 CommandType.StopScreenShare => StopScreenShare(),
+                CommandType.RemoteInput => RemoteInput(cmd),
                 CommandType.LockDevice => LockDevice(),
                 // Protocol: remote unlock of a secured device is not
                 // possible without the user's credentials — fail honestly.
@@ -220,21 +231,48 @@ public sealed class CommandExecutor
         try { return p.WorkingSet64; } catch { return 0; }
     }
 
-    private async Task<CommandResult> StartScreenShareAsync(Command cmd)
+    private CommandResult StartScreenShare()
     {
-        // Consent is enforced inside ScreenShareService: without an explicit
-        // on-device Allow for THIS session, this returns Failed — the remote
-        // admin cannot start capture silently.
-        var ok = await _screenShare.RequestStartAsync(cmd);
-        return ok
-            ? CommandResult.Success("Screen-share session started after on-device consent.")
-            : CommandResult.Fail("Screen share not started: consent was not granted on this device.");
+        // Consent lives on the device: the owner can only ask to view once
+        // the device owner has turned the "share my screen" switch on. If it
+        // is off, we fail honestly and tell them what to do.
+        if (_screenShare.Start())
+            return CommandResult.Success("Screen-share session is active.");
+        return CommandResult.Fail(
+            "NOT_CONSENTED: screen sharing is off on this device. The device owner must turn on the share switch in the agent window.");
     }
 
     private CommandResult StopScreenShare()
     {
         _screenShare.Stop();
         return CommandResult.Success("Screen-share session stopped.");
+    }
+
+    private CommandResult RemoteInput(Command cmd)
+    {
+        var kind = cmd.PayloadString("kind");
+        if (kind is null) return CommandResult.Fail("REMOTE_INPUT requires a 'kind'.");
+        var ev = new RemoteInputEvent(
+            Kind: kind,
+            X: cmd.PayloadDouble("x") ?? 0,
+            Y: cmd.PayloadDouble("y") ?? 0,
+            Button: (int)(cmd.PayloadLong("button") ?? 0),
+            Double: cmd.PayloadBool("double"),
+            ScrollDy: (int)(cmd.PayloadLong("dy") ?? 0),
+            KeyCode: (int)(cmd.PayloadLong("code") ?? 0),
+            Ctrl: cmd.PayloadBool("ctrl"),
+            Alt: cmd.PayloadBool("alt"),
+            Shift: cmd.PayloadBool("shift"),
+            Meta: cmd.PayloadBool("meta"),
+            Text: cmd.PayloadString("text"));
+        // Injection is gated inside ScreenShareService: it refuses unless a
+        // consented session with remote control is active. The command-engine
+        // already refused to queue this without such a session, but the
+        // device stays the final gate.
+        if (_screenShare.InjectInput(ev))
+            return CommandResult.Success($"Remote input ({kind}) applied.");
+        return CommandResult.Fail(
+            "NOT_CONSENTED: remote control is not enabled on this device, or the input could not be delivered.");
     }
 
     private static CommandResult LockDevice()
