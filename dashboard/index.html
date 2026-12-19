@@ -19,6 +19,14 @@
   --r-sm:8px;--r:12px;--r-lg:16px;--r-xl:20px;
   --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s8:32px;
   --brand-1:#312e81;--brand-2:#6366f1;
+  --art-grad:linear-gradient(160deg,#1e1b4b,#312e81 50%,#4f46e5);
+  --art-grad-h:linear-gradient(135deg,#1e1b4b 0%,#312e81 55%,#4f46e5 100%);
+  --art-glow:rgba(165,180,252,.28);--art-sub:#c7d2fe;--art-on:#312e81;
+}
+html[data-theme="red-light"],html[data-theme="red-dark"]{
+  --art-grad:linear-gradient(160deg,#4c0519,#7f1d1d 50%,#dc2626);
+  --art-grad-h:linear-gradient(135deg,#4c0519 0%,#7f1d1d 55%,#dc2626 100%);
+  --art-glow:rgba(254,178,178,.28);--art-sub:#fecaca;--art-on:#7f1d1d;
 }
 html[data-theme="dark"]{
   --bg:#0b0d17;--bg-2:#10131f;--surface:#151927;--surface-2:#1b2032;--surface-3:#232a40;
@@ -38,6 +46,28 @@ html[data-theme="light"]{
   --shadow:0 1px 2px rgba(20,23,41,.05),0 6px 20px rgba(20,23,41,.05);
   color-scheme:light;
 }
+html[data-theme="red-light"]{
+  --bg:#fbf6f6;--bg-2:#f6eded;--surface:#ffffff;--surface-2:#fdf4f4;--surface-3:#f6e7e7;
+  --line:#f0dddd;--line-2:#e6cccc;--text:#1d1416;--text-2:#574045;--muted:#876a6e;
+  --primary:#dc2626;--primary-strong:#b91c1c;--on-primary:#ffffff;--primary-soft:rgba(220,38,38,.09);
+  --ok:#059669;--ok-soft:rgba(5,150,105,.1);--warn:#b45309;--warn-soft:rgba(217,119,6,.1);
+  --bad:#b91c1c;--bad-soft:rgba(185,28,28,.08);--input:#ffffff;
+  --brand-1:#991b1b;--brand-2:#ef4444;
+  --shadow:0 1px 2px rgba(80,20,20,.05),0 6px 20px rgba(80,20,20,.06);
+  color-scheme:light;
+}
+html[data-theme="red-dark"]{
+  --bg:#120a0b;--bg-2:#180d0f;--surface:#1d1113;--surface-2:#271619;--surface-3:#331c20;
+  --line:#3a2025;--line-2:#4d2a30;--text:#f7eef0;--text-2:#d2b8bd;--muted:#a3848a;
+  --primary:#f87171;--primary-strong:#ef4444;--on-primary:#120a0b;--primary-soft:rgba(248,113,113,.15);
+  --ok:#34d399;--ok-soft:rgba(52,211,153,.12);--warn:#fbbf24;--warn-soft:rgba(251,191,36,.12);
+  --bad:#f87171;--bad-soft:rgba(248,113,113,.14);--input:#160c0e;
+  --brand-1:#7f1d1d;--brand-2:#ef4444;
+  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 8px 24px rgba(0,0,0,.35);
+  color-scheme:dark;
+}
+html[data-theme="red-dark"] .btn-primary{background:var(--primary);color:var(--on-primary)}
+html[data-theme="red-dark"] .seg button.active{background:var(--surface-3)}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;min-height:100vh}
@@ -58,7 +88,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;back
 .shell{display:flex;min-height:100vh}
 .sidebar{width:248px;flex:none;background:var(--bg-2);border-inline-end:1px solid var(--line);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:var(--s5) var(--s3)}
 .brand{display:flex;align-items:center;gap:var(--s3);padding:0 var(--s2) var(--s5)}
-.brand img{width:40px;height:40px;border-radius:12px;background:linear-gradient(160deg,var(--brand-1),var(--brand-2));object-fit:cover}
+.brand img{width:40px;height:40px;border-radius:12px;background:transparent;object-fit:contain}
 .brand b{font-size:17px;display:block;line-height:1.2}
 .brand span{font-size:12px;color:var(--muted)}
 .nav{display:flex;flex-direction:column;gap:2px}
@@ -174,6 +204,36 @@ html[data-theme="dark"] .seg button.active{background:var(--surface-3)}
 .bar{height:8px;background:var(--surface-3);border-radius:99px;overflow:hidden;margin-top:6px}
 .bar > i{display:block;height:100%;background:linear-gradient(90deg,var(--brand-2),var(--primary));border-radius:99px;transition:width .4s}
 .bar.over > i{background:var(--bad)}
+#uhScope button{display:inline-flex;align-items:center;gap:7px}
+#uhScope button svg{width:18px;height:18px;flex:none}
+#uhScope button span{display:inline}
+/* tasks + exercise rows */
+.iconbtn{all:unset;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;color:var(--text-2);font-size:19px;font-weight:700;line-height:1;flex:none}
+.iconbtn:hover{background:var(--surface-2);color:var(--text)}
+.iconbtn svg{width:18px;height:18px}
+.iconbtn[disabled]{opacity:.3;cursor:default;pointer-events:none}
+.iconbtn.danger:hover{background:var(--bad-soft);color:var(--bad)}
+.iconbtn.accent{color:var(--primary)}
+.iconbtn.accent:hover{background:var(--primary-soft)}
+.trow,.exrow{display:flex;align-items:center;gap:var(--s3);padding:12px 2px;border-bottom:1px solid var(--line)}
+.trow:last-child,.exrow:last-child{border-bottom:0}
+.chk{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:2px solid var(--line);border-radius:7px;color:#fff}
+.chk.on{background:var(--ok);border-color:var(--ok)}
+.chk svg{width:15px;height:15px}
+.ttitle{flex:1;font-size:15px}
+.trow.is-done .ttitle{text-decoration:line-through;color:var(--muted)}
+.trank{font-size:12px;color:var(--muted);font-weight:700;min-width:28px;text-align:center}
+.tctl{display:inline-flex;align-items:center;gap:2px;flex:none}
+.tsep{font-size:12px;font-weight:700;color:var(--muted);padding:14px 2px 4px}
+.exemoji{font-size:24px;flex:none;width:34px;text-align:center}
+.exmain{flex:1;min-width:0}
+.exname{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
+.excount{font-size:13px;font-weight:700;color:var(--text-2);flex:none;min-width:56px;text-align:center}
+.exrow.is-done .exemoji{filter:none}
+@media (max-width:560px){.trank{display:none}.excount{min-width:44px}.iconbtn{width:30px;height:30px}}
+#uhPerDevice .h svg,#uhTop .h svg{width:16px;height:16px;vertical-align:-3px;flex:none}
+#uhPerDevice .urow{cursor:pointer;border-radius:10px;padding:10px 8px;margin:0 -8px}
+#uhPerDevice .urow:hover{background:var(--surface-2)}
 .urow{padding:10px 0}
 .urow .h{display:flex;justify-content:space-between;gap:var(--s2);font-size:14px}
 .urow .h span:last-child{color:var(--muted);font-size:13px;white-space:nowrap}
@@ -272,26 +332,26 @@ html[data-theme="dark"] .seg button.active{background:var(--surface-3)}
 .setting:last-child{border-bottom:0}
 
 /* Hero / focus */
-.hero{position:relative;overflow:hidden;border-radius:var(--r-xl);padding:var(--s6);background:linear-gradient(135deg,#1e1b4b 0%,#312e81 55%,#4f46e5 100%);color:#fff;display:flex;align-items:center;gap:var(--s5)}
-.hero::after{content:"";position:absolute;inset-inline-end:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(165,180,252,.35),transparent 70%)}
-.hero img{width:84px;height:84px;border-radius:22px;background:rgba(255,255,255,.12);flex:none;object-fit:cover}
+.hero{position:relative;overflow:hidden;border-radius:var(--r-xl);padding:var(--s6);background:var(--art-grad-h);color:#fff;display:flex;align-items:center;gap:var(--s5)}
+.hero::after{content:"";position:absolute;inset-inline-end:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,var(--art-glow),transparent 70%)}
+.hero img{width:84px;height:84px;border-radius:22px;background:transparent;flex:none;object-fit:contain}
 .hero h2{font-size:22px}
-.hero p{color:#c7d2fe;margin-top:4px;font-size:14.5px}
-html .hero .btn-primary{background:#fff;color:#312e81}
+.hero p{color:var(--art-sub);margin-top:4px;font-size:14.5px}
+html .hero .btn-primary{background:#fff;color:var(--art-on)}
 @media (max-width:560px){.hero{flex-direction:column;align-items:flex-start;padding:var(--s5)}.hero img{width:60px;height:60px}}
 .focus-live{display:flex;align-items:center;gap:var(--s4);padding:var(--s4);border-radius:var(--r-lg);background:var(--ok-soft);border:1px solid color-mix(in srgb,var(--ok) 30%,transparent)}
 .focus-live .tm{font-size:28px;font-weight:700;color:var(--ok);font-variant-numeric:tabular-nums;direction:ltr}
 
 /* Auth */
 .auth{min-height:100vh;display:grid;grid-template-columns:1.05fr 1fr}
-.auth-art{background:linear-gradient(160deg,#1e1b4b,#312e81 50%,#4f46e5);color:#fff;padding:56px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
-.auth-art::before{content:"";position:absolute;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(165,180,252,.28),transparent 65%);bottom:-200px;inset-inline-start:-120px}
-.auth-art .brand span{color:#c7d2fe}
+.auth-art{background:var(--art-grad);color:#fff;padding:56px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+.auth-art::before{content:"";position:absolute;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,var(--art-glow),transparent 65%);bottom:-200px;inset-inline-start:-120px}
+.auth-art .brand span{color:var(--art-sub)}
 .auth-art h1{font-size:36px;line-height:1.25;max-width:440px;position:relative}
 .auth-art ul{list-style:none;padding:0;margin:var(--s6) 0 0;display:flex;flex-direction:column;gap:var(--s3);position:relative}
 .auth-art li{display:flex;gap:var(--s3);align-items:center;color:#e0e7ff}
 .auth-art li svg{width:20px;height:20px;color:#a5b4fc;flex:none}
-.auth-art .pic{width:200px;height:200px;border-radius:40px;object-fit:cover;background:rgba(255,255,255,.1);position:relative;align-self:flex-start}
+.auth-art .pic{width:200px;height:200px;border-radius:40px;object-fit:contain;background:transparent;position:relative;align-self:flex-start}
 .auth-form{display:flex;align-items:center;justify-content:center;padding:var(--s6)}
 .auth-form .box{width:100%;max-width:400px}
 @media (max-width:900px){.auth{grid-template-columns:1fr}.auth-art{padding:var(--s6);gap:var(--s4)}.auth-art h1{font-size:24px}.auth-art ul,.auth-art .pic{display:none}}
@@ -314,7 +374,9 @@ html .hero .btn-primary{background:#fff;color:#312e81}
 video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(--s3)}
 .tokenbox{background:var(--ok-soft);border:1px solid color-mix(in srgb,var(--ok) 30%,transparent);border-radius:var(--r);padding:var(--s3);margin-top:var(--s3)}
 .backbtn{margin-bottom:var(--s3)}
-.screen-img{width:100%;border-radius:var(--r);border:1px solid var(--line);margin-top:var(--s3);background:#000}
+.screen-img{width:100%;border-radius:var(--r);border:1px solid var(--line);margin-top:var(--s3);background:#000;display:block}
+.screen-img.controlling{cursor:crosshair;outline:2px solid var(--primary);outline-offset:1px}
+.screen-stage{position:relative}
 .days{display:flex;flex-wrap:wrap;gap:6px}
 .days label{display:flex;align-items:center;gap:6px;border:1px solid var(--line-2);border-radius:99px;padding:5px 12px;cursor:pointer;font-size:13px;background:var(--surface-2)}
 .days input{accent-color:var(--primary)}
@@ -412,6 +474,76 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
         <div id="deviceList" class="grid grid-2"></div>
       </section>
 
+      <!-- Usage hub (all devices) -->
+      <section id="page-usage" data-page class="hidden">
+        <div class="page-head">
+          <div><h2>استخدامي</h2><p class="muted">وقت الشاشة لكل أجهزتك — كل جهاز لوحده، والاتنين مع بعض.</p></div>
+          <div class="seg" id="uhRange" role="tablist" aria-label="الفترة">
+            <button data-uhrange="1" type="button" role="tab">النهارده</button>
+            <button data-uhrange="7" class="active" type="button" role="tab">٧ أيام</button>
+            <button data-uhrange="30" type="button" role="tab">٣٠ يوم</button>
+          </div>
+        </div>
+        <div class="seg" id="uhScope" role="tablist" aria-label="الجهاز" style="margin-bottom:var(--s4);flex-wrap:wrap"></div>
+        <div id="uhEmpty" class="card hidden"><p class="muted">لسه مفيش بيانات استخدام. سيبي الأجهزة شغّالة شوية وهتظهر الأرقام هنا.</p></div>
+        <div class="grid grid-4" id="uhStats"></div>
+        <div class="grid grid-2" style="margin-top:var(--s4)">
+          <div class="card"><div class="card-head"><div><h3>آخر ٧ أيام</h3><p class="muted small" id="uhWeekNote"></p></div></div><div id="uhWeek"></div></div>
+          <div class="card"><div class="card-head"><div><h3>أكتر التطبيقات</h3><p class="muted small">أكتر التطبيقات استخدامًا في الفترة.</p></div></div><div id="uhTop"></div></div>
+        </div>
+        <div class="card" id="uhPerDeviceCard" style="margin-top:var(--s4)">
+          <div class="card-head"><div><h3>كل جهاز لوحده</h3><p class="muted small">وقت الشاشة لكل جهاز في الفترة.</p></div></div>
+          <div id="uhPerDevice"></div>
+        </div>
+      </section>
+
+      <!-- Tasks -->
+      <section id="page-tasks" data-page class="hidden">
+        <div class="page-head">
+          <div><h2>المهام</h2><p class="muted">رتّبيها حسب الأولوية — الأهم فوق. اضغطي السهم عشان تحرّكي المهمة.</p></div>
+        </div>
+        <div class="card">
+          <form id="taskForm" class="row" style="gap:var(--s2)" novalidate>
+            <input class="input" id="taskInput" maxlength="200" placeholder="اكتبي مهمة جديدة…" aria-label="مهمة جديدة" style="flex:1">
+            <button class="btn btn-primary" id="taskAddBtn" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>إضافة</button>
+          </form>
+        </div>
+        <div id="taskEmpty" class="card hidden"><p class="muted">لسه مفيش مهام. ابدئي بإضافة أول مهمة فوق.</p></div>
+        <div class="card" id="taskListCard" style="margin-top:var(--s4)"><div id="taskList"></div></div>
+      </section>
+
+      <!-- Exercise -->
+      <section id="page-exercise" data-page class="hidden">
+        <div class="page-head">
+          <div><h2>التمرين</h2><p class="muted">تمارين كل يوم وكل شهر — سجّلي كل مرة تخلّصي فيها.</p></div>
+        </div>
+        <div class="card">
+          <form id="exForm" novalidate>
+            <div class="row" style="gap:var(--s2);flex-wrap:wrap">
+              <input class="input" id="exName" maxlength="80" placeholder="اسم التمرين (مثال: جري)" aria-label="اسم التمرين" style="flex:1;min-width:160px">
+              <input class="input" id="exEmoji" maxlength="2" placeholder="🏃" aria-label="أيقونة" style="width:64px;text-align:center">
+            </div>
+            <div class="row" style="gap:var(--s2);flex-wrap:wrap;margin-top:var(--s2)">
+              <select class="input" id="exPeriod" aria-label="التكرار" style="flex:1;min-width:140px">
+                <option value="daily">كل يوم</option>
+                <option value="monthly">كل شهر</option>
+              </select>
+              <input class="input" id="exTarget" type="number" min="1" max="999" value="1" aria-label="الهدف (مرات)" style="width:110px" title="الهدف: كام مرة في اليوم/الشهر">
+              <button class="btn btn-primary" id="exAddBtn" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>إضافة</button>
+            </div>
+          </form>
+        </div>
+        <div id="exEmpty" class="card hidden" style="margin-top:var(--s4)"><p class="muted">لسه مفيش تمارين. ضيفي تمرين يومي أو شهري فوق.</p></div>
+        <div class="card" id="exDailyCard" style="margin-top:var(--s4)">
+          <div class="card-head"><div><h3>تمارين النهارده</h3><p class="muted small" id="exDailyDate"></p></div></div>
+          <div id="exDaily"></div>
+        </div>
+        <div class="card" id="exMonthlyCard" style="margin-top:var(--s4)">
+          <div class="card-head"><div><h3>تمارين الشهر</h3><p class="muted small" id="exMonthlyName"></p></div></div>
+          <div id="exMonthly"></div>
+        </div>
+      </section>
+
       <!-- Activity -->
       <section id="page-activity" data-page class="hidden">
         <div class="page-head">
@@ -432,7 +564,7 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
         <div class="card">
           <h3>المظهر</h3>
           <div class="setting"><span>الوضع</span>
-            <div class="seg" id="themeSeg"><button type="button" data-theme-set="system">تلقائي</button><button type="button" data-theme-set="light">فاتح</button><button type="button" data-theme-set="dark">غامق</button></div></div>
+            <div class="seg" id="themeSeg" style="flex-wrap:wrap"><button type="button" data-theme-set="system">تلقائي</button><button type="button" data-theme-set="light">فاتح</button><button type="button" data-theme-set="dark">غامق</button><button type="button" data-theme-set="red-light">أحمر فاتح</button><button type="button" data-theme-set="red-dark">أحمر غامق</button></div></div>
         </div>
         <div class="card">
           <h3>التنبيهات</h3>
@@ -487,8 +619,17 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
           </div>
           <div class="card" id="screenCard">
             <div class="card-head"><div><h3>شاشة الجهاز</h3><p class="muted" id="screenHint">لقطة الشاشة والمشاركة محتاجين موافقة صاحب الجهاز من إعدادات التطبيق عنده.</p></div>
-              <button class="btn btn-secondary btn-sm hidden" id="stopShareBtn" type="button">إيقاف المشاركة</button></div>
-            <img id="screenImg" class="screen-img hidden" alt="شاشة الجهاز">
+              <div class="row" style="gap:6px">
+                <button class="btn btn-secondary btn-sm hidden" id="controlBtn" type="button" aria-pressed="false">تحكّم</button>
+                <button class="btn btn-secondary btn-sm hidden" id="stopShareBtn" type="button">إيقاف المشاركة</button>
+              </div></div>
+            <div id="screenStage" class="screen-stage">
+              <img id="screenImg" class="screen-img hidden" alt="شاشة الجهاز">
+            </div>
+            <div id="screenCtl" class="hidden" style="margin-top:var(--s3)">
+              <input class="input" id="screenKbd" placeholder="اكتب هنا عشان تبعت للجهاز (Enter / Backspace بيتبعتوا)" aria-label="لوحة مفاتيح الجهاز" autocomplete="off">
+              <p class="muted small" style="margin-top:4px">دوس على الشاشة عشان تضغط في نفس المكان. الصورة بتتحدث كل ثانية تقريبًا، فالتحكم فيه تأخير بسيط.</p>
+            </div>
             <p class="muted small" id="screenTime"></p>
           </div>
           <div class="card">
@@ -604,7 +745,7 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
 
 <script>
 "use strict";
-const APP_VERSION = "1.0.0";
+const APP_VERSION = "1.1.0";
 const SUPABASE_URL = "https://jjkuuxllwidurqenbnix.supabase.co";
 const ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impqa3V1eGxsd2lkdXJxZW5ibml4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NTYyOTUsImV4cCI6MjExMjMzMjI5NX0.J4asOyJfwLhvChoNTOd-rqkUxbGpaFJ0wSRq4o4h4EI";
 
@@ -642,6 +783,12 @@ const I = {
   info:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>',
   warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
   plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>',
+  chart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="6" rx="1"/><rect x="12" y="7" width="3" height="10" rx="1"/><rect x="17" y="13" width="3" height="4" rx="1"/></svg>',
+  tasks:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l2 2 3-3"/><path d="M4 13l2 2 3-3"/><path d="M4 20l2 2 3-3"/><path d="M12 6h8M12 13h8M12 20h8"/></svg>',
+  dumbbell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.5 6.5l11 11"/><path d="M4 9l-1.5 1.5a2 2 0 0 0 0 2.8L4 15"/><path d="M9 4 7.5 5.5a2 2 0 0 0 0 2.8L9 10"/><path d="M15 14l1.5 1.5a2 2 0 0 0 2.8 0L20 15"/><path d="M14 19l1.5 1.5a2 2 0 0 0 2.8 0L20 20"/></svg>',
+  up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  down:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
+  trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/></svg>',
 };
 const platformIcon = (p) => p === "windows" ? I.laptop : I.phone;
 const platformName = (p) => p === "windows" ? "ويندوز" : "أندرويد";
@@ -655,7 +802,8 @@ function applyTheme(pref){
 }
 applyTheme(localStorage.getItem("cm_theme") || "system");
 matchMedia("(prefers-color-scheme: light)").addEventListener?.("change", () => { if ((localStorage.getItem("cm_theme")||"system") === "system") applyTheme("system"); });
-const toggleTheme = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+const THEME_CYCLE = ["dark","light","red-dark","red-light"];
+const toggleTheme = () => { const cur = document.documentElement.dataset.theme; const i = THEME_CYCLE.indexOf(cur); applyTheme(THEME_CYCLE[(i + 1) % THEME_CYCLE.length]); };
 $("themeBtn").onclick = toggleTheme; $("themeBtnM").onclick = toggleTheme;
 document.querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => applyTheme(b.dataset.themeSet));
 
@@ -829,7 +977,7 @@ function leaveApp(){
 document.addEventListener("visibilitychange", () => { if (!document.hidden && session) loadAll(); });
 
 // ---------------- navigation ----------------
-const PAGES = [["home","الرئيسية",I.home],["devices","الأجهزة",I.devices],["activity","السجل",I.activity],["settings","الإعدادات",I.settings]];
+const PAGES = [["home","الرئيسية",I.home],["devices","الأجهزة",I.devices],["usage","استخدامي",I.chart],["tasks","المهام",I.tasks],["exercise","التمرين",I.dumbbell],["activity","السجل",I.activity],["settings","الإعدادات",I.settings]];
 const navHTML = PAGES.map(([k,l,ic]) => `<button type="button" data-nav="${k}">${ic}<span>${l}</span></button>`).join("");
 $("sideNav").innerHTML = navHTML; $("mobNav").innerHTML = navHTML;
 document.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => showPage(b.dataset.nav));
@@ -842,6 +990,9 @@ function showPage(p){
   if (p === "activity") loadActivity();
   if (p === "settings") renderAdvTokens();
   if (p === "home") loadHome();
+  if (p === "usage") loadUsageHub();
+  if (p === "tasks") loadTasks();
+  if (p === "exercise") loadExercises();
 }
 
 // Global click delegation for data-action buttons (no inline handlers:
@@ -916,6 +1067,7 @@ async function loadAll(){
   }
   if (currentPage === "activity" && !currentDeviceId) loadActivity();
   if (currentPage === "home" && !currentDeviceId) loadHome();
+  if (currentPage === "usage" && !currentDeviceId) loadUsageHub();
 }
 
 // ---------------- home ----------------
@@ -1162,7 +1314,7 @@ const QUICK = [
 ];
 $("quickGrid").innerHTML = QUICK.map(([t,l,ic]) => `<button type="button" data-action="send" data-type="${t}">${ic}<span>${l}</span></button>`).join("");
 
-const CMD_LABEL = {PING:"اختبار الاتصال",LOCK_DEVICE:"قفل الشاشة",UNLOCK_DEVICE:"فتح الشاشة",PRESS_HOME:"الشاشة الرئيسية",PRESS_BACK:"رجوع",LOCK_APP:"إيقاف تطبيق",UNLOCK_APP:"تشغيل تطبيق",BLOCK_APP:"إيقاف دائم",ALLOW_APP:"إلغاء الإيقاف الدائم",TEMP_LOCK:"إيقاف مؤقت",GET_INSTALLED_APPS:"قائمة التطبيقات",TAKE_SCREENSHOT:"لقطة شاشة",START_SCREEN_SHARE:"مشاركة الشاشة",STOP_SCREEN_SHARE:"إيقاف المشاركة",GET_USAGE:"إحصائيات الاستخدام"};
+const CMD_LABEL = {PING:"اختبار الاتصال",LOCK_DEVICE:"قفل الشاشة",UNLOCK_DEVICE:"فتح الشاشة",PRESS_HOME:"الشاشة الرئيسية",PRESS_BACK:"رجوع",LOCK_APP:"إيقاف تطبيق",UNLOCK_APP:"تشغيل تطبيق",BLOCK_APP:"إيقاف دائم",ALLOW_APP:"إلغاء الإيقاف الدائم",TEMP_LOCK:"إيقاف مؤقت",GET_INSTALLED_APPS:"قائمة التطبيقات",TAKE_SCREENSHOT:"لقطة شاشة",START_SCREEN_SHARE:"مشاركة الشاشة",STOP_SCREEN_SHARE:"إيقاف المشاركة",REMOTE_INPUT:"تحكّم عن بُعد",GET_USAGE:"إحصائيات الاستخدام"};
 const CMD_STATUS = {pending:["منتظر الجهاز","warn"],delivered:["وصل للجهاز","warn"],executing:["بيتنفذ","warn"],success:["اتنفذ ✓","ok"],failed:["فشل","bad"],expired:["انتهت صلاحيته","bad"],cancelled:["اتلغى",""],ranAfterCancel:["اتنفذ (الإلغاء اتأخر)","ok"]};
 const ERR_HINT = {ENFORCEMENT_UNAVAILABLE:"محتاج تفعيل «مسؤول الجهاز» من التطبيق على الجهاز", ACCESSIBILITY_DISABLED:"خدمة إمكانية الوصول مقفولة على الجهاز"};
 // The device sends "CODE: details"; turn the common ones into plain Arabic.
@@ -1251,22 +1403,92 @@ $("delDevBtn").onclick = () => {
   });
 };
 
-// ---------------- screen viewer ----------------
+// ---------------- screen viewer + remote control ----------------
+let screenSharing = false, screenCanControl = false, controlOn = false, screenInputBusy = false;
 async function pollScreenFrame(){
   if (!currentDeviceId || !session || currentDTab !== "overview" || document.hidden) return;
   const r = await api(`/functions/v1/command-engine/device/screen-frame?device_id=${enc(currentDeviceId)}`);
   if (!r.ok) return;
   const d = r.data || {};
+  screenSharing = !!d.sharing;
+  screenCanControl = !!d.remote_input;
   if (d.jpeg_base64){
     $("screenImg").src = "data:image/jpeg;base64," + d.jpeg_base64;
     $("screenImg").classList.remove("hidden");
     $("screenTime").textContent = "آخر تحديث: " + fmtTime(d.updated_at);
-    $("screenHint").textContent = d.sharing ? "المشاركة شغالة — الصورة بتتحدث كل ثانيتين تقريبًا." : "دي آخر لقطة وصلت من الجهاز.";
+    $("screenHint").textContent = d.sharing ? "المشاركة شغالة — الصورة بتتحدث كل ثانية تقريبًا." : "دي آخر لقطة وصلت من الجهاز.";
   } else { $("screenImg").classList.add("hidden"); $("screenTime").textContent = ""; }
   $("stopShareBtn").classList.toggle("hidden", !d.sharing);
+  // Control is offered only when the device granted remote control for the
+  // live session; if it goes away, controlling turns off.
+  $("controlBtn").classList.toggle("hidden", !(d.sharing && d.remote_input));
+  if (!(d.sharing && d.remote_input) && controlOn) setControl(false);
 }
-setInterval(pollScreenFrame, 2500);
+setInterval(pollScreenFrame, 1500);
 $("stopShareBtn").onclick = () => sendCommand("STOP_SCREEN_SHARE", {});
+
+function setControl(on){
+  controlOn = on && screenSharing && screenCanControl;
+  $("controlBtn").setAttribute("aria-pressed", controlOn ? "true" : "false");
+  $("controlBtn").classList.toggle("btn-primary", controlOn);
+  $("controlBtn").classList.toggle("btn-secondary", !controlOn);
+  $("controlBtn").textContent = controlOn ? "إيقاف التحكّم" : "تحكّم";
+  $("screenCtl").classList.toggle("hidden", !controlOn);
+  $("screenImg").classList.toggle("controlling", controlOn);
+  if (controlOn){ toast("التحكّم شغّال — دوس على الشاشة.", "ok"); $("screenKbd").focus(); }
+}
+$("controlBtn").onclick = () => setControl(!controlOn);
+
+// click on the shared image -> REMOTE_INPUT click at that fraction
+async function sendRemoteInput(payload){
+  if (!currentDeviceId || screenInputBusy) return;
+  screenInputBusy = true;
+  try {
+    const r = await api("/functions/v1/command-engine/commands", {method:"POST", body:{device_id: currentDeviceId, type:"REMOTE_INPUT", payload}});
+    if (!r.ok){
+      if (r.status === 409){ toast("التحكّم مش مسموح دلوقتي من الجهاز.", "bad"); setControl(false); }
+      else toast("تعذّر إرسال التحكّم.", "bad");
+    }
+  } finally { screenInputBusy = false; }
+}
+function imgFraction(e){
+  const img = $("screenImg"), rect = img.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const x = (e.clientX - rect.left) / rect.width, y = (e.clientY - rect.top) / rect.height;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+  return {x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y))};
+}
+$("screenImg").addEventListener("click", (e) => {
+  if (!controlOn) return;
+  const f = imgFraction(e); if (!f) return;
+  sendRemoteInput({kind:"click", x:f.x, y:f.y, button:0});
+});
+$("screenImg").addEventListener("contextmenu", (e) => {
+  if (!controlOn) return;
+  e.preventDefault();
+  const f = imgFraction(e); if (!f) return;
+  sendRemoteInput({kind:"click", x:f.x, y:f.y, button:1});
+});
+$("screenImg").addEventListener("wheel", (e) => {
+  if (!controlOn) return;
+  e.preventDefault();
+  const f = imgFraction(e); if (!f) return;
+  sendRemoteInput({kind:"scroll", x:f.x, y:f.y, dy: e.deltaY > 0 ? 3 : -3});
+}, {passive:false});
+// Windows virtual-key codes for the few non-text keys we forward.
+const VK = {Enter:13, Backspace:8, Tab:9, Escape:27, Delete:46, ArrowLeft:37, ArrowUp:38, ArrowRight:39, ArrowDown:40, Home:36, End:35};
+$("screenKbd").addEventListener("keydown", (e) => {
+  if (!controlOn) return;
+  if (VK[e.key] !== undefined){
+    e.preventDefault();
+    sendRemoteInput({kind:"key", code:VK[e.key], ctrl:e.ctrlKey, alt:e.altKey, shift:e.shiftKey, meta:e.metaKey});
+    $("screenKbd").value = "";
+  } else if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey){
+    e.preventDefault();
+    sendRemoteInput({kind:"text", text:e.key});
+    $("screenKbd").value = "";
+  }
+});
 
 // ---------------- apps ----------------
 function normalizeApps(result){
@@ -1807,6 +2029,235 @@ async function loadUsageCompare(){
   setHTML("usageCompare", devices.map(d => { const v = per[d.id] || 0;
     return `<div class="urow"><div class="h"><span>${esc(d.name)}${d.id === currentDeviceId ? ' <span class="badge brand plain">الحالي</span>' : ""}</span><span>${v ? fmtDur(v) : "مفيش بيانات"}</span></div><div class="bar"><i style="width:${Math.round(v/max*100)}%"></i></div></div>`; }).join(""));
 }
+
+// ---------------- usage hub (all devices together) ----------------
+let uhScope = "all", uhRange = "7", uhData = {rows: [], stats: []}, uhLoadedAt = 0;
+const uhRangeDays = (r) => { const n = r === "1" ? 1 : (r === "30" ? 30 : 7); return Array.from({length:n}, (_,i) => dayStr(-i)); };
+const uhDow = ["أحد","اتنين","تلات","أربع","خميس","جمعة","سبت"];
+async function loadUsageHub(force = true){
+  if (!session) return;
+  if (!devices.length){ renderUsageHub(); return; }
+  if (!force && Date.now() - uhLoadedAt < 30000 && uhData.rows.length){ renderUsageHub(); return; }
+  uhLoadedAt = Date.now();
+  const since = dayStr(-29);
+  const [r, st] = await Promise.all([
+    api(`/rest/v1/usage_daily?select=device_id,day,app_key,app_label,seconds&day=gte.${since}&limit=20000`),
+    api(`/rest/v1/usage_day_stats?select=device_id,day,unlocks,blocked&day=gte.${since}`)
+  ]);
+  uhData = { rows: r.ok ? (r.data || []) : [], stats: st.ok ? (st.data || []) : [] };
+  renderUsageHub();
+}
+function renderUsageHub(){
+  const chip = (id, label, ic) => `<button type="button" role="tab" data-uhscope="${esc(id)}"${uhScope===id?' class="active"':''}>${ic||""}<span>${esc(label)}</span></button>`;
+  setHTML("uhScope", chip("all","الكل","") + devices.map(d => chip(d.id, d.name, platformIcon(d.platform))).join(""));
+  if (uhScope !== "all" && !devices.some(d => d.id === uhScope)) uhScope = "all";
+  const rangeList = uhRangeDays(uhRange), days = new Set(rangeList);
+  const inScope = (dev) => uhScope === "all" || dev === uhScope;
+  const rows = uhData.rows.filter(x => days.has(x.day) && inScope(x.device_id));
+  const total = rows.reduce((s,x) => s + x.seconds, 0);
+  const activeDays = new Set(rows.map(x => x.day)).size || 1;
+  const div = uhRange === "1" ? 1 : activeDays;
+  const per = uhRange === "1" ? "" : " في اليوم";
+  const apps = {};
+  rows.forEach(x => { const a = (apps[x.app_key] ||= {label:x.app_label||x.app_key, sec:0}); a.sec += x.seconds; if (x.app_label) a.label = x.app_label; });
+  const appList = Object.entries(apps).map(([k,v]) => ({k, ...v})).sort((a,b) => b.sec - a.sec);
+  const distract = appList.filter(a => DISTRACT_CATS.has(catOf(a.k, a.label).k)).reduce((s,a) => s + a.sec, 0);
+  const stats = uhData.stats.filter(x => days.has(x.day) && inScope(x.device_id));
+  const unlocks = stats.reduce((s,x) => s + (x.unlocks||0), 0);
+  const blocked = stats.reduce((s,x) => s + Object.values(x.blocked||{}).reduce((a,b)=>a+(+b||0),0), 0);
+  $("uhEmpty").classList.toggle("hidden", total !== 0);
+  const k = (lbl,val,sub) => `<div class="kpi"><div class="lbl">${lbl}</div><div class="val">${val}</div><div class="sub">${sub}</div></div>`;
+  setHTML("uhStats",
+    k(uhRange==="1"?"وقت الشاشة":"متوسط وقت الشاشة", fmtDur(total/div), uhRange==="1"?"النهارده":`في ${nf.format(activeDays)} يوم فيهم بيانات`) +
+    k("وقت المشتتات", `${nf.format(pct(distract, total))}%`, `${fmtDur(distract/div)}${per}`) +
+    k("فتح القفل", nf.format(Math.round(unlocks/div)), uhRange==="1"?"مرة":"في اليوم") +
+    k("تشتيت اتمنع", nf.format(blocked), "محاولات فتح تطبيقات موقوفة"));
+  // last 7 days (scope)
+  const wdays = Array.from({length:7}, (_,i) => dayStr(-6+i)), today = dayStr(0);
+  const byDay = {}; uhData.rows.filter(x => inScope(x.device_id)).forEach(x => byDay[x.day] = (byDay[x.day]||0) + x.seconds);
+  const wmax = Math.max(1, ...wdays.map(d => byDay[d]||0));
+  setHTML("uhWeek", `<div class="vchart">` + wdays.map(d => { const v = byDay[d]||0, dow = uhDow[new Date(d+"T12:00:00").getDay()];
+    return `<div class="b ${d===today?"hl":""} ${v?"":"none"}" title="${esc(dow)}: ${esc(fmtDur(v))}"><em>${v>=3600?nf.format(Math.round(v/360)/10)+"س":(v>=60?nf.format(Math.round(v/60))+"د":"")}</em><i style="height:${Math.max(v?3:2, Math.round(v/wmax*100))}%"></i></div>`; }).join("") + `</div><div class="vlabels">` + wdays.map(d => `<span>${uhDow[new Date(d+"T12:00:00").getDay()]}</span>`).join("") + `</div>`);
+  $("uhWeekNote").textContent = uhScope === "all" ? "كل الأجهزة مع بعض" : (devices.find(d=>d.id===uhScope)?.name || "");
+  // top apps
+  const tmax = Math.max(1, ...appList.slice(0,8).map(a => a.sec));
+  setHTML("uhTop", appList.length ? appList.slice(0,8).map(a =>
+    `<div class="urow"><div class="h"><span>${appAvatar(a.label,a.k)} ${esc(a.label)}</span><span>${fmtDur(a.sec/div)}${per}</span></div><div class="bar"><i style="width:${Math.round(a.sec/tmax*100)}%"></i></div></div>`).join("") : `<p class="muted">مفيش بيانات في الفترة دي.</p>`);
+  // per-device breakdown (always across all devices, current range)
+  const perDev = {}; uhData.rows.filter(x => days.has(x.day)).forEach(x => perDev[x.device_id] = (perDev[x.device_id]||0) + x.seconds);
+  const pmax = Math.max(1, ...devices.map(d => perDev[d.id]||0));
+  setHTML("uhPerDevice", devices.length ? devices.map(d => { const v = perDev[d.id]||0;
+    return `<div class="urow" data-uhscope="${esc(d.id)}" style="cursor:pointer"><div class="h"><span>${platformIcon(d.platform)} ${esc(d.name)}${isOnline(d)?' <span class="badge ok plain">متصل</span>':''}</span><span>${v?fmtDur(v):"مفيش بيانات"}</span></div><div class="bar"><i style="width:${Math.round(v/pmax*100)}%"></i></div></div>`; }).join("") : `<p class="muted">مفيش أجهزة مربوطة لسه.</p>`);
+}
+document.querySelectorAll("#uhRange [data-uhrange]").forEach(b => b.onclick = () => {
+  uhRange = b.dataset.uhrange;
+  document.querySelectorAll("#uhRange [data-uhrange]").forEach(x => x.classList.toggle("active", x === b));
+  renderUsageHub();
+});
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-uhscope]");
+  if (!b || currentPage !== "usage") return;
+  uhScope = b.dataset.uhscope; window.scrollTo({top:0, behavior:"smooth"}); renderUsageHub();
+});
+
+// ---------------- tasks ----------------
+let tasks = [];
+async function loadTasks(){
+  const r = await api("/rest/v1/tasks?select=*&order=done.asc,sort.asc,created_at.asc");
+  if (r.ok){ tasks = r.data || []; renderTasks(); }
+  else setHTML("taskList", `<p class="muted">تعذّر تحميل المهام.</p>`);
+}
+function renderTasks(){
+  const bySort = (a, b) => (a.sort||0) - (b.sort||0);
+  const open = tasks.filter(t => !t.done).sort(bySort), done = tasks.filter(t => t.done).sort(bySort);
+  $("taskEmpty").classList.toggle("hidden", tasks.length > 0);
+  $("taskListCard").classList.toggle("hidden", tasks.length === 0);
+  const row = (t, i, arr) => `<div class="trow${t.done?' is-done':''}">
+      <button class="iconbtn" type="button" data-taskdone="${esc(t.id)}" aria-label="${t.done?'رجّعها':'خلّصتها'}" title="${t.done?'رجّعها':'خلّصتها'}">
+        <span class="chk${t.done?' on':''}">${t.done?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l4 4L19 7"/></svg>':''}</span>
+      </button>
+      <span class="ttitle">${esc(t.title)}</span>
+      <span class="trank">${t.done?'':'#'+nf.format(i+1)}</span>
+      <span class="tctl">
+        <button class="iconbtn" type="button" data-taskup="${esc(t.id)}" ${(t.done||i===0)?'disabled':''} aria-label="فوق" title="أعلى في الأولوية">${I.up}</button>
+        <button class="iconbtn" type="button" data-taskdown="${esc(t.id)}" ${(t.done||i===arr.length-1)?'disabled':''} aria-label="تحت" title="أقل في الأولوية">${I.down}</button>
+        <button class="iconbtn danger" type="button" data-taskdel="${esc(t.id)}" aria-label="حذف" title="حذف">${I.trash}</button>
+      </span></div>`;
+  setHTML("taskList",
+    open.map((t,i) => row(t,i,open)).join("") +
+    (done.length ? `<div class="tsep">خلّصتها (${nf.format(done.length)})</div>` + done.map((t,i) => row(t,i,done)).join("") : ""));
+}
+$("taskForm").onsubmit = (e) => { e.preventDefault(); addTask(); };
+async function addTask(){
+  const title = $("taskInput").value.trim();
+  if (!title){ return; }
+  const maxSort = tasks.reduce((m,t) => Math.max(m, t.sort||0), 0);
+  $("taskInput").value = "";
+  const r = await api("/rest/v1/tasks", {method:"POST", body:{owner_id: session.user.id, title, sort: maxSort + 1}, prefer:"return=representation"});
+  if (r.ok && r.data && r.data[0]){ tasks.push(r.data[0]); renderTasks(); }
+  else { toast("تعذّر إضافة المهمة.", "bad"); $("taskInput").value = title; }
+}
+async function toggleTask(id){
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  const done = !t.done; t.done = done; t.done_at = done ? new Date().toISOString() : null; renderTasks();
+  const r = await api(`/rest/v1/tasks?id=eq.${enc(id)}`, {method:"PATCH", body:{done, done_at: t.done_at}});
+  if (!r.ok){ t.done = !done; renderTasks(); toast("تعذّر تحديث المهمة.", "bad"); }
+}
+async function delTask(id){
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  if (!confirm(`حذف المهمة: ${t.title}؟`)) return;
+  const r = await api(`/rest/v1/tasks?id=eq.${enc(id)}`, {method:"DELETE"});
+  if (r.ok){ tasks = tasks.filter(x => x.id !== id); renderTasks(); }
+  else toast("تعذّر حذف المهمة.", "bad");
+}
+async function moveTask(id, dir){
+  const open = tasks.filter(t => !t.done);
+  const i = open.findIndex(t => t.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= open.length) return;
+  const a = open[i], b = open[j];
+  const sa = a.sort, sb = b.sort;
+  a.sort = sb; b.sort = sa; renderTasks();
+  const r1 = await api(`/rest/v1/tasks?id=eq.${enc(a.id)}`, {method:"PATCH", body:{sort: a.sort}});
+  const r2 = await api(`/rest/v1/tasks?id=eq.${enc(b.id)}`, {method:"PATCH", body:{sort: b.sort}});
+  if (!r1.ok || !r2.ok){ a.sort = sa; b.sort = sb; renderTasks(); toast("تعذّر إعادة الترتيب.", "bad"); }
+}
+document.addEventListener("click", (e) => {
+  if (currentPage !== "tasks") return;
+  const done = e.target.closest("[data-taskdone]"); if (done){ toggleTask(done.dataset.taskdone); return; }
+  const up = e.target.closest("[data-taskup]"); if (up && !up.disabled){ moveTask(up.dataset.taskup, -1); return; }
+  const dn = e.target.closest("[data-taskdown]"); if (dn && !dn.disabled){ moveTask(dn.dataset.taskdown, 1); return; }
+  const del = e.target.closest("[data-taskdel]"); if (del){ delTask(del.dataset.taskdel); return; }
+});
+
+// ---------------- exercise ----------------
+let exercises = [], exLogs = {};
+const monthKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`; };
+const exKey = (ex) => ex.period === "monthly" ? monthKey() : dayStr(0);
+async function loadExercises(){
+  const r = await api("/rest/v1/exercises?select=*&order=sort.asc,created_at.asc");
+  if (!r.ok){ setHTML("exDaily", `<p class="muted">تعذّر تحميل التمارين.</p>`); return; }
+  exercises = r.data || [];
+  const keys = [...new Set([dayStr(0), monthKey()])];
+  const lr = await api(`/rest/v1/exercise_logs?select=exercise_id,period_key,count&period_key=in.(${keys.map(enc).join(",")})`);
+  exLogs = {};
+  if (lr.ok) for (const l of (lr.data||[])) exLogs[l.exercise_id + "|" + l.period_key] = l.count;
+  renderExercises();
+}
+function logCount(ex){ return exLogs[ex.id + "|" + exKey(ex)] || 0; }
+function renderExercises(){
+  $("exDailyDate").textContent = new Date().toLocaleDateString("ar-EG", {weekday:"long", day:"numeric", month:"long"});
+  $("exMonthlyName").textContent = new Date().toLocaleDateString("ar-EG", {month:"long", year:"numeric"});
+  $("exEmpty").classList.toggle("hidden", exercises.length > 0);
+  const daily = exercises.filter(x => x.period === "daily"), monthly = exercises.filter(x => x.period === "monthly");
+  $("exDailyCard").classList.toggle("hidden", daily.length === 0);
+  $("exMonthlyCard").classList.toggle("hidden", monthly.length === 0);
+  const card = (ex, i, arr) => { const c = logCount(ex), tgt = ex.target||1, done = c >= tgt, p = Math.min(100, pct(c, tgt));
+    return `<div class="exrow${done?' is-done':''}">
+      <span class="exemoji">${esc(ex.emoji||"🏅")}</span>
+      <div class="exmain">
+        <div class="exname">${esc(ex.name)}${done?' <span class="badge ok plain">تمّ ✓</span>':''}</div>
+        <div class="bar"><i style="width:${p}%"></i></div>
+      </div>
+      <span class="excount">${nf.format(c)} / ${nf.format(tgt)}</span>
+      <span class="tctl">
+        <button class="iconbtn" type="button" data-exminus="${esc(ex.id)}" ${c<=0?'disabled':''} aria-label="ناقص" title="ناقص مرة">−</button>
+        <button class="iconbtn accent" type="button" data-explus="${esc(ex.id)}" aria-label="زائد" title="عملتها مرة">+</button>
+        <button class="iconbtn" type="button" data-exup="${esc(ex.id)}" ${i===0?'disabled':''} aria-label="فوق">${I.up}</button>
+        <button class="iconbtn" type="button" data-exdown="${esc(ex.id)}" ${i===arr.length-1?'disabled':''} aria-label="تحت">${I.down}</button>
+        <button class="iconbtn danger" type="button" data-exdel="${esc(ex.id)}" aria-label="حذف" title="حذف">${I.trash}</button>
+      </span></div>`; };
+  setHTML("exDaily", daily.length ? daily.map((x,i) => card(x,i,daily)).join("") : `<p class="muted">مفيش تمارين يومية.</p>`);
+  setHTML("exMonthly", monthly.length ? monthly.map((x,i) => card(x,i,monthly)).join("") : `<p class="muted">مفيش تمارين شهرية.</p>`);
+}
+$("exForm").onsubmit = (e) => { e.preventDefault(); addExercise(); };
+async function addExercise(){
+  const name = $("exName").value.trim();
+  const emoji = $("exEmoji").value.trim() || null;
+  const period = $("exPeriod").value === "monthly" ? "monthly" : "daily";
+  let target = parseInt($("exTarget").value, 10); if (!(target >= 1 && target <= 999)) target = 1;
+  if (!name){ toast("اكتبي اسم التمرين.", "bad"); return; }
+  const maxSort = exercises.reduce((m,x) => Math.max(m, x.sort||0), 0);
+  const r = await api("/rest/v1/exercises", {method:"POST", body:{owner_id: session.user.id, name, emoji, period, target, sort: maxSort + 1}, prefer:"return=representation"});
+  if (r.ok && r.data && r.data[0]){ exercises.push(r.data[0]); $("exName").value = ""; $("exEmoji").value = ""; $("exTarget").value = "1"; renderExercises(); }
+  else toast("تعذّر إضافة التمرين.", "bad");
+}
+async function logExercise(id, delta){
+  const ex = exercises.find(x => x.id === id); if (!ex) return;
+  const key = exKey(ex), kk = id + "|" + key;
+  const cur = exLogs[kk] || 0, next = Math.max(0, cur + delta);
+  if (next === cur) return;
+  exLogs[kk] = next; renderExercises();
+  const r = await api("/rest/v1/exercise_logs?on_conflict=exercise_id,period_key", {method:"POST", body:{owner_id: session.user.id, exercise_id: id, period_key: key, count: next}, prefer:"resolution=merge-duplicates"});
+  if (!r.ok){ exLogs[kk] = cur; renderExercises(); toast("تعذّر تسجيل التمرين.", "bad"); }
+}
+async function delExercise(id){
+  const ex = exercises.find(x => x.id === id); if (!ex) return;
+  if (!confirm(`حذف التمرين: ${ex.name}؟`)) return;
+  const r = await api(`/rest/v1/exercises?id=eq.${enc(id)}`, {method:"DELETE"});
+  if (r.ok){ exercises = exercises.filter(x => x.id !== id); renderExercises(); }
+  else toast("تعذّر حذف التمرين.", "bad");
+}
+async function moveExercise(id, dir){
+  const ex = exercises.find(x => x.id === id); if (!ex) return;
+  const group = exercises.filter(x => x.period === ex.period);
+  const i = group.findIndex(x => x.id === id), j = i + dir;
+  if (j < 0 || j >= group.length) return;
+  const a = group[i], b = group[j], sa = a.sort, sb = b.sort;
+  a.sort = sb; b.sort = sa;
+  exercises.sort((x,y) => (x.sort||0) - (y.sort||0)); renderExercises();
+  const r1 = await api(`/rest/v1/exercises?id=eq.${enc(a.id)}`, {method:"PATCH", body:{sort: a.sort}});
+  const r2 = await api(`/rest/v1/exercises?id=eq.${enc(b.id)}`, {method:"PATCH", body:{sort: b.sort}});
+  if (!r1.ok || !r2.ok){ a.sort = sa; b.sort = sb; exercises.sort((x,y) => (x.sort||0) - (y.sort||0)); renderExercises(); toast("تعذّر إعادة الترتيب.", "bad"); }
+}
+document.addEventListener("click", (e) => {
+  if (currentPage !== "exercise") return;
+  const plus = e.target.closest("[data-explus]"); if (plus){ logExercise(plus.dataset.explus, 1); return; }
+  const minus = e.target.closest("[data-exminus]"); if (minus && !minus.disabled){ logExercise(minus.dataset.exminus, -1); return; }
+  const up = e.target.closest("[data-exup]"); if (up && !up.disabled){ moveExercise(up.dataset.exup, -1); return; }
+  const dn = e.target.closest("[data-exdown]"); if (dn && !dn.disabled){ moveExercise(dn.dataset.exdown, 1); return; }
+  const del = e.target.closest("[data-exdel]"); if (del){ delExercise(del.dataset.exdel); return; }
+});
 
 $("usageExport").onclick = () => {
   const days = new Set(rangeDays(usageRange));
