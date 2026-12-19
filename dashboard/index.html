@@ -513,50 +513,57 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
         </div>
       </section>
 
-      <!-- Tasks -->
-      <section id="page-tasks" data-page class="hidden">
+      <!-- Productivity (tasks + exercise in one page with tabs) -->
+      <section id="page-productivity" data-page class="hidden">
         <div class="page-head">
-          <div><h2>المهام</h2><p class="muted">رتّبيها حسب الأولوية — الأهم فوق. اضغطي السهم عشان تحرّكي المهمة.</p></div>
+          <div><h2>الإنتاجية</h2><p class="muted">مهامك وتمارينك في مكان واحد.</p></div>
+          <div class="seg" id="prodTabs" role="tablist" aria-label="الإنتاجية">
+            <button type="button" data-prodtab="tasks" class="active" role="tab" aria-selected="true">المهام</button>
+            <button type="button" data-prodtab="exercise" role="tab" aria-selected="false">التمرين</button>
+          </div>
         </div>
-        <div class="card">
-          <form id="taskForm" class="row" style="gap:var(--s2)" novalidate>
-            <input class="input" id="taskInput" maxlength="200" placeholder="اكتبي مهمة جديدة…" aria-label="مهمة جديدة" style="flex:1">
-            <button class="btn btn-primary" id="taskAddBtn" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>إضافة</button>
-          </form>
-        </div>
-        <div id="taskEmpty" class="card hidden"><p class="muted">لسه مفيش مهام. ابدئي بإضافة أول مهمة فوق.</p></div>
-        <div class="card" id="taskListCard" style="margin-top:var(--s4)"><div id="taskList"></div></div>
-      </section>
 
-      <!-- Exercise -->
-      <section id="page-exercise" data-page class="hidden">
-        <div class="page-head">
-          <div><h2>التمرين</h2><p class="muted">تمارين كل يوم وكل شهر — سجّلي كل مرة تخلّصي فيها.</p></div>
+        <!-- Tasks tab -->
+        <div id="prodTasks" data-prodpanel="tasks" role="tabpanel">
+          <p class="muted" style="margin:-8px 0 var(--s4)">رتّبيها حسب الأولوية — الأهم فوق. اضغطي السهم عشان تحرّكي المهمة.</p>
+          <div class="card">
+            <form id="taskForm" class="row" style="gap:var(--s2)" novalidate>
+              <input class="input" id="taskInput" maxlength="200" placeholder="اكتبي مهمة جديدة…" aria-label="مهمة جديدة" style="flex:1">
+              <button class="btn btn-primary" id="taskAddBtn" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>إضافة</button>
+            </form>
+          </div>
+          <div id="taskEmpty" class="card hidden"><p class="muted">لسه مفيش مهام. ابدئي بإضافة أول مهمة فوق.</p></div>
+          <div class="card" id="taskListCard" style="margin-top:var(--s4)"><div id="taskList"></div></div>
         </div>
-        <div class="card">
-          <form id="exForm" novalidate>
-            <div class="row" style="gap:var(--s2);flex-wrap:wrap">
-              <input class="input" id="exName" maxlength="80" placeholder="اسم التمرين (مثال: جري)" aria-label="اسم التمرين" style="flex:1;min-width:160px">
-              <input class="input" id="exEmoji" maxlength="2" placeholder="🏃" aria-label="أيقونة" style="width:64px;text-align:center">
-            </div>
-            <div class="row" style="gap:var(--s2);flex-wrap:wrap;margin-top:var(--s2)">
-              <select class="input" id="exPeriod" aria-label="التكرار" style="flex:1;min-width:140px">
-                <option value="daily">كل يوم</option>
-                <option value="monthly">كل شهر</option>
-              </select>
-              <input class="input" id="exTarget" type="number" min="1" max="999" value="1" aria-label="الهدف (مرات)" style="width:110px" title="الهدف: كام مرة في اليوم/الشهر">
-              <button class="btn btn-primary" id="exAddBtn" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>إضافة</button>
-            </div>
-          </form>
-        </div>
-        <div id="exEmpty" class="card hidden" style="margin-top:var(--s4)"><p class="muted">لسه مفيش تمارين. ضيفي تمرين يومي أو شهري فوق.</p></div>
-        <div class="card" id="exDailyCard" style="margin-top:var(--s4)">
-          <div class="card-head"><div><h3>تمارين النهارده</h3><p class="muted small" id="exDailyDate"></p></div></div>
-          <div id="exDaily"></div>
-        </div>
-        <div class="card" id="exMonthlyCard" style="margin-top:var(--s4)">
-          <div class="card-head"><div><h3>تمارين الشهر</h3><p class="muted small" id="exMonthlyName"></p></div></div>
-          <div id="exMonthly"></div>
+
+        <!-- Exercise tab -->
+        <div id="prodExercise" data-prodpanel="exercise" role="tabpanel" class="hidden">
+          <p class="muted" style="margin:-8px 0 var(--s4)">تمارين كل يوم وكل شهر — سجّلي كل مرة تخلّصي فيها.</p>
+          <div class="card">
+            <form id="exForm" novalidate>
+              <div class="row" style="gap:var(--s2);flex-wrap:wrap">
+                <input class="input" id="exName" maxlength="80" placeholder="اسم التمرين (مثال: جري)" aria-label="اسم التمرين" style="flex:1;min-width:160px">
+                <input class="input" id="exEmoji" maxlength="2" placeholder="🏃" aria-label="أيقونة" style="width:64px;text-align:center">
+              </div>
+              <div class="row" style="gap:var(--s2);flex-wrap:wrap;margin-top:var(--s2)">
+                <select class="input" id="exPeriod" aria-label="التكرار" style="flex:1;min-width:140px">
+                  <option value="daily">كل يوم</option>
+                  <option value="monthly">كل شهر</option>
+                </select>
+                <input class="input" id="exTarget" type="number" min="1" max="999" value="1" aria-label="الهدف (مرات)" style="width:110px" title="الهدف: كام مرة في اليوم/الشهر">
+                <button class="btn btn-primary" id="exAddBtn" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>إضافة</button>
+              </div>
+            </form>
+          </div>
+          <div id="exEmpty" class="card hidden" style="margin-top:var(--s4)"><p class="muted">لسه مفيش تمارين. ضيفي تمرين يومي أو شهري فوق.</p></div>
+          <div class="card" id="exDailyCard" style="margin-top:var(--s4)">
+            <div class="card-head"><div><h3>تمارين النهارده</h3><p class="muted small" id="exDailyDate"></p></div></div>
+            <div id="exDaily"></div>
+          </div>
+          <div class="card" id="exMonthlyCard" style="margin-top:var(--s4)">
+            <div class="card-head"><div><h3>تمارين الشهر</h3><p class="muted small" id="exMonthlyName"></p></div></div>
+            <div id="exMonthly"></div>
+          </div>
         </div>
       </section>
 
@@ -1003,7 +1010,7 @@ function leaveApp(){
 document.addEventListener("visibilitychange", () => { if (!document.hidden && session) loadAll(); });
 
 // ---------------- navigation ----------------
-const PAGES = [["home","نظرة عامة",I.home],["devices","الأجهزة",I.devices],["usage","التحليلات",I.chart],["tasks","المهام",I.tasks],["exercise","التمرين",I.dumbbell],["activity","سجل النشاط",I.activity],["notifications","الإشعارات",I.bell],["settings","الإعدادات",I.settings]];
+const PAGES = [["home","نظرة عامة",I.home],["devices","الأجهزة",I.devices],["usage","التحليلات",I.chart],["productivity","الإنتاجية",I.tasks],["activity","سجل النشاط",I.activity],["notifications","الإشعارات",I.bell],["settings","الإعدادات",I.settings]];
 const navHTML = PAGES.map(([k,l,ic]) => `<button type="button" data-nav="${k}">${ic}<span>${l}</span>${k === "notifications" ? `<span class="navbadge hidden" id="notifBadge" aria-hidden="true"></span>` : ""}</button>`).join("");
 $("sideNav").innerHTML = navHTML; $("mobNav").innerHTML = navHTML;
 document.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => showPage(b.dataset.nav));
@@ -1018,9 +1025,14 @@ function showPage(p){
   if (p === "settings") renderAdvTokens();
   if (p === "home") loadHome();
   if (p === "usage") loadUsageHub();
-  if (p === "tasks") loadTasks();
-  if (p === "exercise") loadExercises();
+  if (p === "productivity"){ loadTasks(); loadExercises(); }
 }
+// Productivity sub-tabs: switch between the tasks panel and the exercise panel.
+function setProdTab(tab){
+  document.querySelectorAll("#prodTabs [data-prodtab]").forEach(b => { const on = b.dataset.prodtab === tab; b.classList.toggle("active", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
+  document.querySelectorAll("[data-prodpanel]").forEach(pnl => pnl.classList.toggle("hidden", pnl.dataset.prodpanel !== tab));
+}
+document.querySelectorAll("#prodTabs [data-prodtab]").forEach(b => b.onclick = () => setProdTab(b.dataset.prodtab));
 
 // Global click delegation for data-action buttons (no inline handlers:
 // device-supplied names must never be interpolated into JavaScript).
@@ -2268,7 +2280,7 @@ async function moveTask(id, dir){
   }
 }
 document.addEventListener("click", (e) => {
-  if (currentPage !== "tasks") return;
+  if (currentPage !== "productivity") return;
   const done = e.target.closest("[data-taskdone]"); if (done){ toggleTask(done.dataset.taskdone); return; }
   const up = e.target.closest("[data-taskup]"); if (up && !up.disabled){ moveTask(up.dataset.taskup, -1); return; }
   const dn = e.target.closest("[data-taskdown]"); if (dn && !dn.disabled){ moveTask(dn.dataset.taskdown, 1); return; }
@@ -2361,7 +2373,7 @@ async function moveExercise(id, dir){
   }
 }
 document.addEventListener("click", (e) => {
-  if (currentPage !== "exercise") return;
+  if (currentPage !== "productivity") return;
   const plus = e.target.closest("[data-explus]"); if (plus){ logExercise(plus.dataset.explus, 1); return; }
   const minus = e.target.closest("[data-exminus]"); if (minus && !minus.disabled){ logExercise(minus.dataset.exminus, -1); return; }
   const up = e.target.closest("[data-exup]"); if (up && !up.disabled){ moveExercise(up.dataset.exup, -1); return; }
