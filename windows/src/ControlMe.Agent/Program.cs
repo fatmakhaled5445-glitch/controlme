@@ -63,6 +63,7 @@ public static class Program
     /// silent exit becomes a readable message the user can act on.</summary>
     private static void ReportFatal(Exception? ex, bool fatal = true)
     {
+        var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "?";
         var text = ex?.ToString() ?? "خطأ غير معروف.";
         try
         {
@@ -70,14 +71,14 @@ public static class Program
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ControlMe");
             Directory.CreateDirectory(dir);
             File.AppendAllText(Path.Combine(dir, "crash.log"),
-                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {text}{Environment.NewLine}{Environment.NewLine}");
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  [v{ver}]  {text}{Environment.NewLine}{Environment.NewLine}");
         }
         catch { /* logging must never throw */ }
 
         try
         {
             MessageBox.Show(
-                "التطبيق واجه مشكلة وهو بيفتح:\n\n" + (ex?.Message ?? text) +
+                "التطبيق واجه مشكلة وهو بيفتح (النسخة " + ver + "):\n\n" + (ex?.Message ?? text) +
                 "\n\nالتفاصيل اتسجّلت في:\n%LocalAppData%\\ControlMe\\crash.log",
                 "محاميحو للإنتاجية", MessageBoxButton.OK, MessageBoxImage.Error);
         }
