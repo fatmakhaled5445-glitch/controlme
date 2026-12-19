@@ -46,8 +46,17 @@ public partial class MainWindow : Window
         _logger = logger;
 
         AppsList.ItemsSource = _apps;
+        _togglesLoading = true;
         ScreenShareToggle.IsChecked = _config.ScreenShareEnabled;
+        RemoteInputToggle.IsChecked = _config.RemoteInputEnabled;
         StartupToggle.IsChecked = IsStartupEnabled();
+        _togglesLoading = false;
+        // Reflect the saved consent into the running service, so a checkbox
+        // that shows "on" is actually "on" in the executor too.
+        _service.SetScreenShareConsent(ScreenShareToggle.IsChecked == true);
+        _service.SetRemoteInputConsent(RemoteInputToggle.IsChecked == true);
+        VersionText.Text = "v" + (System.Reflection.Assembly.GetExecutingAssembly()
+                                    .GetName().Version?.ToString() ?? "?");
 
         _logger.LineLogged += line => Dispatcher.Invoke(() =>
         {
@@ -448,11 +457,29 @@ public partial class MainWindow : Window
     private async void RefreshApps_Click(object sender, RoutedEventArgs e) => await RefreshAppsAsync();
     private async void SyncNow_Click(object sender, RoutedEventArgs e) => await _service.SyncOnceAsync();
 
-    private void ScreenShareToggle_Changed(object sender, RoutedEventArgs e) =>
-        _service.SetScreenShareConsent(ScreenShareToggle.IsChecked == true);
+    private bool _togglesLoading;
 
-    private void RemoteInputToggle_Changed(object sender, RoutedEventArgs e) =>
-        _service.SetRemoteInputConsent(RemoteInputToggle.IsChecked == true);
+    private void ScreenShareToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_togglesLoading) return;
+        var on = ScreenShareToggle.IsChecked == true;
+        _service.SetScreenShareConsent(on);
+        _config.ScreenShareEnabled = on;
+        _logger.Info(on
+            ? "مشاركة الشاشة: مسموح بيها — بتتسأل موافقة في كل جلسة."
+            : "مشاركة الشاشة: متوقفة.");
+    }
+
+    private void RemoteInputToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_togglesLoading) return;
+        var on = RemoteInputToggle.IsChecked == true;
+        _service.SetRemoteInputConsent(on);
+        _config.RemoteInputEnabled = on;
+        _logger.Info(on
+            ? "التحكم بالماوس والكيبورد: مسموح بيه للجلسة."
+            : "التحكم بالماوس والكيبورد: متوقف.");
+    }
 
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private static bool IsStartupEnabled()
