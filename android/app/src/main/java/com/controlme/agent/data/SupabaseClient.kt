@@ -262,9 +262,11 @@ class SupabaseClient(
     /** Record this device's screen-share consent on the server. The
      * engine refuses START_SCREEN_SHARE without it, so the in-app
      * switch must land here, not just in local prefs. */
-    fun setScreenConsent(granted: Boolean): Boolean {
-        val body = buildJsonObject { put("granted", granted) }
-            .toString().toRequestBody("application/json".toMediaType())
+    fun setScreenConsent(granted: Boolean, remoteInput: Boolean = false): Boolean {
+        val body = buildJsonObject {
+            put("granted", granted)
+            put("remote_input", remoteInput)
+        }.toString().toRequestBody("application/json".toMediaType())
         val doc = executeJson(request("device/screen-consent").post(body).build())
             ?: return false
         return doc["ok"]?.jsonPrimitive?.booleanOrNull == true
