@@ -452,6 +452,25 @@ await scenario("pairing modal: code filter, wrong code, keyboard Escape", async 
   await page.waitForSelector("#modalWrap:not(.open)", { state: "attached" });
 });
 
+await scenario("notifications: feed aggregates pairings + offline device, mark all read clears badge", async (page) => {
+  await login(page);
+  // badge counts unread events across devices (device_paired + offline d2 = 2)
+  await page.waitForFunction(() => document.querySelector("#notifBadge")?.textContent === "2"
+    && !document.querySelector("#notifBadge").classList.contains("hidden"));
+  await page.click("[data-nav=notifications]");
+  await page.waitForSelector("#page-notifications:not(.hidden)");
+  await page.waitForFunction(() => document.querySelectorAll("#notifList .li").length >= 2);
+  // the offline device and the new pairing both surface
+  assert.match(await page.textContent("#notifList"), /غير متصل/);
+  assert.match(await page.textContent("#notifList"), /جهاز جديد/);
+  // unread items are marked
+  assert.ok(await page.evaluate(() => document.querySelectorAll("#notifList .notif-unread").length >= 2));
+  // mark all read hides the badge and clears the dots
+  await page.click("#notifReadAll");
+  await page.waitForFunction(() => document.querySelector("#notifBadge").classList.contains("hidden"));
+  await page.waitForFunction(() => document.querySelectorAll("#notifList .notif-dot").length === 0);
+});
+
 await scenario("activity, settings, theme, delete device, logout", async (page) => {
   await login(page);
   await page.click("[data-nav=activity]");
