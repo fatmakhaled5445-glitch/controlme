@@ -1,0 +1,311 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Win32;
+
+namespace ControlMe.Agent.Core;
+
+/// <summary>
+/// Tracks which program is in the foreground over time, so the computer
+/// reports the same usage analytics the phone does (screen time, per-app
+/// seconds, opens, busiest hours). Mirrors the Android UsageTracker:
+/// seconds per app per day, plus a per-day stats block (unlocks from
+/// session unlocks, first/last activity, a 24-hour histogram, and per-app
+/// opens). Data is sampled every few seconds, kept per day in a small
+/// JSON file next to the agent, and uploaded to the same usage tables.
+///
+/// It reads only the foreground window's process name and a friendly
+/// label (never window content), so it never sees what the user types or
+/// views — the same transparency promise as the phone.
+/// </summary>
+public sealed class UsageTracker : IDisposable
+{
+    private const int SampleSeconds = 3;
+    private const int KeepDays = 45;
+
+    private readonly string _path;
+    private readonly AgentLogger _log;
+    private readonly object _lock = new();
+    private readonly System.Threading.Timer _timer;
+    private readonly Dictionary<string, DayData> _days;
+    private HashSet<string> _finalized;
+
+    private string? _lastKey;
+    private bool _locked;
+
+    public UsageTracker(AgentLogger log)
+    {
+        _log = log;
+        var dir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ControlMe");
+        Directory.CreateDirectory(dir);
+        _path = Path.Combine(dir, "usage.json");
+        (_days, _finalized) = Load();
+
+        // Count a Windows session unlock as one "unlock", the closest
+        // match to the phone's screen unlock. Also pause counting while
+        // the session is locked, so a locked laptop adds no screen time.
+        try
+        {
+            SystemEvents.SessionSwitch += OnSessionSwitch;
+            _locked = false;
+        }
+        catch { /* headless/service context: session events unavailable */ }
+
+        _timer = new System.Threading.Timer(_ => SafeSample(), null,
+            TimeSpan.FromSeconds(SampleSeconds), TimeSpan.FromSeconds(SampleSeconds));
+    }
+
+    private void OnSessionSwitch(object? s, SessionSwitchEventArgs e)
+    {
+        lock (_lock)
+        {
+            if (e.Reason == SessionSwitchReason.SessionLock) _locked = true;
+            else if (e.Reason == SessionSwitchReason.SessionUnlock)
+            {
+                _locked = false;
+                Day(Today()).Unlocks++;
+            }
+        }
+    }
+
+    private void SafeSample()
+    {
+        try { Sample(); } catch (Exception ex) { _log.Warn($"Usage sample failed: {ex.Message}"); }
+    }
+
+    private void Sample()
+    {
+        lock (_lock) { if (_locked) return; }
+
+        var hwnd = NativeMethods.GetForegroundWindow();
+        if (hwnd == IntPtr.Zero) return;
+        NativeMethods.GetWindowThreadProcessId(hwnd, out var pid);
+        if (pid == 0) return;
+
+        string key, label;
+        try
+        {
+            using var p = Process.GetProcessById((int)pid);
+            var name = p.ProcessName;
+            if (string.IsNullOrEmpty(name)) return;
+            // Don't count ourselves (the status window / tray).
+            if (name.Equals("ControlMe.Agent", StringComparison.OrdinalIgnoreCase)) return;
+            key = name.ToLowerInvariant() + ".exe";
+            label = FriendlyLabel(p, name);
+        }
+        catch { return; } // process vanished / access denied
+
+        lock (_lock)
+        {
+            var d = Day(Today());
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            if (d.FirstMs == 0) d.FirstMs = now;
+            d.LastMs = now;
+            d.Hourly[DateTime.Now.Hour] += SampleSeconds;
+
+            if (!d.Apps.TryGetValue(key, out var app))
+            {
+                app = new AppAgg { Label = label };
+                d.Apps[key] = app;
+            }
+            app.Seconds += SampleSeconds;
+            if (!string.IsNullOrEmpty(label)) app.Label = label;
+
+            // An "open" = the foreground app changed to this one.
+            if (_lastKey != key)
+            {
+                d.Opens[key] = d.Opens.TryGetValue(key, out var o) ? o + 1 : 1;
+                _lastKey = key;
+            }
+        }
+    }
+
+    private static string FriendlyLabel(Process p, string fallback)
+    {
+        try
+        {
+            var desc = p.MainModule?.FileVersionInfo.FileDescription;
+            if (!string.IsNullOrWhiteSpace(desc)) return desc!.Trim();
+        }
+        catch { /* access denied for some system/elevated processes */ }
+        // Title-case the process name as a last resort ("chrome" → "Chrome").
+        return fallback.Length > 0 ? char.ToUpperInvariant(fallback[0]) + fallback[1..] : fallback;
+    }
+
+    private static string Today() => DateTime.Now.ToString("yyyy-MM-dd");
+
+    private DayData Day(string day)
+    {
+        if (!_days.TryGetValue(day, out var d)) { d = new DayData(); _days[day] = d; }
+        return d;
+    }
+
+    // ---- read side (UI + upload) ----
+
+    public string TodayKey() => Today();
+
+    /// <summary>Total screen seconds for a day.</summary>
+    public long TotalSeconds(string day)
+    {
+        lock (_lock) return _days.TryGetValue(day, out var d) ? (long)d.Apps.Values.Sum(a => a.Seconds) : 0;
+    }
+
+    public IReadOnlyList<(string Key, string Label, long Seconds)> TopApps(string day, int take)
+    {
+        lock (_lock)
+        {
+            if (!_days.TryGetValue(day, out var d)) return Array.Empty<(string, string, long)>();
+            return d.Apps.OrderByDescending(a => a.Value.Seconds).Take(take)
+                .Select(a => (a.Key, a.Value.Label, (long)a.Value.Seconds)).ToList();
+        }
+    }
+
+    public IReadOnlyList<(string Day, long Seconds)> LastDays(int n)
+    {
+        lock (_lock)
+        {
+            var list = new List<(string, long)>();
+            for (var i = n - 1; i >= 0; i--)
+            {
+                var day = DateTime.Now.Date.AddDays(-i).ToString("yyyy-MM-dd");
+                list.Add((day, _days.TryGetValue(day, out var d) ? (long)d.Apps.Values.Sum(a => a.Seconds) : 0));
+            }
+            return list;
+        }
+    }
+
+    /// <summary>Today's upload payload, or null if nothing to send.</summary>
+    public object? TodayPayload() => PayloadFor(Today());
+
+    /// <summary>Past days (1..3 back) not yet uploaded as final, one each.
+    /// Mirrors the phone sending final numbers for days that ended while
+    /// the device may have been offline. Marks them finalized.</summary>
+    public List<object> PendingFinalPayloads()
+    {
+        var result = new List<object>();
+        lock (_lock)
+        {
+            for (var i = 1; i <= 3; i++)
+            {
+                var day = DateTime.Now.Date.AddDays(-i).ToString("yyyy-MM-dd");
+                if (_finalized.Contains(day) || !_days.ContainsKey(day)) continue;
+                var p = PayloadFor(day);
+                if (p is not null) result.Add(p);
+            }
+        }
+        return result;
+    }
+
+    public void MarkFinalized(string day)
+    {
+        lock (_lock) { _finalized.Add(day); Save(); }
+    }
+
+    public void Flush() { lock (_lock) Save(); }
+
+    private object? PayloadFor(string day)
+    {
+        lock (_lock)
+        {
+            if (!_days.TryGetValue(day, out var d) || d.Apps.Count == 0) return null;
+            return new Dictionary<string, object>
+            {
+                ["day"] = day,
+                ["stats"] = new Dictionary<string, object>
+                {
+                    ["unlocks"] = d.Unlocks,
+                    ["screen_ons"] = d.Unlocks,
+                    ["first_use_ms"] = d.FirstMs,
+                    ["last_use_ms"] = d.LastMs,
+                    ["hourly"] = d.Hourly,
+                    ["opens"] = d.Opens,
+                    ["blocked"] = d.Blocked,
+                },
+                ["items"] = d.Apps.OrderByDescending(a => a.Value.Seconds).Take(100)
+                    .Select(a => new Dictionary<string, object>
+                    {
+                        ["app_key"] = a.Key,
+                        ["app_label"] = a.Value.Label,
+                        ["seconds"] = (long)a.Value.Seconds,
+                    }).ToList(),
+            };
+        }
+    }
+
+    /// <summary>Record a blocked-app open attempt (called by AppBlocker).</summary>
+    public void RecordBlocked(string appKey)
+    {
+        lock (_lock)
+        {
+            var d = Day(Today());
+            d.Blocked[appKey] = d.Blocked.TryGetValue(appKey, out var v) ? v + 1 : 1;
+        }
+    }
+
+    // ---- persistence ----
+
+    private (Dictionary<string, DayData>, HashSet<string>) Load()
+    {
+        try
+        {
+            if (File.Exists(_path))
+            {
+                var store = JsonSerializer.Deserialize<Store>(File.ReadAllText(_path));
+                if (store?.Days is not null)
+                    return (store.Days, store.Finalized ?? new HashSet<string>());
+            }
+        }
+        catch (Exception ex) { _log.Warn($"Usage store unreadable, starting fresh: {ex.Message}"); }
+        return (new Dictionary<string, DayData>(), new HashSet<string>());
+    }
+
+    private void Save()
+    {
+        // Drop days older than KeepDays so the file stays small.
+        var cutoff = DateTime.Now.Date.AddDays(-KeepDays).ToString("yyyy-MM-dd");
+        foreach (var k in _days.Keys.Where(k => string.CompareOrdinal(k, cutoff) < 0).ToList())
+            _days.Remove(k);
+        _finalized.RemoveWhere(k => string.CompareOrdinal(k, cutoff) < 0);
+        try
+        {
+            File.WriteAllText(_path, JsonSerializer.Serialize(new Store { Days = _days, Finalized = _finalized }));
+        }
+        catch (Exception ex) { _log.Warn($"Usage store not saved: {ex.Message}"); }
+    }
+
+    public void Dispose()
+    {
+        try { SystemEvents.SessionSwitch -= OnSessionSwitch; } catch { }
+        _timer.Dispose();
+        Flush();
+    }
+
+    private sealed class Store
+    {
+        public Dictionary<string, DayData> Days { get; set; } = new();
+        public HashSet<string> Finalized { get; set; } = new();
+    }
+
+    private sealed class DayData
+    {
+        public Dictionary<string, AppAgg> Apps { get; set; } = new();
+        public int Unlocks { get; set; }
+        public long FirstMs { get; set; }
+        public long LastMs { get; set; }
+        public long[] Hourly { get; set; } = new long[24];
+        public Dictionary<string, int> Opens { get; set; } = new();
+        public Dictionary<string, int> Blocked { get; set; } = new();
+    }
+
+    private sealed class AppAgg
+    {
+        public string Label { get; set; } = string.Empty;
+        public double Seconds { get; set; }
+    }
+}
