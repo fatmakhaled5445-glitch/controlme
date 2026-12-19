@@ -16,7 +16,13 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>ControlMe.Agent</AssemblyName>
-    <Version>0.4.3</Version>
+    <Version>0.4.4</Version>
+    <!-- Single-file publish leaves native libraries (e.g. e_sqlite3.dll for
+         Microsoft.Data.Sqlite) as separate files next to the exe by
+         default. The installer shipped only the one exe, so the first
+         SQLite call threw "Dll was not found" at startup. Embedding the
+         native libs makes the single exe truly self-contained. -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <RootNamespace>ControlMe.Agent</RootNamespace>
     <!-- Only use the icon when the file actually exists; a missing
          Resources\app.ico must not break the build. -->
