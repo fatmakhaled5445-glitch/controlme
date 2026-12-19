@@ -165,18 +165,16 @@ class CommandService : Service() {
             val landed = runCatching { client.setScreenConsent(consent, remoteInput) }.getOrDefault(false)
             if (landed) prefs.edit().putString("screen_consent_synced_state", syncedState).apply()
         }
-        // 5. Screen frames: while sharing (max 10 min) or for a
-        // one-shot screenshot, capture via accessibility and upload.
-        val sharing = prefs.getBoolean("screen_sharing", false)
+        // 5. One-shot screenshot only. Continuous screen-share frames are
+        // uploaded by the dedicated frameJob (1 s cadence, 10-min cap)
+        // started in onStartCommand; capturing here too would double
+        // every upload (poll loop + frame loop both firing while
+        // sharing), so this path is limited to the single-screenshot
+        // request. (T1 from the 2.0 audit.)
         val once = prefs.getBoolean("screenshot_once", false)
-        if ((sharing || once) && consent) {
-            val since = prefs.getLong("screen_sharing_since", 0L)
-            if (sharing && System.currentTimeMillis() - since > 10 * 60_000L) {
-                prefs.edit().putBoolean("screen_sharing", false).apply()
-            } else {
-                captureAndUploadFrame()
-                if (once) prefs.edit().putBoolean("screenshot_once", false).apply()
-            }
+        if (once && consent) {
+            captureAndUploadFrame()
+            prefs.edit().putBoolean("screenshot_once", false).apply()
         }
         // 5b. Usage upload (every 5 min, only with Usage Access). The
         // "uploaded at" time is stored only after the engine confirmed,
