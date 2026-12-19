@@ -122,6 +122,13 @@ class MainActivity : ComponentActivity() {
     /** Bumped whenever something outside Compose may have changed. */
     private var tick by mutableIntStateOf(0)
 
+    /** The user's chosen colour theme (persisted in prefs). */
+    private var themeId by mutableStateOf(com.controlme.agent.ui.AppThemeId.System)
+    private fun setTheme(id: com.controlme.agent.ui.AppThemeId) {
+        themeId = id
+        prefs.edit().putString("cm_theme", id.name).apply()
+    }
+
     private val notifLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         prefs.edit().putBoolean("notif_asked", true).apply()
         tick++
@@ -136,7 +143,8 @@ class MainActivity : ComponentActivity() {
         if (DeviceTokenStore.hasToken(this)) {
             runCatching { CommandService.start(this) }
         }
-        setContent { AppTheme { Root() } }
+        themeId = com.controlme.agent.ui.AppThemeId.from(prefs.getString("cm_theme", null))
+        setContent { AppTheme(themeId) { Root() } }
     }
 
     @Composable
@@ -309,6 +317,13 @@ class MainActivity : ComponentActivity() {
         e.apply()
         if (on) prefs.edit().putStringSet("setup_skipped", skippedSteps() - "screen").apply()
         // The service mirrors consent to the server on its next cycle.
+        runCatching { CommandService.triggerPoll(this) }
+        tick++
+    }
+
+    private fun setRemoteInputConsent(on: Boolean) {
+        prefs.edit().putBoolean("screen_remote_input", on).apply()
+        // The service mirrors this to the server on its next cycle.
         runCatching { CommandService.triggerPoll(this) }
         tick++
     }
@@ -612,7 +627,9 @@ class MainActivity : ComponentActivity() {
                     else -> SettingsScreen(
                         ui = SettingsUi(
                             consent = consent,
-                            consentSynced = prefs.getBoolean("screen_consent_synced", false) == consent,
+                            consentSynced = prefs.getString("screen_consent_synced_state", null) ==
+                                "$consent|${consent && prefs.getBoolean("screen_remote_input", false)}",
+                            remoteInput = prefs.getBoolean("screen_remote_input", false),
                             sharingNow = sharing,
                             lastFrame = prefs.getLong("screen_last_frame_at", 0L).takeIf { it > 0 }?.let { fmtClock(it) },
                             screenError = prefs.getString("screen_last_error", null),
@@ -624,7 +641,10 @@ class MainActivity : ComponentActivity() {
                             log = cmdLog().reversed()
                         ),
                         showLog = showLog,
+                        currentTheme = themeId,
+                        onTheme = ::setTheme,
                         onConsent = ::setConsent,
+                        onRemoteInput = ::setRemoteInputConsent,
                         onStopSharing = ::stopSharing,
                         onAccessOff = { AppBlocker.instance?.turnOff(); tick++ },
                         onAccessOn = { openSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
