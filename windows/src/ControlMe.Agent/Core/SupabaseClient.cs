@@ -304,6 +304,48 @@ public sealed class SupabaseClient : IDisposable
         }
     }
 
+    /// <summary>Tell the backend this device consents to screen sharing
+    /// (and, separately, to remote input). Only the device's own token can
+    /// set this — the owner can never grant it. Returns true on success.</summary>
+    public async Task<bool> SetScreenConsentAsync(bool granted, bool remoteInput, CancellationToken ct = default)
+    {
+        if (!IsConfigured) return false;
+        try
+        {
+            using var req = NewRequest(HttpMethod.Post, "device/screen-consent",
+                new { granted, remote_input = remoteInput });
+            var doc = await SendJsonAsync(req, "Screen consent", ct);
+            return doc is not null &&
+                   doc.Value.TryGetProperty("ok", out var ok) && ok.GetBoolean();
+        }
+        catch (Exception ex)
+        {
+            _log.Error($"Screen consent failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>Upload the latest screen frame (base64 JPEG) during an
+    /// active consented session. Best-effort; a failed upload is logged
+    /// and the capture loop simply tries again next tick.</summary>
+    public async Task<bool> UploadScreenFrameAsync(string jpegBase64, CancellationToken ct = default)
+    {
+        if (!IsConfigured) return false;
+        try
+        {
+            using var req = NewRequest(HttpMethod.Post, "device/screen-frame",
+                new { jpeg_base64 = jpegBase64 });
+            var doc = await SendJsonAsync(req, "Screen frame", ct);
+            return doc is not null &&
+                   doc.Value.TryGetProperty("ok", out var ok) && ok.GetBoolean();
+        }
+        catch (Exception ex)
+        {
+            _log.Error($"Screen frame upload failed: {ex.Message}");
+            return false;
+        }
+    }
+
     public void Dispose() => _http.Dispose();
 }
 
