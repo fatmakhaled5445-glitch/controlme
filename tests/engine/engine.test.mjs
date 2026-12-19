@@ -245,6 +245,31 @@ test("screen share needs on-device consent; revoking deletes frames", async () =
   assert.equal(g.body.jpeg_base64, null);
 });
 
+test("remote input: needs a consented session with remote_input; owner can't self-grant", async () => {
+  const owner = user("u1", "o@x");
+  const { deviceId, token } = await pair(owner);
+  const click = { device_id: deviceId, type: "REMOTE_INPUT", payload: { kind: "click", x: 0.5, y: 0.5 } };
+  // no session at all -> refused
+  assert.equal((await call("POST", "/commands", { auth: owner, body: click })).status, 409);
+  // screen-share consent WITHOUT remote input -> input still refused
+  assert.equal((await call("POST", "/device/screen-consent", { auth: token, body: { granted: true } })).status, 200);
+  assert.equal((await call("POST", "/commands", { auth: owner, body: click })).status, 409);
+  // the owner cannot raise remote-input consent on the device's behalf
+  assert.equal((await call("POST", "/device/screen-consent", { auth: owner, body: { granted: true, remote_input: true } })).status, 403);
+  // the device grants remote input -> now input is accepted
+  assert.equal((await call("POST", "/device/screen-consent", { auth: token, body: { granted: true, remote_input: true } })).status, 200);
+  // bad action shape is rejected
+  assert.equal((await call("POST", "/commands", { auth: owner, body: { device_id: deviceId, type: "REMOTE_INPUT", payload: { kind: "nonsense" } } })).status, 400);
+  // a valid click is queued
+  assert.equal((await call("POST", "/commands", { auth: owner, body: click })).status, 201);
+  // the owner sees remote_input is on
+  const f = await call("GET", `/device/screen-frame?device_id=${deviceId}`, { auth: owner });
+  assert.equal(f.body.remote_input, true);
+  // revoking all consent cuts input off again
+  await call("POST", "/device/screen-consent", { auth: token, body: { granted: false } });
+  assert.equal((await call("POST", "/commands", { auth: owner, body: click })).status, 409);
+});
+
 test("token revoke cuts the device off immediately", async () => {
   const owner = user("u1", "o@x");
   const { deviceId, token } = await pair(owner);
