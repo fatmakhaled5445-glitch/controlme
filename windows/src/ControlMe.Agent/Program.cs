@@ -30,6 +30,7 @@ public static class Program
         {
             var app = new App();
             app.InitializeComponent();
+            App.ApplyTheme(App.LoadThemePref()); // user's saved color theme
             // After the window exists, a UI-thread error should pop a
             // message, not close the whole app.
             app.DispatcherUnhandledException += (_, e) =>
