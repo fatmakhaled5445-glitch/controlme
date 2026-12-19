@@ -47,8 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
@@ -91,12 +89,11 @@ data class SetupStep(
     val unsupported: String? = null
 )
 
-/** Shared app mark: the avatar bust on the brand gradient. */
+/** Shared app mark: the avatar bust, blended onto the page background (no colored box). */
 @Composable
 fun AppMark(size: Dp = 56.dp) {
     Box(
-        Modifier.size(size).clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF312E81), Color(0xFF6366F1)))),
+        Modifier.size(size).clip(CircleShape),
         contentAlignment = Alignment.BottomCenter
     ) {
         Image(
