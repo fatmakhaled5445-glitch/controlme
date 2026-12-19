@@ -30,6 +30,7 @@ public enum CommandType
     Ping,
     StartScreenShare,
     StopScreenShare,
+    RemoteInput,
     LockDevice,
     UnlockDevice,
     PressHome,
@@ -72,6 +73,23 @@ public sealed class Command
             long.TryParse(v.GetString(), out var s)) return s;
         return null;
     }
+
+    /// <summary>Floating-point payload value (JSON number or numeric
+    /// string), e.g. REMOTE_INPUT x/y fractions; null when absent/invalid.</summary>
+    public double? PayloadDouble(string key)
+    {
+        if (!Payload.TryGetValue(key, out var v)) return null;
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d)) return d;
+        if (v.ValueKind == JsonValueKind.String &&
+            double.TryParse(v.GetString(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var s)) return s;
+        return null;
+    }
+
+    /// <summary>Boolean payload value (JSON true/false); false when absent.</summary>
+    public bool PayloadBool(string key)
+        => Payload.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.True;
+
     [JsonPropertyName("status")] public string StatusRaw { get; set; } = "pending";
     [JsonPropertyName("created_at")] public DateTimeOffset CreatedAt { get; set; }
     [JsonPropertyName("expires_at")] public DateTimeOffset? ExpiresAt { get; set; }
@@ -89,6 +107,7 @@ public sealed class Command
         "PING" => CommandType.Ping,
         "START_SCREEN_SHARE" => CommandType.StartScreenShare,
         "STOP_SCREEN_SHARE" => CommandType.StopScreenShare,
+        "REMOTE_INPUT" => CommandType.RemoteInput,
         "LOCK_DEVICE" => CommandType.LockDevice,
         "UNLOCK_DEVICE" => CommandType.UnlockDevice,
         "PRESS_HOME" => CommandType.PressHome,
