@@ -76,6 +76,19 @@ private val DarkStatus = StatusColors(
     bad = Color(0xFFF87171), badBg = Color(0xFF450A0A),
     muted = Color(0xFF94A3B8), line = Color(0xFF262B40), track = Color(0xFF1E2238)
 )
+private val RedLightStatus = LightStatus.copy(
+    muted = Color(0xFF876A6E), line = Color(0xFFF0DDDD), track = Color(0xFFFCE7E7)
+)
+private val RedDarkStatus = DarkStatus.copy(
+    muted = Color(0xFFA3848A), line = Color(0xFF3A2025), track = Color(0xFF331C20)
+)
+
+/** The four colour themes the user can pick (System follows the phone). */
+enum class AppThemeId { System, Light, Dark, RedLight, RedDark;
+    companion object {
+        fun from(s: String?) = entries.firstOrNull { it.name == s } ?: System
+    }
+}
 
 val LocalStatus = staticCompositionLocalOf { LightStatus }
 
@@ -89,24 +102,55 @@ object Brand {
 }
 
 @Composable
-fun AppTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val scheme = if (dark) darkColorScheme(
-        primary = Brand.IndigoLight, onPrimary = Color(0xFF1E1B4B),
-        primaryContainer = Color(0xFF312E81), onPrimaryContainer = Color(0xFFE0E7FF),
-        secondaryContainer = Color(0xFF262B4A), onSecondaryContainer = Color(0xFFE0E7FF),
-        background = Color(0xFF0B0D17), onBackground = Color(0xFFE2E8F0),
-        surface = Color(0xFF151827), onSurface = Color(0xFFE2E8F0),
-        surfaceVariant = Color(0xFF1E2238), onSurfaceVariant = Color(0xFF94A3B8),
-        outline = Color(0xFF262B40)
-    ) else lightColorScheme(
-        primary = Brand.Indigo, onPrimary = Color.White,
-        primaryContainer = Color(0xFFE0E7FF), onPrimaryContainer = Color(0xFF312E81),
-        secondaryContainer = Color(0xFFEEF2FF), onSecondaryContainer = Color(0xFF312E81),
-        background = Color(0xFFF6F7FB), onBackground = Color(0xFF0F172A),
-        surface = Color.White, onSurface = Color(0xFF0F172A),
-        surfaceVariant = Color(0xFFF1F5F9), onSurfaceVariant = Color(0xFF64748B),
-        outline = Color(0xFFE2E8F0)
-    )
+fun AppTheme(
+    themeId: AppThemeId = AppThemeId.System,
+    dark: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit
+) {
+    val isDark = when (themeId) {
+        AppThemeId.System -> dark
+        AppThemeId.Dark, AppThemeId.RedDark -> true
+        else -> false
+    }
+    val red = themeId == AppThemeId.RedLight || themeId == AppThemeId.RedDark
+    val scheme = when {
+        red && isDark -> darkColorScheme(
+            primary = Color(0xFFF87171), onPrimary = Color(0xFF120A0B),
+            primaryContainer = Color(0xFF7F1D1D), onPrimaryContainer = Color(0xFFFECACA),
+            secondaryContainer = Color(0xFF331C20), onSecondaryContainer = Color(0xFFFECACA),
+            background = Color(0xFF120A0B), onBackground = Color(0xFFF7EEF0),
+            surface = Color(0xFF1D1113), onSurface = Color(0xFFF7EEF0),
+            surfaceVariant = Color(0xFF331C20), onSurfaceVariant = Color(0xFFA3848A),
+            outline = Color(0xFF3A2025)
+        )
+        red -> lightColorScheme(
+            primary = Color(0xFFDC2626), onPrimary = Color.White,
+            primaryContainer = Color(0xFFFCE7E7), onPrimaryContainer = Color(0xFF7F1D1D),
+            secondaryContainer = Color(0xFFFCE7E7), onSecondaryContainer = Color(0xFF7F1D1D),
+            background = Color(0xFFFBF6F6), onBackground = Color(0xFF1D1416),
+            surface = Color.White, onSurface = Color(0xFF1D1416),
+            surfaceVariant = Color(0xFFF6E7E7), onSurfaceVariant = Color(0xFF876A6E),
+            outline = Color(0xFFF0DDDD)
+        )
+        isDark -> darkColorScheme(
+            primary = Brand.IndigoLight, onPrimary = Color(0xFF1E1B4B),
+            primaryContainer = Color(0xFF312E81), onPrimaryContainer = Color(0xFFE0E7FF),
+            secondaryContainer = Color(0xFF262B4A), onSecondaryContainer = Color(0xFFE0E7FF),
+            background = Color(0xFF0B0D17), onBackground = Color(0xFFE2E8F0),
+            surface = Color(0xFF151827), onSurface = Color(0xFFE2E8F0),
+            surfaceVariant = Color(0xFF1E2238), onSurfaceVariant = Color(0xFF94A3B8),
+            outline = Color(0xFF262B40)
+        )
+        else -> lightColorScheme(
+            primary = Brand.Indigo, onPrimary = Color.White,
+            primaryContainer = Color(0xFFE0E7FF), onPrimaryContainer = Color(0xFF312E81),
+            secondaryContainer = Color(0xFFEEF2FF), onSecondaryContainer = Color(0xFF312E81),
+            background = Color(0xFFF6F7FB), onBackground = Color(0xFF0F172A),
+            surface = Color.White, onSurface = Color(0xFF0F172A),
+            surfaceVariant = Color(0xFFF1F5F9), onSurfaceVariant = Color(0xFF64748B),
+            outline = Color(0xFFE2E8F0)
+        )
+    }
     val base = Typography()
     val type = base.copy(
         headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.Bold, fontSize = 24.sp),
@@ -127,7 +171,12 @@ fun AppTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> U
     ) {
         CompositionLocalProvider(
             LocalLayoutDirection provides LayoutDirection.Rtl,
-            LocalStatus provides if (dark) DarkStatus else LightStatus
+            LocalStatus provides when {
+                red && isDark -> RedDarkStatus
+                red -> RedLightStatus
+                isDark -> DarkStatus
+                else -> LightStatus
+            }
         ) {
             Surface(color = MaterialTheme.colorScheme.background, content = content)
         }
