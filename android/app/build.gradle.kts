@@ -22,8 +22,8 @@ android {
         applicationId = "com.controlme.agent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 17
-        versionName = "0.6.2"
+        versionCode = 19
+        versionName = "0.7.0"
 
         // Supabase config comes from local.properties — never hardcoded.
         // local.properties keys: supabase.url, supabase.anon.key
@@ -82,8 +82,8 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.0")
-    // Lint (InvalidFragmentVersionForActivityResult) requires Fragment >= 1.3.0
-    // for the ActivityResult APIs used by the notification-permission launcher.
+    // ActivityResult APIs in the setup wizard need Fragment >= 1.3.0;
+    // without this the release lint gate fails (InvalidFragmentVersionForActivityResult).
     implementation("androidx.fragment:fragment-ktx:1.6.2")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
