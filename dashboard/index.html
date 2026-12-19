@@ -107,6 +107,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;back
 .nav button:hover{background:var(--surface-2);color:var(--text)}
 .nav button.active{background:var(--primary-soft);color:var(--primary);font-weight:600}
 .nav svg{width:20px;height:20px;flex:none}
+.navbadge{margin-inline-start:auto;background:var(--bad);color:#fff;font-size:11px;font-weight:700;min-width:18px;height:18px;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:0 5px;line-height:1}
+.notif-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--primary);margin-inline-end:6px;vertical-align:middle}
+.li.notif-unread{background:var(--primary-soft)}
 .side-foot{margin-top:auto;border-top:1px solid var(--line);padding-top:var(--s4);display:flex;flex-direction:column;gap:var(--s2)}
 .conn{display:flex;align-items:center;gap:var(--s2);font-size:12.5px;color:var(--muted);padding:0 var(--s2)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--bad);flex:none}
@@ -123,9 +126,11 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;back
   .topbar .brand{padding:0}
   .content{padding:var(--s5) var(--s4) 104px}
   .mobnav{display:flex;position:fixed;bottom:0;inset-inline:0;background:var(--surface);border-top:1px solid var(--line);z-index:30;padding-bottom:env(safe-area-inset-bottom)}
-  .mobnav button{all:unset;cursor:pointer;flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 2px;font-size:11.5px;color:var(--muted);font-weight:500}
+  .mobnav button{all:unset;cursor:pointer;flex:1;min-width:0;position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 2px;font-size:10.5px;color:var(--muted);font-weight:500}
   .mobnav button.active{color:var(--primary)}
+  .mobnav button span:not(.navbadge){max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .mobnav svg{width:22px;height:22px}
+  .mobnav .navbadge{position:absolute;top:4px;inset-inline-end:calc(50% - 20px);margin:0;min-width:16px;height:16px;border-radius:8px;font-size:10px}
   h2{font-size:20px}
 }
 
@@ -564,6 +569,15 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
         <div class="card"><div id="activity"><div class="skel"></div></div></div>
       </section>
 
+      <!-- Notifications -->
+      <section id="page-notifications" data-page class="hidden">
+        <div class="page-head">
+          <div><h2>الإشعارات</h2><p class="muted">تنبيهات مهمة من كل الأجهزة: أوامر فشلت، أجهزة فصلت، وأحداث محتاجة انتباهك.</p></div>
+          <button class="btn btn-secondary btn-sm" id="notifReadAll" type="button">تحديد الكل كمقروء</button>
+        </div>
+        <div class="card"><div id="notifList"><div class="skel"></div></div></div>
+      </section>
+
       <!-- Settings -->
       <section id="page-settings" data-page class="hidden">
         <div class="page-head"><div><h2>الإعدادات</h2><p class="muted">الحساب والمظهر والتنبيهات.</p></div></div>
@@ -779,6 +793,7 @@ const I = {
   devices:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="14" height="11" rx="2"/><rect x="15" y="8" width="7" height="13" rx="1.5"/><path d="M6 19h6"/></svg>',
   activity:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 8L9 4l-3 8H2"/></svg>',
   settings:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
   phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>',
   laptop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>',
   ping:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.5a7 7 0 0 1 14 0"/><path d="M8.5 15.5a3.5 3.5 0 0 1 7 0"/><path d="M12 19h.01"/></svg>',
@@ -988,8 +1003,8 @@ function leaveApp(){
 document.addEventListener("visibilitychange", () => { if (!document.hidden && session) loadAll(); });
 
 // ---------------- navigation ----------------
-const PAGES = [["home","الرئيسية",I.home],["devices","الأجهزة",I.devices],["usage","استخدامي",I.chart],["tasks","المهام",I.tasks],["exercise","التمرين",I.dumbbell],["activity","السجل",I.activity],["settings","الإعدادات",I.settings]];
-const navHTML = PAGES.map(([k,l,ic]) => `<button type="button" data-nav="${k}">${ic}<span>${l}</span></button>`).join("");
+const PAGES = [["home","نظرة عامة",I.home],["devices","الأجهزة",I.devices],["usage","التحليلات",I.chart],["tasks","المهام",I.tasks],["exercise","التمرين",I.dumbbell],["activity","سجل النشاط",I.activity],["notifications","الإشعارات",I.bell],["settings","الإعدادات",I.settings]];
+const navHTML = PAGES.map(([k,l,ic]) => `<button type="button" data-nav="${k}">${ic}<span>${l}</span>${k === "notifications" ? `<span class="navbadge hidden" id="notifBadge" aria-hidden="true"></span>` : ""}</button>`).join("");
 $("sideNav").innerHTML = navHTML; $("mobNav").innerHTML = navHTML;
 document.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => showPage(b.dataset.nav));
 function showPage(p){
@@ -999,6 +1014,7 @@ function showPage(p){
   $("devicePage").classList.add("hidden");
   window.scrollTo({top:0});
   if (p === "activity") loadActivity();
+  if (p === "notifications") loadNotifications();
   if (p === "settings") renderAdvTokens();
   if (p === "home") loadHome();
   if (p === "usage") loadUsageHub();
@@ -1063,7 +1079,7 @@ async function loadAll(){
   if (r.ok){
     devices = r.data || []; devicesLoaded = true;
     renderDeviceList(); renderHomeDevices(); renderKpis();
-    checkPairWatch(); checkDeviceAlerts(); fillActFilter();
+    checkPairWatch(); checkDeviceAlerts(); fillActFilter(); refreshNotifBadge();
     if (currentDeviceId){
       const d = devices.find(x => x.id === currentDeviceId);
       if (!d){ toast("الجهاز ده اتشال من الحساب.", "bad"); showPage("devices"); }
@@ -1179,6 +1195,79 @@ async function loadActivity(){
       <span class="muted small" title="${esc(new Date(a.created_at).toLocaleString("ar-EG"))}">${esc(fmtDateTime(a.created_at))}</span></div>`;
   }).join("") + `</div>`);
 }
+
+// ---------------- notifications center ----------------
+// Aggregates noteworthy events from every device into one feed:
+// failed/expired/cancelled commands and new pairings (from activity_logs),
+// plus devices that have gone offline past the Settings threshold. "Unread"
+// is anything newer than the last time the user hit "mark all read"
+// (stored per-browser). No new backend: it reuses data already there.
+const NOTIF_ACTIONS = new Set(["command.failed","command_failed","command.expired","command.cancelled","device_paired"]);
+let notifCache = {at: 0, items: null};
+function notifSeen(){ return Number(localStorage.getItem("cm_notif_seen") || "0"); }
+async function fetchNotifItems(force){
+  if (!force && notifCache.items && Date.now() - notifCache.at < 8000) return notifCache.items;
+  const nameOf = (id) => devices.find(d => d.id === id)?.name || "جهاز";
+  const items = [];
+  const r = await api("/rest/v1/activity_logs?select=*&order=created_at.desc&limit=50");
+  if (r.ok) for (const a of (r.data || [])){
+    if (!NOTIF_ACTIONS.has(a.action)) continue;
+    const [lbl, k] = ACT_LABEL[a.action] || [a.action, ""];
+    const typ = a.details?.type ? " · " + (CMD_LABEL[a.details.type] || a.details.type) : "";
+    items.push({
+      time: new Date(a.created_at).getTime(),
+      kind: k, icon: k === "ok" ? I.shield : k === "bad" ? I.warn : I.bell,
+      title: lbl + typ, sub: nameOf(a.device_id) + (a.details?.error ? " · " + errHint(a.details.error) : "")
+    });
+  }
+  // Synthetic: a device offline past the threshold is its own alert.
+  const mins = Math.max(1, Number(localStorage.getItem("cm_offline_mins") || "10"));
+  for (const d of devices){
+    if (!d.last_seen_at || isOnline(d)) continue;
+    const ageMin = (Date.now() - new Date(d.last_seen_at).getTime()) / 60000;
+    if (ageMin > mins) items.push({
+      time: new Date(d.last_seen_at).getTime() + mins * 60000,
+      kind: "bad", icon: I.wifi,
+      title: "جهاز غير متصل", sub: `«${d.name}» آخر ظهور ${ago(d.last_seen_at)}`
+    });
+  }
+  items.sort((a, b) => b.time - a.time);
+  const out = items.slice(0, 50);
+  notifCache = {at: Date.now(), items: out};
+  return out;
+}
+function setNotifBadge(n){
+  // the badge lives in both the sidebar and the mobile nav — update both.
+  document.querySelectorAll("#notifBadge").forEach(b => {
+    if (n > 0){ b.textContent = n > 99 ? "99+" : String(n); b.classList.remove("hidden"); }
+    else b.classList.add("hidden");
+  });
+}
+async function refreshNotifBadge(){
+  const items = await fetchNotifItems(false);
+  const seen = notifSeen();
+  setNotifBadge(items.filter(x => x.time > seen).length);
+}
+function renderNotifItems(items){
+  const seen = notifSeen();
+  if (!items.length){ setHTML("notifList", `<div class="empty"><div class="ic">${I.bell}</div><h3>مفيش إشعارات</h3><p class="muted">أول ما يحصل حاجة محتاجة انتباهك — أمر فشل أو جهاز فصل — هتلاقيها هنا.</p></div>`); return; }
+  setHTML("notifList", `<div class="list">` + items.map(x => {
+    const unread = x.time > seen;
+    return `<div class="li${unread ? " notif-unread" : ""}"><div class="ic">${x.icon}</div>
+      <div class="grow"><div class="t">${unread ? `<span class="notif-dot" aria-label="جديد"></span>` : ""}${esc(x.title)}</div><div class="s">${esc(x.sub)}</div></div>
+      <span class="muted small" title="${esc(new Date(x.time).toLocaleString("ar-EG"))}">${esc(fmtDateTime(new Date(x.time).toISOString()))}</span></div>`;
+  }).join("") + `</div>`);
+}
+async function loadNotifications(){
+  const items = await fetchNotifItems(true);
+  renderNotifItems(items);
+}
+$("notifReadAll").onclick = () => {
+  localStorage.setItem("cm_notif_seen", String(Date.now()));
+  setNotifBadge(0);
+  if (currentPage === "notifications") fetchNotifItems(false).then(renderNotifItems);
+  toast("اتحددوا كمقروء ✓", "ok");
+};
 
 // ---------------- pairing ----------------
 function openPair(){
