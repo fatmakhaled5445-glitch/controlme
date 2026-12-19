@@ -110,6 +110,60 @@ class AppBlocker : AccessibilityService() {
 
     fun pressBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
 
+    /**
+     * Remote input (REMOTE_INPUT command) during a consented session with
+     * remote control. Coordinates arrive as 0..1 fractions of the screen so
+     * they are resolution-independent; here they are mapped to pixels and
+     * played as an accessibility gesture. Requires Android 7+ (gesture
+     * dispatch) and the service staying enabled. Returns false if the
+     * gesture could not be dispatched.
+     */
+    fun tapFraction(fx: Double, fy: Double): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 24) return false
+        val m = resources.displayMetrics
+        val x = (fx.coerceIn(0.0, 1.0) * m.widthPixels).toFloat()
+        val y = (fy.coerceIn(0.0, 1.0) * m.heightPixels).toFloat()
+        val path = android.graphics.Path().apply { moveTo(x, y) }
+        val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 60)
+        return runCatching {
+            dispatchGesture(
+                android.accessibilityservice.GestureDescription.Builder().addStroke(stroke).build(),
+                null, null)
+        }.getOrDefault(false)
+    }
+
+    /** Swipe / scroll: a drag from one fraction point to another. A scroll is
+     * just a vertical swipe the executor builds from a wheel delta. */
+    fun swipeFraction(fx1: Double, fy1: Double, fx2: Double, fy2: Double, durationMs: Long = 250): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 24) return false
+        val m = resources.displayMetrics
+        val path = android.graphics.Path().apply {
+            moveTo((fx1.coerceIn(0.0, 1.0) * m.widthPixels).toFloat(), (fy1.coerceIn(0.0, 1.0) * m.heightPixels).toFloat())
+            lineTo((fx2.coerceIn(0.0, 1.0) * m.widthPixels).toFloat(), (fy2.coerceIn(0.0, 1.0) * m.heightPixels).toFloat())
+        }
+        val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, durationMs.coerceIn(20, 2000))
+        return runCatching {
+            dispatchGesture(
+                android.accessibilityservice.GestureDescription.Builder().addStroke(stroke).build(),
+                null, null)
+        }.getOrDefault(false)
+    }
+
+    /** Type text into the currently focused editable field, if any. Android
+     * has no system-wide key injection without being an IME, so this only
+     * works when an input field holds accessibility focus. */
+    fun typeText(text: String): Boolean {
+        val node = findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        return runCatching {
+            val args = android.os.Bundle().apply {
+                putCharSequence(
+                    android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                    text)
+            }
+            node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        }.getOrDefault(false).also { runCatching { node.recycle() } }
+    }
+
     /** Owner switches Accessibility off from inside the app (e.g. to use
      * InstaPay). Blocking continues through [LightBlocker]. */
     fun turnOff() = disableSelf()
