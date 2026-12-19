@@ -42,9 +42,11 @@ public static class Program
             var logger = new AgentLogger();
             var supabase = new SupabaseClient(config, logger);
             var blocker = new AppBlocker(logger);
+            var usage = new UsageTracker(logger);
+            blocker.BlockedAttempt += usage.RecordBlocked; // count blocked opens like the phone
             var screenShare = new ScreenShareService(logger);
             var executor = new CommandExecutor(blocker, screenShare, logger);
-            var service = new AgentService(supabase, executor, blocker, logger, config);
+            var service = new AgentService(supabase, executor, blocker, logger, config, usage);
 
             app.MainWindow = new MainWindow(service, supabase, config, logger);
             app.MainWindow.Show();
