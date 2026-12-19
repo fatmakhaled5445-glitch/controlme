@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using ControlMe.Agent.Core;
@@ -20,6 +21,7 @@ public sealed class AgentService : IDisposable
     private readonly CommandOutcomeStore _outcomes = new();
     private readonly AgentLogger _log;
     private readonly AgentConfig _config;
+    private readonly UsageTracker _usage;
     private CancellationTokenSource? _cts;
     private Task? _loop;
 
@@ -31,14 +33,22 @@ public sealed class AgentService : IDisposable
     public AgentStatus Status { get; private set; } = AgentStatus.Starting;
 
     public AgentService(SupabaseClient supabase, CommandExecutor executor,
-        AppBlocker blocker, AgentLogger log, AgentConfig config)
+        AppBlocker blocker, AgentLogger log, AgentConfig config, UsageTracker usage)
     {
         _supabase = supabase;
         _executor = executor;
         _blocker = blocker;
         _log = log;
         _config = config;
+        _usage = usage;
     }
+
+    /// <summary>The usage tracker, so the status window can show the same
+    /// analytics the dashboard does.</summary>
+    public UsageTracker Usage => _usage;
+
+    /// <summary>True while a screen-share session is running.</summary>
+    public bool IsScreenSharing => _executor.IsScreenSharing;
 
     public Task StartAsync()
     {
@@ -171,7 +181,21 @@ public sealed class AgentService : IDisposable
             }
         }
 
-        // 3. Heartbeat so the dashboard shows last_seen_at. A heartbeat
+        // 3. Usage: upload today's numbers each cycle, and finalize the
+        // previous days once (the phone does the same, so a day that
+        // ended while offline is not lost). Best-effort: a failed upload
+        // never fails the cycle.
+        var today = _usage.TodayPayload();
+        if (today is not null) await _supabase.UploadUsageAsync(today, ct);
+        _usage.Flush(); // persist locally each cycle: a kill must not roll back today's numbers
+        foreach (var day in _usage.PendingFinalPayloads())
+        {
+            if (await _supabase.UploadUsageAsync(day, ct) &&
+                day is Dictionary<string, object> dd && dd.TryGetValue("day", out var dk))
+                _usage.MarkFinalized((string)dk);
+        }
+
+        // 4. Heartbeat so the dashboard shows last_seen_at. A heartbeat
         // that updated no row means the backend does not recognise this
         // agent — Connected would be a lie.
         if (!await _supabase.HeartbeatAsync(ct)) healthy = false;
