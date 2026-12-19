@@ -3,7 +3,7 @@
 ; Built by GitHub Actions (.github/workflows/release.yml) from the
 ; self-contained publish output in .\publish.
 #define MyAppName "محاميحو للإنتاجية"
-#define MyAppVersion "0.4.0"
+#define MyAppVersion "0.4.3"
 #define MyAppExeName "ControlMe.Agent.exe"
 
 [Setup]
@@ -34,11 +34,11 @@ Source: "publish\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "publish\appsettings.json"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\ControlMe"; Filename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\ControlMe"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{group}\محاميحو للإنتاجية"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\محاميحو للإنتاجية"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "ControlMeAgent"; ValueData: """{app}\{#MyAppExeName}"""; Tasks: startup
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "تشغيل ControlMe دلوقتي"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "تشغيل محاميحو للإنتاجية دلوقتي"; Flags: nowait postinstall skipifsilent
