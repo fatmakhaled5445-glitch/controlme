@@ -101,6 +101,7 @@ public sealed class AgentConfig
     public string DeviceName { get; set; } = Environment.MachineName;
     public int PollIntervalSeconds { get; set; } = 5;
     public bool ScreenShareEnabled { get; set; } = false;  // requires on-device consent per session
+    public bool RemoteInputEnabled { get; set; } = false;  // separate consent for mouse/keyboard
 
     /// <summary>Why this config cannot link the agent, in plain words
     /// for the log. Empty = linked. Placeholder values from
