@@ -5,7 +5,7 @@
         Icon="pack://application:,,,/Resources/app.ico"
         MinWidth="460" MinHeight="540"
         FlowDirection="RightToLeft"
-        Background="{StaticResource SurfaceBrush}">
+        Background="{DynamicResource SurfaceBrush}">
   <Grid Margin="16">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
@@ -14,11 +14,11 @@
 
     <StackPanel Grid.Row="0" Orientation="Horizontal">
       <Image Source="pack://application:,,,/Resources/app.ico" Width="30" Height="30" Margin="0,0,10,0" VerticalAlignment="Center"/>
-      <TextBlock Text="محاميحو للإنتاجية" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+      <TextBlock Text="محاميحو للإنتاجية" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
       <Border x:Name="StatusPill" CornerRadius="12" Padding="10,3" Margin="14,4,0,0" Background="#FEF3C7" VerticalAlignment="Center">
         <TextBlock x:Name="StatusText" Text="● جارٍ البدء…" Foreground="#92400E" FontWeight="SemiBold"/>
       </Border>
-      <TextBlock x:Name="LastSeenText" Margin="10,6,0,0" Foreground="{StaticResource MutedBrush}"/>
+      <TextBlock x:Name="LastSeenText" Margin="10,6,0,0" Foreground="{DynamicResource MutedBrush}"/>
     </StackPanel>
 
     <TabControl x:Name="Tabs" Grid.Row="1" Margin="0,12,0,0" Background="Transparent" BorderThickness="0">
@@ -29,28 +29,28 @@
 
             <!-- Pairing (shown when not linked) -->
             <StackPanel x:Name="PairPanel">
-              <Border Style="{StaticResource CardStyle}">
+              <Border Style="{DynamicResource CardStyle}">
                 <StackPanel>
-                  <TextBlock Text="ربط الجهاز" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
-                  <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
+                  <TextBlock Text="ربط الجهاز" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                  <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
                              Text="اكتب الكود ده في لوحة التحكم (أو امسح الـ QR بكاميرتها)، وبعدين وافق هنا. الربط مش هيكمل من غير موافقتك."/>
-                  <Border Background="{StaticResource SurfaceMutedBrush}" CornerRadius="12" Padding="10" Margin="0,12,0,0">
-                    <TextBlock x:Name="PairCodeText" FontSize="40" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"
+                  <Border Background="{DynamicResource SurfaceMutedBrush}" CornerRadius="12" Padding="10" Margin="0,12,0,0">
+                    <TextBlock x:Name="PairCodeText" FontSize="40" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"
                                HorizontalAlignment="Center" FlowDirection="LeftToRight" Text="— — —"/>
                   </Border>
                   <Image x:Name="PairQrImage" Width="190" Height="190" Margin="0,10,0,0" HorizontalAlignment="Center"/>
-                  <TextBlock x:Name="PairHintText" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
+                  <TextBlock x:Name="PairHintText" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
                              Text="الكود صالح ١٠ دقايق. مستني اللوحة تكتبه…"/>
                   <StackPanel x:Name="ApprovePanel" Visibility="Collapsed" Margin="0,12,0,0">
-                    <TextBlock x:Name="ApproveText" FontSize="16" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
+                    <TextBlock x:Name="ApproveText" FontSize="16" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                       <Button Content="موافقة — اربط الجهاز" Click="Approve_Click" FontSize="15" Padding="14,8"/>
-                      <Button Content="رفض" Click="Reject_Click" Margin="10,0,0,0" Padding="14,8" Background="{StaticResource SurfaceMutedBrush}" Foreground="{StaticResource TextBrush}"/>
+                      <Button Content="رفض" Click="Reject_Click" Margin="10,0,0,0" Padding="14,8" Background="{DynamicResource SurfaceMutedBrush}" Foreground="{DynamicResource TextBrush}"/>
                     </StackPanel>
                   </StackPanel>
                   <Button Content="كود جديد" Click="NewCode_Click" Margin="0,14,0,0" HorizontalAlignment="Left"
-                          Background="{StaticResource SurfaceMutedBrush}" Foreground="{StaticResource TextBrush}"/>
-                  <Expander Header="عندي توكن جاهز (متقدم)" Margin="0,14,0,0" Foreground="{StaticResource MutedBrush}">
+                          Background="{DynamicResource SurfaceMutedBrush}" Foreground="{DynamicResource TextBrush}"/>
+                  <Expander Header="عندي توكن جاهز (متقدم)" Margin="0,14,0,0" Foreground="{DynamicResource MutedBrush}">
                     <StackPanel Margin="0,8,0,0">
                       <PasswordBox x:Name="TokenBox" MinHeight="28"/>
                       <Button Content="حفظ التوكن" Click="SaveToken_Click" Margin="0,6,0,0" HorizontalAlignment="Left"/>
@@ -64,51 +64,51 @@
             <StackPanel x:Name="LinkedPanel" Visibility="Collapsed">
 
               <!-- screen-share banner -->
-              <Border x:Name="ShareBanner" Style="{StaticResource CardStyle}" Background="#FEE2E2" BorderBrush="#FCA5A5" Visibility="Collapsed">
+              <Border x:Name="ShareBanner" Style="{DynamicResource CardStyle}" Background="#FEE2E2" BorderBrush="#FCA5A5" Visibility="Collapsed">
                 <StackPanel>
-                  <TextBlock Text="الشاشة بتتشارك دلوقتي" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/>
-                  <TextBlock Text="المتحكم شايف شاشتك. تقدر توقفها من تاب الإعدادات." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                  <TextBlock Text="الشاشة بتتشارك دلوقتي" FontWeight="Bold" Foreground="{DynamicResource DangerBrush}"/>
+                  <TextBlock Text="المتحكم شايف شاشتك. تقدر توقفها من تاب الإعدادات." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                 </StackPanel>
               </Border>
 
               <!-- connection -->
-              <Border Style="{StaticResource CardStyle}">
+              <Border Style="{DynamicResource CardStyle}">
                 <StackPanel>
-                  <TextBlock x:Name="ConnTitle" Text="كل حاجة شغالة" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource SuccessBrush}"/>
-                  <TextBlock x:Name="ConnSub" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
+                  <TextBlock x:Name="ConnTitle" Text="كل حاجة شغالة" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}"/>
+                  <TextBlock x:Name="ConnSub" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
                              Text="الجهاز مربوط باللوحة والأوامر بتوصل تلقائيًا. إغلاق النافذة بيخفيها في شريط المهام والوكيل يفضل شغال."/>
-                  <TextBlock x:Name="LastCmdText" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
+                  <TextBlock x:Name="LastCmdText" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                   <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                     <Button Content="مزامنة دلوقتي" Click="SyncNow_Click"/>
                     <Button Content="تحديث البرامج" Click="RefreshApps_Click" Margin="10,0,0,0"
-                            Background="{StaticResource SurfaceMutedBrush}" Foreground="{StaticResource TextBrush}"/>
+                            Background="{DynamicResource SurfaceMutedBrush}" Foreground="{DynamicResource TextBrush}"/>
                   </StackPanel>
                 </StackPanel>
               </Border>
 
               <!-- today -->
-              <Border Style="{StaticResource CardStyle}">
+              <Border Style="{DynamicResource CardStyle}">
                 <StackPanel>
-                  <TextBlock Text="النهارده" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
-                  <TextBlock x:Name="HomeTotalText" Text="—" FontSize="28" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,4,0,0"/>
-                  <TextBlock x:Name="HomeTotalSub" Text="وقت استخدام الكمبيوتر النهارده" Foreground="{StaticResource MutedBrush}"/>
+                  <TextBlock Text="النهارده" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                  <TextBlock x:Name="HomeTotalText" Text="—" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,0"/>
+                  <TextBlock x:Name="HomeTotalSub" Text="وقت استخدام الكمبيوتر النهارده" Foreground="{DynamicResource MutedBrush}"/>
                   <StackPanel x:Name="HomeTopPanel" Margin="0,10,0,0"/>
                   <Button Content="تفاصيل الاستخدام" Click="GotoUsage_Click" Margin="0,8,0,0" HorizontalAlignment="Left"
-                          Background="{StaticResource SurfaceMutedBrush}" Foreground="{StaticResource TextBrush}"/>
+                          Background="{DynamicResource SurfaceMutedBrush}" Foreground="{DynamicResource TextBrush}"/>
                 </StackPanel>
               </Border>
 
               <!-- update -->
-              <Border x:Name="UpdatePanel" Style="{StaticResource CardStyle}" Background="#DCFCE7" BorderBrush="#86EFAC" Visibility="Collapsed">
+              <Border x:Name="UpdatePanel" Style="{DynamicResource CardStyle}" Background="#DCFCE7" BorderBrush="#86EFAC" Visibility="Collapsed">
                 <StackPanel>
                   <TextBlock x:Name="UpdateText" FontWeight="SemiBold" Foreground="#15803D"/>
                   <Button Content="تحديث دلوقتي" Click="Update_Click" Margin="0,8,0,0" HorizontalAlignment="Left"/>
                 </StackPanel>
               </Border>
 
-              <Expander Header="البرامج المثبتة" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0">
+              <Expander Header="البرامج المثبتة" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0">
                 <StackPanel Margin="0,8,0,0">
-                  <TextBlock x:Name="AppsCountText" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" Text="—"/>
+                  <TextBlock x:Name="AppsCountText" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6" Text="—"/>
                   <ListView x:Name="AppsList" Height="200" BorderThickness="0">
                     <ListView.View>
                       <GridView>
@@ -129,27 +129,27 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="4">
             <StackPanel x:Name="UsageEmpty">
-              <Border Style="{StaticResource CardStyle}">
+              <Border Style="{DynamicResource CardStyle}">
                 <TextBlock Text="لسه بنجمع بيانات الاستخدام. سيب التطبيق شغّال شوية وهتظهر الأرقام هنا وفي لوحة التحكم."
-                           TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
+                           TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
               </Border>
             </StackPanel>
 
-            <Border Style="{StaticResource CardStyle}">
+            <Border Style="{DynamicResource CardStyle}">
               <StackPanel>
-                <TextBlock Text="وقت الشاشة" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
-                <TextBlock x:Name="UsageTotalText" Text="—" FontSize="30" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,4,0,0"/>
-                <TextBlock x:Name="UsageTotalSub" Text="النهارده" Foreground="{StaticResource MutedBrush}"/>
-                <TextBlock Text="آخر ٧ أيام" FontWeight="SemiBold" Margin="0,14,0,6" Foreground="{StaticResource TextBrush}"/>
+                <TextBlock Text="وقت الشاشة" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                <TextBlock x:Name="UsageTotalText" Text="—" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,0"/>
+                <TextBlock x:Name="UsageTotalSub" Text="النهارده" Foreground="{DynamicResource MutedBrush}"/>
+                <TextBlock Text="آخر ٧ أيام" FontWeight="SemiBold" Margin="0,14,0,6" Foreground="{DynamicResource TextBrush}"/>
                 <StackPanel x:Name="UsageWeekPanel" Orientation="Horizontal" Height="120" HorizontalAlignment="Right"/>
               </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource CardStyle}">
+            <Border Style="{DynamicResource CardStyle}">
               <StackPanel>
-                <TextBlock Text="أكتر البرامج" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
+                <TextBlock Text="أكتر البرامج" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
                 <StackPanel x:Name="UsageTopPanel" Margin="0,8,0,0"/>
-                <TextBlock x:Name="UsageHint" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
+                <TextBlock x:Name="UsageHint" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
                            Text="بنقيس وقت كل برنامج شغّال قدامك — أرقام بس، من غير ما نشوف أي محتوى."/>
               </StackPanel>
             </Border>
@@ -161,47 +161,60 @@
       <TabItem Header="الإعدادات">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="4">
-            <Border Style="{StaticResource CardStyle}">
+            <Border Style="{DynamicResource CardStyle}">
               <StackPanel>
-                <TextBlock Text="مشاركة الشاشة" FontWeight="SemiBold" FontSize="16" Foreground="{StaticResource TextBrush}"/>
+                <TextBlock Text="مشاركة الشاشة" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource TextBrush}"/>
                 <CheckBox x:Name="ScreenShareToggle" Margin="0,8,0,0"
                           Content="السماح بجلسات مشاركة الشاشة (بيتسأل كل مرة)"
                           Checked="ScreenShareToggle_Changed" Unchecked="ScreenShareToggle_Changed"/>
-                <TextBlock Text="التحكم بالماوس والكيبورد" FontWeight="SemiBold" FontSize="16" Margin="0,16,0,0" Foreground="{StaticResource TextBrush}"/>
+                <TextBlock Text="التحكم بالماوس والكيبورد" FontWeight="SemiBold" FontSize="16" Margin="0,16,0,0" Foreground="{DynamicResource TextBrush}"/>
                 <CheckBox x:Name="RemoteInputToggle" Margin="0,8,0,0"
                           Content="السماح بالتحكم بالماوس والكيبورد أثناء الجلسة"
                           Checked="RemoteInputToggle_Changed" Unchecked="RemoteInputToggle_Changed"/>
-                <TextBlock Margin="0,8,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                <TextBlock Margin="0,8,0,0" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
                            Text="التحكم عن بُعد بيبدأ بس بعد موافقتك على الجهاز ده، وإلغاء أي اختيار بيوقف الجلسة فورًا."/>
               </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource CardStyle}">
+            <Border Style="{DynamicResource CardStyle}">
               <StackPanel>
-                <TextBlock Text="بدء التشغيل" FontWeight="SemiBold" FontSize="16" Foreground="{StaticResource TextBrush}"/>
+                <TextBlock Text="المظهر والألوان" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource TextBrush}"/>
+                <TextBlock Text="اختاري شكل التطبيق — بيتطبّق على طول." Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,8" TextWrapping="Wrap"/>
+                <WrapPanel>
+                  <Button Content="فاتح" Tag="Light" Click="Theme_Click" Margin="0,0,8,8"/>
+                  <Button Content="غامق" Tag="Dark" Click="Theme_Click" Margin="0,0,8,8"/>
+                  <Button Content="أحمر فاتح" Tag="RedLight" Click="Theme_Click" Margin="0,0,8,8"/>
+                  <Button Content="أحمر غامق" Tag="RedDark" Click="Theme_Click" Margin="0,0,8,8"/>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Style="{DynamicResource CardStyle}">
+              <StackPanel>
+                <TextBlock Text="بدء التشغيل" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource TextBrush}"/>
                 <CheckBox x:Name="StartupToggle" Margin="0,8,0,0"
                           Content="تشغيل محاميحو للإنتاجية مع بدء الويندوز"
                           Checked="StartupToggle_Changed" Unchecked="StartupToggle_Changed"/>
               </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource CardStyle}">
+            <Border Style="{DynamicResource CardStyle}">
               <StackPanel>
-                <TextBlock Text="سجل الأوامر" FontWeight="SemiBold" FontSize="16" Foreground="{StaticResource TextBrush}"/>
+                <TextBlock Text="سجل الأوامر" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource TextBrush}"/>
                 <TextBlock Text="كل الأوامر اللي اتنفذت على الجهاز ده — للشفافية الكاملة."
-                           Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                           Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                 <ListBox x:Name="CmdLogList" Margin="0,8,0,0" Height="180" BorderThickness="0" Background="Transparent"/>
-                <Expander Header="تفاصيل فنية" Margin="0,8,0,0" Foreground="{StaticResource MutedBrush}">
+                <Expander Header="تفاصيل فنية" Margin="0,8,0,0" Foreground="{DynamicResource MutedBrush}">
                   <ListBox x:Name="LogList" FontFamily="Consolas" FontSize="11" Height="150" FlowDirection="LeftToRight" BorderThickness="0"/>
                 </Expander>
               </StackPanel>
             </Border>
 
             <Button Content="فصل الجهاز عن اللوحة" Click="Unlink_Click" Margin="0,4,0,8"
-                    HorizontalAlignment="Left" Background="{StaticResource DangerBrush}" Foreground="White"/>
+                    HorizontalAlignment="Left" Background="{DynamicResource DangerBrush}" Foreground="White"/>
 
             <TextBlock x:Name="VersionText" Margin="0,4,0,0" FontSize="11"
-                       Foreground="{StaticResource MutedBrush}" FlowDirection="LeftToRight"
+                       Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight"
                        HorizontalAlignment="Right" Text="v?"/>
           </StackPanel>
         </ScrollViewer>
