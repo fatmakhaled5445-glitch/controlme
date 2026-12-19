@@ -3,7 +3,7 @@
 ; Built by GitHub Actions (.github/workflows/release.yml) from the
 ; self-contained publish output in .\publish.
 #define MyAppName "محاميحو للإنتاجية"
-#define MyAppVersion "0.4.3"
+#define MyAppVersion "0.4.4"
 #define MyAppExeName "ControlMe.Agent.exe"
 
 [Setup]
@@ -30,8 +30,9 @@ Name: "desktopicon"; Description: "إنشاء اختصار على سطح الم�
 Name: "startup"; Description: "تشغيل محاميحو للإنتاجية مع بدء الويندوز"; GroupDescription: "بدء التشغيل:"
 
 [Files]
-Source: "publish\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "publish\appsettings.json"; DestDir: "{app}"; Flags: ignoreversion
+; Copy everything the publish step produced (the exe plus any native
+; libraries emitted beside it), so nothing the app needs is left behind.
+Source: "publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\محاميحو للإنتاجية"; Filename: "{app}\{#MyAppExeName}"
