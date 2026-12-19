@@ -24,6 +24,8 @@ public sealed class AgentService : IDisposable
     private readonly UsageTracker _usage;
     private CancellationTokenSource? _cts;
     private Task? _loop;
+    private CancellationTokenSource? _captureCts;
+    private Task? _captureLoop;
 
     public event Action<AgentStatus>? StatusChanged;
 
@@ -97,7 +99,10 @@ public sealed class AgentService : IDisposable
                 _log.Error($"Sync cycle failed: {ex.Message}");
                 SetStatus(AgentStatus.Error);
             }
-            try { await Task.Delay(TimeSpan.FromSeconds(_config.PollIntervalSeconds), ct); }
+            // While the screen is shared, poll fast so REMOTE_INPUT lands
+            // in ~1s instead of waiting out the normal cycle.
+            var delay = _executor.IsScreenSharing ? TimeSpan.FromSeconds(1) : TimeSpan.FromSeconds(_config.PollIntervalSeconds);
+            try { await Task.Delay(delay, ct); }
             catch (TaskCanceledException) { break; }
         }
     }
@@ -200,19 +205,75 @@ public sealed class AgentService : IDisposable
         // agent — Connected would be a lie.
         if (!await _supabase.HeartbeatAsync(ct)) healthy = false;
 
+        // 5. While sharing, keep the consented session alive (and the
+        // remote-control flag in sync) so a reconnect re-opens it, and make
+        // sure the capture loop is running.
+        if (_executor.IsScreenSharing)
+        {
+            await _supabase.SetScreenConsentAsync(true, _executor.RemoteInputConsentEnabled, ct);
+            StartCaptureLoop();
+        }
+
         return healthy;
     }
 
     public void SetScreenShareConsent(bool allowed)
     {
         _executor.ScreenShareConsentEnabled = allowed;
-        if (!allowed) _executor.StopScreenShareIfActive();
+        if (allowed)
+        {
+            _executor.StartScreenShareLocal();
+            StartCaptureLoop();
+            // Tell the backend this device consents; the owner's dashboard
+            // can view once this lands. Best-effort — re-asserted each cycle.
+            _ = _supabase.SetScreenConsentAsync(true, _executor.RemoteInputConsentEnabled);
+        }
+        else
+        {
+            _executor.StopScreenShareIfActive();
+            StopCaptureLoop();
+            _ = _supabase.SetScreenConsentAsync(false, false);
+        }
     }
 
     public void SetRemoteInputConsent(bool allowed)
     {
         _executor.RemoteInputConsentEnabled = allowed;
-        if (!allowed) _executor.StopScreenShareIfActive();
+        // Revoking remote control does NOT stop screen viewing — it only
+        // disables input for the live session.
+        _executor.SetInputAllowed(allowed);
+        if (_executor.IsScreenSharing)
+            _ = _supabase.SetScreenConsentAsync(true, allowed);
+    }
+
+    /// <summary>While a session is active, capture the screen and upload the
+    /// latest frame about once a second. This is screenshot streaming, not
+    /// smooth video.</summary>
+    private void StartCaptureLoop()
+    {
+        if (_captureLoop is { IsCompleted: false }) return;
+        _captureCts = new CancellationTokenSource();
+        var ct = _captureCts.Token;
+        _captureLoop = Task.Run(async () =>
+        {
+            while (!ct.IsCancellationRequested && _executor.IsScreenSharing)
+            {
+                try
+                {
+                    var frame = _executor.CaptureScreenFrame();
+                    if (frame is not null) await _supabase.UploadScreenFrameAsync(frame, ct);
+                }
+                catch (Exception ex) { _log.Error($"Capture tick failed: {ex.Message}"); }
+                try { await Task.Delay(TimeSpan.FromMilliseconds(1200), ct); }
+                catch (TaskCanceledException) { break; }
+            }
+        }, ct);
+    }
+
+    private void StopCaptureLoop()
+    {
+        _captureCts?.Cancel();
+        _captureCts = null;
     }
 
     public void Unlink()
@@ -231,6 +292,7 @@ public sealed class AgentService : IDisposable
 
     public void Dispose()
     {
+        _captureCts?.Cancel();
         _cts?.Cancel();
         _cts?.Dispose();
         _blocker.Dispose();
