@@ -17,21 +17,71 @@ public static class Program
     [STAThread]
     public static void Main()
     {
-        var app = new App();
-        app.InitializeComponent();
+        // Without this, any error while the app is starting (a bad
+        // appsettings.json, a XAML/resource problem, a service
+        // constructor throwing) kills the process silently: the window
+        // never shows and the user sees "nothing happens". Catch it,
+        // write a crash log next to the app, and SHOW the reason so the
+        // problem is fixable instead of invisible.
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => ReportFatal(e.ExceptionObject as Exception);
+        System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) => { e.SetObserved(); };
 
-        var config = AgentConfig.Load();
-        var logger = new AgentLogger();
-        var supabase = new SupabaseClient(config, logger);
-        var blocker = new AppBlocker(logger);
-        var screenShare = new ScreenShareService(logger);
-        var executor = new CommandExecutor(blocker, screenShare, logger);
-        var service = new AgentService(supabase, executor, blocker, logger, config);
+        try
+        {
+            var app = new App();
+            app.InitializeComponent();
+            // After the window exists, a UI-thread error should pop a
+            // message, not close the whole app.
+            app.DispatcherUnhandledException += (_, e) =>
+            {
+                ReportFatal(e.Exception, fatal: false);
+                e.Handled = true;
+            };
 
-        app.MainWindow = new MainWindow(service, supabase, config, logger);
-        app.MainWindow.Show();
-        _ = service.StartAsync(); // fire-and-forget; errors are logged, never crash the UI
-        app.Run();
+            var config = AgentConfig.Load();
+            var logger = new AgentLogger();
+            var supabase = new SupabaseClient(config, logger);
+            var blocker = new AppBlocker(logger);
+            var screenShare = new ScreenShareService(logger);
+            var executor = new CommandExecutor(blocker, screenShare, logger);
+            var service = new AgentService(supabase, executor, blocker, logger, config);
+
+            app.MainWindow = new MainWindow(service, supabase, config, logger);
+            app.MainWindow.Show();
+            _ = service.StartAsync(); // fire-and-forget; errors are logged, never crash the UI
+            app.Run();
+        }
+        catch (Exception ex)
+        {
+            ReportFatal(ex);
+        }
+    }
+
+    /// <summary>Log a startup/fatal error to a file and show it, so a
+    /// silent exit becomes a readable message the user can act on.</summary>
+    private static void ReportFatal(Exception? ex, bool fatal = true)
+    {
+        var text = ex?.ToString() ?? "خطأ غير معروف.";
+        try
+        {
+            var dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ControlMe");
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "crash.log"),
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {text}{Environment.NewLine}{Environment.NewLine}");
+        }
+        catch { /* logging must never throw */ }
+
+        try
+        {
+            MessageBox.Show(
+                "التطبيق واجه مشكلة وهو بيفتح:\n\n" + (ex?.Message ?? text) +
+                "\n\nالتفاصيل اتسجّلت في:\n%LocalAppData%\\ControlMe\\crash.log",
+                "محاميحو للإنتاجية", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch { /* no UI available: the log file is the fallback */ }
+
+        if (fatal) Environment.Exit(1);
     }
 }
 
@@ -76,9 +126,17 @@ public sealed class AgentConfig
         var path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
         if (File.Exists(path))
         {
-            var json = JsonSerializer.Deserialize<AgentConfig>(
-                File.ReadAllText(path),
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            // A malformed appsettings.json must not crash startup: fall
+            // through to env vars / defaults and let ConfigProblems()
+            // report it in the window instead.
+            AgentConfig? json = null;
+            try
+            {
+                json = JsonSerializer.Deserialize<AgentConfig>(
+                    File.ReadAllText(path),
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            }
+            catch { json = null; }
             if (json is not null)
             {
                 // An empty DeviceName in the file would override the
