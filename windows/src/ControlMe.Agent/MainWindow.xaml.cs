@@ -5,7 +5,10 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using ControlMe.Agent.Core;
 using ControlMe.Agent.Services;
 using Microsoft.Win32;
@@ -62,8 +65,128 @@ public partial class MainWindow : Window
             if (DeviceTokenStore.HasToken) await RefreshAppsAsync();
             else await StartPairingAsync();
             await CheckForUpdateAsync();
+            RenderUsage();
         };
+
+        // Keep the home "today" and usage tab fresh, like the dashboard.
+        _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _uiTimer.Tick += (_, _) => RenderUsage();
+        _uiTimer.Start();
     }
+
+    private readonly DispatcherTimer _uiTimer;
+
+    private void GotoUsage_Click(object sender, RoutedEventArgs e) => Tabs.SelectedIndex = 1;
+
+    private static string FmtDur(long sec)
+    {
+        if (sec < 60) return $"{sec} ث";
+        var h = sec / 3600; var m = (sec % 3600) / 60;
+        if (h > 0) return m > 0 ? $"{h} س {m} د" : $"{h} س";
+        return $"{m} د";
+    }
+
+    /// <summary>Paint the home "today" card and the usage tab from the
+    /// local usage tracker (the same numbers uploaded to the dashboard).</summary>
+    private void RenderUsage()
+    {
+        if (!DeviceTokenStore.HasToken) return;
+        var u = _service.Usage;
+        var today = u.TodayKey();
+        var total = u.TotalSeconds(today);
+
+        HomeTotalText.Text = FmtDur(total);
+        HomeTopPanel.Children.Clear();
+        foreach (var (key, label, seconds) in u.TopApps(today, 3))
+            HomeTopPanel.Children.Add(AppLine(label, seconds));
+
+        // Usage tab
+        UsageTotalText.Text = FmtDur(total);
+        var week = u.LastDays(7);
+        var weekMax = Math.Max(1, week.Max(d => d.Seconds));
+        UsageWeekPanel.Children.Clear();
+        string[] wd = { "أحد", "اتنين", "تلات", "أربع", "خميس", "جمعة", "سبت" };
+        foreach (var (day, seconds) in week)
+        {
+            var dow = DateTime.TryParse(day, out var dt) ? wd[(int)dt.DayOfWeek] : "";
+            UsageWeekPanel.Children.Add(WeekBar(dow, seconds, weekMax, day == today));
+        }
+
+        UsageTopPanel.Children.Clear();
+        var top = u.TopApps(today, 8);
+        var topMax = top.Count > 0 ? Math.Max(1, top.Max(a => a.Seconds)) : 1;
+        foreach (var (key, label, seconds) in top)
+            UsageTopPanel.Children.Add(AppBarRow(label, seconds, topMax));
+
+        var anyData = total > 0 || week.Any(d => d.Seconds > 0);
+        UsageEmpty.Visibility = anyData ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private static StackPanel AppLine(string label, long seconds)
+    {
+        var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+        var dur = new TextBlock { Text = FmtDur(seconds), Foreground = Brush("MutedBrush") };
+        DockPanel.SetDock(dur, Dock.Left);
+        row.Children.Add(dur);
+        row.Children.Add(new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis });
+        var holder = new StackPanel();
+        holder.Children.Add(row);
+        return holder;
+    }
+
+    private static Grid WeekBar(string label, long seconds, long max, bool highlight)
+    {
+        var g = new Grid { Width = 40, Margin = new Thickness(3, 0, 3, 0) };
+        g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var barArea = new Grid { Height = 92, VerticalAlignment = VerticalAlignment.Bottom };
+        var bar = new Border
+        {
+            Width = 22,
+            Height = Math.Max(4, (double)seconds / max * 88),
+            VerticalAlignment = VerticalAlignment.Bottom,
+            CornerRadius = new CornerRadius(5),
+            Background = highlight ? Brush("AccentBrush") : Brush("SurfaceMutedBrush"),
+            ToolTip = FmtDur(seconds),
+        };
+        barArea.Children.Add(bar);
+        Grid.SetRow(barArea, 0);
+        g.Children.Add(barArea);
+        var lbl = new TextBlock
+        {
+            Text = label, FontSize = 11, Foreground = Brush("MutedBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0),
+        };
+        Grid.SetRow(lbl, 1);
+        g.Children.Add(lbl);
+        return g;
+    }
+
+    private static StackPanel AppBarRow(string label, long seconds, long max)
+    {
+        var holder = new StackPanel { Margin = new Thickness(0, 5, 0, 5) };
+        var head = new DockPanel();
+        var dur = new TextBlock { Text = FmtDur(seconds), Foreground = Brush("MutedBrush"), FontWeight = FontWeights.SemiBold };
+        DockPanel.SetDock(dur, Dock.Left);
+        head.Children.Add(dur);
+        head.Children.Add(new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis });
+        holder.Children.Add(head);
+        // A proportional bar: two star-weighted columns (filled / rest).
+        var ratioGrid = new Grid { Margin = new Thickness(0, 4, 0, 0) };
+        ratioGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(seconds, GridUnitType.Star) });
+        ratioGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0, max - seconds), GridUnitType.Star) });
+        var filled = new Border { Height = 7, CornerRadius = new CornerRadius(4), Background = Brush("AccentBrush") };
+        Grid.SetColumn(filled, 0);
+        var rest = new Border { Height = 7, CornerRadius = new CornerRadius(4), Background = Brush("SurfaceMutedBrush") };
+        Grid.SetColumn(rest, 1);
+        ratioGrid.Children.Add(rest);
+        ratioGrid.Children.Add(filled);
+        holder.Children.Add(ratioGrid);
+        return holder;
+    }
+
+    private static SolidColorBrush Brush(string key)
+        => (SolidColorBrush)Application.Current.Resources[key];
 
     // -----------------------------------------------------------------
     // Tray: closing minimises; the icon (and the agent) stay visible.
@@ -234,6 +357,15 @@ public partial class MainWindow : Window
             ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xDC, 0xFC, 0xE7))
             : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFE, 0xF3, 0xC7));
         LastSeenText.Text = $"آخر مزامنة: {DateTime.Now:HH:mm:ss}";
+
+        var connected = status == AgentStatus.Connected;
+        ConnTitle.Text = connected ? "كل حاجة شغالة" : status == AgentStatus.Error ? "فيه مشكلة في الاتصال" : "مش متصل";
+        ConnTitle.Foreground = connected ? Brush("SuccessBrush") : Brush("WarnBrush");
+        ConnSub.Text = connected
+            ? "الجهاز مربوط باللوحة والأوامر بتوصل تلقائيًا. إغلاق النافذة بيخفيها في شريط المهام والوكيل يفضل شغال."
+            : "اتأكد إن النت شغّال. بنحاول تاني لوحدنا كل شوية.";
+        ShareBanner.Visibility = _service.IsScreenSharing ? Visibility.Visible : Visibility.Collapsed;
+
         RefreshLinkPanels();
     }
 
