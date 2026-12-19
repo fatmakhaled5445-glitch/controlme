@@ -13,61 +13,72 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* ================= Design tokens ================= */
+/* ================= Design tokens — Mahameho 2.0: BRIGHT FIRE × DARK NEON ================= */
 :root{
   --font:"IBM Plex Sans Arabic",system-ui,"Segoe UI",Tahoma,sans-serif;
-  --r-sm:8px;--r:12px;--r-lg:16px;--r-xl:20px;
+  --r-sm:8px;--r:12px;--r-lg:16px;--r-xl:20px;--r-2xl:26px;
   --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s8:32px;
-  --brand-1:#312e81;--brand-2:#6366f1;
-  --art-grad:linear-gradient(160deg,#1e1b4b,#312e81 50%,#4f46e5);
-  --art-grad-h:linear-gradient(135deg,#1e1b4b 0%,#312e81 55%,#4f46e5 100%);
-  --art-glow:rgba(165,180,252,.28);--art-sub:#c7d2fe;--art-on:#312e81;
+  /* Vibrant accent palette (shared across all themes) */
+  --c-pink:#FF3D71;--c-orange:#FF6B35;--c-purple:#A855F7;--c-blue:#00C2FF;--c-lime:#B7F34A;
+  /* Signature gradients — used sparingly on emphasis, buttons, selected cards */
+  --grad-pink-orange:linear-gradient(135deg,#FF3D71 0%,#FF6B35 100%);
+  --grad-purple-pink:linear-gradient(135deg,#A855F7 0%,#FF3D71 100%);
+  --grad-blue-purple:linear-gradient(135deg,#00C2FF 0%,#A855F7 100%);
+  --grad-orange-pink:linear-gradient(135deg,#FF6B35 0%,#FF3D71 100%);
+  --grad-hero:linear-gradient(135deg,#A855F7 0%,#FF3D71 48%,#FF6B35 100%);
+  --brand-1:#FF6B35;--brand-2:#FF3D71;
+  --art-grad:linear-gradient(160deg,#A855F7,#FF3D71 55%,#FF6B35);
+  --art-grad-h:var(--grad-hero);
+  --art-glow:rgba(255,61,113,.34);--art-sub:#ffe3ec;--art-on:#B01245;
 }
 html[data-theme="red-light"],html[data-theme="red-dark"]{
-  --art-grad:linear-gradient(160deg,#4c0519,#7f1d1d 50%,#dc2626);
-  --art-grad-h:linear-gradient(135deg,#4c0519 0%,#7f1d1d 55%,#dc2626 100%);
-  --art-glow:rgba(254,178,178,.28);--art-sub:#fecaca;--art-on:#7f1d1d;
+  --brand-1:#F0254F;--brand-2:#FF5A5F;
+  --art-grad:linear-gradient(160deg,#9F0E35,#E11D48 52%,#FF6B35);
+  --art-grad-h:linear-gradient(135deg,#9F0E35 0%,#E11D48 55%,#FF6B35 100%);
+  --art-glow:rgba(255,99,99,.34);--art-sub:#ffe0e0;--art-on:#9F0E35;
 }
+/* ---- DARK NEON (default dark) ---- */
 html[data-theme="dark"]{
-  --bg:#0b0d17;--bg-2:#10131f;--surface:#151927;--surface-2:#1b2032;--surface-3:#232a40;
-  --line:#262d44;--line-2:#323a56;--text:#eef0f8;--text-2:#b4b9cc;--muted:#8389a3;
-  --primary:#818cf8;--primary-strong:#6366f1;--on-primary:#0b0d17;--primary-soft:rgba(129,140,248,.14);
-  --ok:#34d399;--ok-soft:rgba(52,211,153,.12);--warn:#fbbf24;--warn-soft:rgba(251,191,36,.12);
-  --bad:#f87171;--bad-soft:rgba(248,113,113,.12);--input:#0f1220;
-  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 8px 24px rgba(0,0,0,.25);
+  --bg:#17151F;--bg-2:#211D2B;--surface:#292431;--surface-2:#211D2B;--surface-3:#332D3D;
+  --line:#393342;--line-2:#4A4356;--text:#F5F2FA;--text-2:#C4BED0;--muted:#8E8899;
+  --primary:#FF5C8A;--primary-strong:#FF3D71;--on-primary:#17151F;--primary-soft:rgba(255,92,138,.16);
+  --ok:#4ADE80;--ok-soft:rgba(74,222,128,.14);--warn:#FBBF24;--warn-soft:rgba(251,191,36,.14);
+  --bad:#FB7185;--bad-soft:rgba(251,113,133,.15);--input:#1B1824;
+  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 10px 30px rgba(0,0,0,.35);
   color-scheme:dark;
 }
+/* ---- BRIGHT FIRE (default light) ---- */
 html[data-theme="light"]{
-  --bg:#f5f6fb;--bg-2:#eef0f8;--surface:#ffffff;--surface-2:#f7f8fc;--surface-3:#eef0f8;
-  --line:#e4e7f1;--line-2:#d6dae8;--text:#141729;--text-2:#3f4560;--muted:#6b7190;
-  --primary:#4f46e5;--primary-strong:#4338ca;--on-primary:#ffffff;--primary-soft:rgba(79,70,229,.09);
-  --ok:#059669;--ok-soft:rgba(5,150,105,.1);--warn:#b45309;--warn-soft:rgba(217,119,6,.1);
-  --bad:#dc2626;--bad-soft:rgba(220,38,38,.08);--input:#ffffff;
-  --shadow:0 1px 2px rgba(20,23,41,.05),0 6px 20px rgba(20,23,41,.05);
+  --bg:#FAF9FC;--bg-2:#F3F1F8;--surface:#FFFFFF;--surface-2:#FAF9FC;--surface-3:#F1EEF7;
+  --line:#ECEAF1;--line-2:#DED9E8;--text:#272331;--text-2:#5C5767;--muted:#85818E;
+  --primary:#FF3D71;--primary-strong:#F5245E;--on-primary:#FFFFFF;--primary-soft:rgba(255,61,113,.10);
+  --ok:#16A34A;--ok-soft:rgba(22,163,74,.1);--warn:#D97706;--warn-soft:rgba(217,119,6,.12);
+  --bad:#E11D48;--bad-soft:rgba(225,29,72,.08);--input:#FFFFFF;
+  --shadow:0 1px 2px rgba(39,35,49,.05),0 8px 24px rgba(168,85,247,.07);
   color-scheme:light;
 }
+/* ---- RED ON WHITE ---- */
 html[data-theme="red-light"]{
-  --bg:#fbf6f6;--bg-2:#f6eded;--surface:#ffffff;--surface-2:#fdf4f4;--surface-3:#f6e7e7;
-  --line:#f0dddd;--line-2:#e6cccc;--text:#1d1416;--text-2:#574045;--muted:#876a6e;
-  --primary:#dc2626;--primary-strong:#b91c1c;--on-primary:#ffffff;--primary-soft:rgba(220,38,38,.09);
-  --ok:#059669;--ok-soft:rgba(5,150,105,.1);--warn:#b45309;--warn-soft:rgba(217,119,6,.1);
-  --bad:#b91c1c;--bad-soft:rgba(185,28,28,.08);--input:#ffffff;
-  --brand-1:#991b1b;--brand-2:#ef4444;
-  --shadow:0 1px 2px rgba(80,20,20,.05),0 6px 20px rgba(80,20,20,.06);
+  --bg:#FDF7F7;--bg-2:#F8ECEC;--surface:#FFFFFF;--surface-2:#FDF5F5;--surface-3:#F7E8E8;
+  --line:#F1DCDC;--line-2:#E8CACA;--text:#241315;--text-2:#5E4247;--muted:#8C6A6E;
+  --primary:#E11D48;--primary-strong:#C01440;--on-primary:#FFFFFF;--primary-soft:rgba(225,29,72,.09);
+  --ok:#16A34A;--ok-soft:rgba(22,163,74,.1);--warn:#D97706;--warn-soft:rgba(217,119,6,.12);
+  --bad:#BE123C;--bad-soft:rgba(190,18,60,.08);--input:#FFFFFF;
+  --shadow:0 1px 2px rgba(80,20,30,.05),0 8px 24px rgba(225,29,72,.08);
   color-scheme:light;
 }
+/* ---- RED ON BLACK ---- */
 html[data-theme="red-dark"]{
-  --bg:#120a0b;--bg-2:#180d0f;--surface:#1d1113;--surface-2:#271619;--surface-3:#331c20;
-  --line:#3a2025;--line-2:#4d2a30;--text:#f7eef0;--text-2:#d2b8bd;--muted:#a3848a;
-  --primary:#f87171;--primary-strong:#ef4444;--on-primary:#120a0b;--primary-soft:rgba(248,113,113,.15);
-  --ok:#34d399;--ok-soft:rgba(52,211,153,.12);--warn:#fbbf24;--warn-soft:rgba(251,191,36,.12);
-  --bad:#f87171;--bad-soft:rgba(248,113,113,.14);--input:#160c0e;
-  --brand-1:#7f1d1d;--brand-2:#ef4444;
-  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 8px 24px rgba(0,0,0,.35);
+  --bg:#140B0D;--bg-2:#1E1113;--surface:#271619;--surface-2:#1E1113;--surface-3:#351C21;
+  --line:#3E2228;--line-2:#512D34;--text:#FBEDEF;--text-2:#D9BBC0;--muted:#A6868C;
+  --primary:#FF5A5F;--primary-strong:#F0254F;--on-primary:#140B0D;--primary-soft:rgba(255,90,95,.16);
+  --ok:#4ADE80;--ok-soft:rgba(74,222,128,.14);--warn:#FBBF24;--warn-soft:rgba(251,191,36,.14);
+  --bad:#FB7185;--bad-soft:rgba(251,113,133,.15);--input:#1B1012;
+  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 10px 30px rgba(0,0,0,.4);
   color-scheme:dark;
 }
-html[data-theme="red-dark"] .btn-primary{background:var(--primary);color:var(--on-primary)}
-html[data-theme="red-dark"] .seg button.active{background:var(--surface-3)}
+html[data-theme="dark"] .btn-primary,html[data-theme="red-dark"] .btn-primary{color:var(--on-primary)}
+html[data-theme="dark"] .seg button.active,html[data-theme="red-dark"] .seg button.active{background:var(--surface-3)}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;min-height:100vh}
@@ -745,7 +756,7 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
 
 <script>
 "use strict";
-const APP_VERSION = "1.1.0";
+const APP_VERSION = "2.0.0";
 const SUPABASE_URL = "https://jjkuuxllwidurqenbnix.supabase.co";
 const ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impqa3V1eGxsd2lkdXJxZW5ibml4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NTYyOTUsImV4cCI6MjExMjMzMjI5NX0.J4asOyJfwLhvChoNTOd-rqkUxbGpaFJ0wSRq4o4h4EI";
 
@@ -2143,12 +2154,13 @@ async function toggleTask(id){
   const r = await api(`/rest/v1/tasks?id=eq.${enc(id)}`, {method:"PATCH", body:{done, done_at: t.done_at}});
   if (!r.ok){ t.done = !done; renderTasks(); toast("تعذّر تحديث المهمة.", "bad"); }
 }
-async function delTask(id){
+function delTask(id){
   const t = tasks.find(x => x.id === id); if (!t) return;
-  if (!confirm(`حذف المهمة: ${t.title}؟`)) return;
-  const r = await api(`/rest/v1/tasks?id=eq.${enc(id)}`, {method:"DELETE"});
-  if (r.ok){ tasks = tasks.filter(x => x.id !== id); renderTasks(); }
-  else toast("تعذّر حذف المهمة.", "bad");
+  confirmModal("حذف المهمة", `هتتحذف المهمة: ${t.title}`, "حذف", async () => {
+    const r = await api(`/rest/v1/tasks?id=eq.${enc(id)}`, {method:"DELETE"});
+    if (r.ok){ tasks = tasks.filter(x => x.id !== id); renderTasks(); }
+    else toast("تعذّر حذف المهمة.", "bad");
+  });
 }
 async function moveTask(id, dir){
   const open = tasks.filter(t => !t.done);
@@ -2159,8 +2171,12 @@ async function moveTask(id, dir){
   const sa = a.sort, sb = b.sort;
   a.sort = sb; b.sort = sa; renderTasks();
   const r1 = await api(`/rest/v1/tasks?id=eq.${enc(a.id)}`, {method:"PATCH", body:{sort: a.sort}});
+  if (!r1.ok){ a.sort = sa; b.sort = sb; renderTasks(); toast("تعذّر إعادة الترتيب.", "bad"); return; }
   const r2 = await api(`/rest/v1/tasks?id=eq.${enc(b.id)}`, {method:"PATCH", body:{sort: b.sort}});
-  if (!r1.ok || !r2.ok){ a.sort = sa; b.sort = sb; renderTasks(); toast("تعذّر إعادة الترتيب.", "bad"); }
+  if (!r2.ok){
+    await api(`/rest/v1/tasks?id=eq.${enc(a.id)}`, {method:"PATCH", body:{sort: sa}}); // undo first write
+    a.sort = sa; b.sort = sb; renderTasks(); toast("تعذّر إعادة الترتيب.", "bad");
+  }
 }
 document.addEventListener("click", (e) => {
   if (currentPage !== "tasks") return;
@@ -2231,12 +2247,13 @@ async function logExercise(id, delta){
   const r = await api("/rest/v1/exercise_logs?on_conflict=exercise_id,period_key", {method:"POST", body:{owner_id: session.user.id, exercise_id: id, period_key: key, count: next}, prefer:"resolution=merge-duplicates"});
   if (!r.ok){ exLogs[kk] = cur; renderExercises(); toast("تعذّر تسجيل التمرين.", "bad"); }
 }
-async function delExercise(id){
+function delExercise(id){
   const ex = exercises.find(x => x.id === id); if (!ex) return;
-  if (!confirm(`حذف التمرين: ${ex.name}؟`)) return;
-  const r = await api(`/rest/v1/exercises?id=eq.${enc(id)}`, {method:"DELETE"});
-  if (r.ok){ exercises = exercises.filter(x => x.id !== id); renderExercises(); }
-  else toast("تعذّر حذف التمرين.", "bad");
+  confirmModal("حذف التمرين", `هيتحذف التمرين: ${ex.name}`, "حذف", async () => {
+    const r = await api(`/rest/v1/exercises?id=eq.${enc(id)}`, {method:"DELETE"});
+    if (r.ok){ exercises = exercises.filter(x => x.id !== id); renderExercises(); }
+    else toast("تعذّر حذف التمرين.", "bad");
+  });
 }
 async function moveExercise(id, dir){
   const ex = exercises.find(x => x.id === id); if (!ex) return;
@@ -2247,8 +2264,12 @@ async function moveExercise(id, dir){
   a.sort = sb; b.sort = sa;
   exercises.sort((x,y) => (x.sort||0) - (y.sort||0)); renderExercises();
   const r1 = await api(`/rest/v1/exercises?id=eq.${enc(a.id)}`, {method:"PATCH", body:{sort: a.sort}});
+  if (!r1.ok){ a.sort = sa; b.sort = sb; exercises.sort((x,y) => (x.sort||0) - (y.sort||0)); renderExercises(); toast("تعذّر إعادة الترتيب.", "bad"); return; }
   const r2 = await api(`/rest/v1/exercises?id=eq.${enc(b.id)}`, {method:"PATCH", body:{sort: b.sort}});
-  if (!r1.ok || !r2.ok){ a.sort = sa; b.sort = sb; exercises.sort((x,y) => (x.sort||0) - (y.sort||0)); renderExercises(); toast("تعذّر إعادة الترتيب.", "bad"); }
+  if (!r2.ok){
+    await api(`/rest/v1/exercises?id=eq.${enc(a.id)}`, {method:"PATCH", body:{sort: sa}}); // undo first write
+    a.sort = sa; b.sort = sb; exercises.sort((x,y) => (x.sort||0) - (y.sort||0)); renderExercises(); toast("تعذّر إعادة الترتيب.", "bad");
+  }
 }
 document.addEventListener("click", (e) => {
   if (currentPage !== "exercise") return;
