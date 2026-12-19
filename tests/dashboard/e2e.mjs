@@ -379,8 +379,9 @@ await scenario("usage hub: all devices combined + per-device scope", async (page
 
 await scenario("tasks: add, priority reorder, done, delete, XSS-safe", async (page) => {
   await login(page);
-  await page.click("[data-nav=tasks]");
-  await page.waitForSelector("#page-tasks:not(.hidden)");
+  await page.click("[data-nav=productivity]");
+  await page.waitForSelector("#page-productivity:not(.hidden)");
+  await page.waitForSelector("#prodTasks:not(.hidden)"); // tasks is the default tab
   // add two tasks
   await page.fill("#taskInput", "اقرأ كتاب"); await page.click("#taskAddBtn");
   await page.waitForFunction(() => document.querySelectorAll("#taskList .trow").length === 1);
@@ -411,8 +412,11 @@ await scenario("tasks: add, priority reorder, done, delete, XSS-safe", async (pa
 
 await scenario("exercise: daily + monthly, log progress, reach target", async (page) => {
   await login(page);
-  await page.click("[data-nav=exercise]");
-  await page.waitForSelector("#page-exercise:not(.hidden)");
+  await page.click("[data-nav=productivity]");
+  await page.waitForSelector("#page-productivity:not(.hidden)");
+  await page.click("#prodTabs [data-prodtab=exercise]");
+  await page.waitForSelector("#prodExercise:not(.hidden)");
+  assert.ok(await page.isHidden("#prodTasks")); // switching tab hides the other panel
   // add a daily exercise, target 3
   await page.fill("#exName", "جري"); await page.fill("#exEmoji", "🏃");
   await page.selectOption("#exPeriod", "daily"); await page.fill("#exTarget", "3");
