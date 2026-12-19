@@ -2,17 +2,17 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!-- RedLight theme. Same keys as Light.xaml, swapped at runtime by the
        Settings theme picker (App.ApplyTheme). -->
-  <Color x:Key="Surface">#FBF6F6</Color>
+  <Color x:Key="Surface">#FDF7F7</Color>
   <Color x:Key="Card">#FFFFFF</Color>
-  <Color x:Key="SurfaceMuted">#F6E7E7</Color>
-  <Color x:Key="TextPrimary">#1D1416</Color>
-  <Color x:Key="TextMuted">#876A6E</Color>
-  <Color x:Key="Accent">#DC2626</Color>
-  <Color x:Key="AccentSoft">#FCE7E7</Color>
+  <Color x:Key="SurfaceMuted">#F7E8E8</Color>
+  <Color x:Key="TextPrimary">#241315</Color>
+  <Color x:Key="TextMuted">#8C6A6E</Color>
+  <Color x:Key="Accent">#E11D48</Color>
+  <Color x:Key="AccentSoft">#FBE4E8</Color>
   <Color x:Key="Success">#16A34A</Color>
-  <Color x:Key="Warn">#B45309</Color>
-  <Color x:Key="Danger">#B91C1C</Color>
-  <Color x:Key="Line">#F0DDDD</Color>
+  <Color x:Key="Warn">#D97706</Color>
+  <Color x:Key="Danger">#BE123C</Color>
+  <Color x:Key="Line">#F1DCDC</Color>
 
   <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource Surface}" />
   <SolidColorBrush x:Key="CardBrush" Color="{StaticResource Card}" />
