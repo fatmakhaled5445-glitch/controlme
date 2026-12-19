@@ -36,6 +36,10 @@ public sealed class CommandExecutor
         get => _screenShare.RemoteInputConsentEnabled;
         set => _screenShare.RemoteInputConsentEnabled = value;
     }
+
+    /// <summary>True while a screen-share session is actually running, for
+    /// the status window's "الشاشة بتتشارك دلوقتي" banner.</summary>
+    public bool IsScreenSharing => _screenShare.IsSessionActive;
     public void StopScreenShareIfActive()
     {
         if (_screenShare.IsSessionActive) _screenShare.Stop();
@@ -307,4 +311,12 @@ internal static class NativeMethods
 {
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     public static extern bool LockWorkStation();
+
+    // Foreground-window sampling for usage tracking (reads the process
+    // behind the active window, never its content).
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 }
