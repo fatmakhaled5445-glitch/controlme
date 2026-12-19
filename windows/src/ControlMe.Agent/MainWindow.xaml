@@ -29,7 +29,7 @@
 
             <!-- Pairing (shown when not linked) -->
             <StackPanel x:Name="PairPanel">
-              <Border Style="{StaticResource Card}">
+              <Border Style="{StaticResource CardStyle}">
                 <StackPanel>
                   <TextBlock Text="ربط الجهاز" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
                   <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
@@ -64,7 +64,7 @@
             <StackPanel x:Name="LinkedPanel" Visibility="Collapsed">
 
               <!-- screen-share banner -->
-              <Border x:Name="ShareBanner" Style="{StaticResource Card}" Background="#FEE2E2" BorderBrush="#FCA5A5" Visibility="Collapsed">
+              <Border x:Name="ShareBanner" Style="{StaticResource CardStyle}" Background="#FEE2E2" BorderBrush="#FCA5A5" Visibility="Collapsed">
                 <StackPanel>
                   <TextBlock Text="الشاشة بتتشارك دلوقتي" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/>
                   <TextBlock Text="المتحكم شايف شاشتك. تقدر توقفها من تاب الإعدادات." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
@@ -72,7 +72,7 @@
               </Border>
 
               <!-- connection -->
-              <Border Style="{StaticResource Card}">
+              <Border Style="{StaticResource CardStyle}">
                 <StackPanel>
                   <TextBlock x:Name="ConnTitle" Text="كل حاجة شغالة" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource SuccessBrush}"/>
                   <TextBlock x:Name="ConnSub" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
@@ -87,7 +87,7 @@
               </Border>
 
               <!-- today -->
-              <Border Style="{StaticResource Card}">
+              <Border Style="{StaticResource CardStyle}">
                 <StackPanel>
                   <TextBlock Text="النهارده" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
                   <TextBlock x:Name="HomeTotalText" Text="—" FontSize="28" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,4,0,0"/>
@@ -99,7 +99,7 @@
               </Border>
 
               <!-- update -->
-              <Border x:Name="UpdatePanel" Style="{StaticResource Card}" Background="#DCFCE7" BorderBrush="#86EFAC" Visibility="Collapsed">
+              <Border x:Name="UpdatePanel" Style="{StaticResource CardStyle}" Background="#DCFCE7" BorderBrush="#86EFAC" Visibility="Collapsed">
                 <StackPanel>
                   <TextBlock x:Name="UpdateText" FontWeight="SemiBold" Foreground="#15803D"/>
                   <Button Content="تحديث دلوقتي" Click="Update_Click" Margin="0,8,0,0" HorizontalAlignment="Left"/>
@@ -129,13 +129,13 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="4">
             <StackPanel x:Name="UsageEmpty">
-              <Border Style="{StaticResource Card}">
+              <Border Style="{StaticResource CardStyle}">
                 <TextBlock Text="لسه بنجمع بيانات الاستخدام. سيب التطبيق شغّال شوية وهتظهر الأرقام هنا وفي لوحة التحكم."
                            TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
               </Border>
             </StackPanel>
 
-            <Border Style="{StaticResource Card}">
+            <Border Style="{StaticResource CardStyle}">
               <StackPanel>
                 <TextBlock Text="وقت الشاشة" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
                 <TextBlock x:Name="UsageTotalText" Text="—" FontSize="30" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,4,0,0"/>
@@ -145,7 +145,7 @@
               </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource Card}">
+            <Border Style="{StaticResource CardStyle}">
               <StackPanel>
                 <TextBlock Text="أكتر البرامج" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
                 <StackPanel x:Name="UsageTopPanel" Margin="0,8,0,0"/>
@@ -161,7 +161,7 @@
       <TabItem Header="الإعدادات">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="4">
-            <Border Style="{StaticResource Card}">
+            <Border Style="{StaticResource CardStyle}">
               <StackPanel>
                 <TextBlock Text="مشاركة الشاشة" FontWeight="SemiBold" FontSize="16" Foreground="{StaticResource TextBrush}"/>
                 <CheckBox x:Name="ScreenShareToggle" Margin="0,8,0,0"
@@ -176,7 +176,7 @@
               </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource Card}">
+            <Border Style="{StaticResource CardStyle}">
               <StackPanel>
                 <TextBlock Text="بدء التشغيل" FontWeight="SemiBold" FontSize="16" Foreground="{StaticResource TextBrush}"/>
                 <CheckBox x:Name="StartupToggle" Margin="0,8,0,0"
@@ -185,7 +185,7 @@
               </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource Card}">
+            <Border Style="{StaticResource CardStyle}">
               <StackPanel>
                 <TextBlock Text="سجل الأوامر" FontWeight="SemiBold" FontSize="16" Foreground="{StaticResource TextBrush}"/>
                 <TextBlock Text="كل الأوامر اللي اتنفذت على الجهاز ده — للشفافية الكاملة."
