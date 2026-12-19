@@ -1,0 +1,37 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- RedDark theme. Same keys as Light.xaml, swapped at runtime by the
+       Settings theme picker (App.ApplyTheme). -->
+  <Color x:Key="Surface">#120A0B</Color>
+  <Color x:Key="Card">#1D1113</Color>
+  <Color x:Key="SurfaceMuted">#331C20</Color>
+  <Color x:Key="TextPrimary">#F7EEF0</Color>
+  <Color x:Key="TextMuted">#A3848A</Color>
+  <Color x:Key="Accent">#F87171</Color>
+  <Color x:Key="AccentSoft">#331C20</Color>
+  <Color x:Key="Success">#34D399</Color>
+  <Color x:Key="Warn">#FBBF24</Color>
+  <Color x:Key="Danger">#F87171</Color>
+  <Color x:Key="Line">#3A2025</Color>
+
+  <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource Surface}" />
+  <SolidColorBrush x:Key="CardBrush" Color="{StaticResource Card}" />
+  <SolidColorBrush x:Key="SurfaceMutedBrush" Color="{StaticResource SurfaceMuted}" />
+  <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextPrimary}" />
+  <SolidColorBrush x:Key="MutedBrush" Color="{StaticResource TextMuted}" />
+  <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource Accent}" />
+  <SolidColorBrush x:Key="AccentSoftBrush" Color="{StaticResource AccentSoft}" />
+  <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource Success}" />
+  <SolidColorBrush x:Key="WarnBrush" Color="{StaticResource Warn}" />
+  <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource Danger}" />
+  <SolidColorBrush x:Key="LineBrush" Color="{StaticResource Line}" />
+
+  <Style x:Key="CardStyle" TargetType="Border">
+    <Setter Property="Background" Value="{StaticResource CardBrush}" />
+    <Setter Property="CornerRadius" Value="14" />
+    <Setter Property="Padding" Value="16" />
+    <Setter Property="Margin" Value="0,0,0,12" />
+    <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+</ResourceDictionary>
