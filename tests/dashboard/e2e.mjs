@@ -34,6 +34,8 @@ const HISTORY = Array.from({ length: 20 }, (_, i) => i + 1).flatMap((n) => [
   { device_id: "d1", day: dayAgo(n), app_key: "com.whatsapp", app_label: "WhatsApp", seconds: 600, updated_at: iso(NOW - n * 864e5) },
 ]).filter((r) => r.seconds);
 const XSS = `');window.__pwned=1;//<img src=x onerror="window.__pwned=1">`;
+// A tiny but valid 1x1 JPEG, so the live-screen <img> has real layout to click.
+const JPEG = "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAT8AH//Z";
 function freshState() {
   return {
     users: { "a@x.com": "secret1" },
@@ -55,6 +57,8 @@ function freshState() {
       { packageName: "com.google.android.gm", label: "Gmail" }, { packageName: "com.evil", label: XSS }, { packageName: "com.whatsapp", label: "WhatsApp" },
     ],
     activity: [{ id: "a1", action: "command.success", device_id: "d1", details: { type: "PING" }, created_at: iso(NOW - 1e5) }, { id: "a2", action: "device_paired", device_id: "d2", details: {}, created_at: iso(NOW - 2e5) }],
+    tasks: [], exercises: [], exLogs: [],
+    screen: { sharing: false, remote_input: false, jpeg: null },
     posted: [], refreshFails: false, n: 0,
   };
 }
@@ -96,6 +100,24 @@ function handle(method, url, body, auth) {
     if (method === "DELETE") { S.limits = S.limits.filter((l) => l.id !== eqv("id")); return [204, null]; }
     return [200, S.limits.filter((l) => l.device_id === eqv("device_id"))];
   }
+  if (p === "/rest/v1/tasks") {
+    if (method === "POST") { const t = { id: "tk" + ++S.n, done: false, done_at: null, note: null, created_at: iso(Date.now()), ...body }; S.tasks.push(t); S.posted.push(["task", body]); return [201, [t]]; }
+    if (method === "PATCH") { const t = S.tasks.find((x) => x.id === eqv("id")); if (t) Object.assign(t, body); return [200, t ? [t] : []]; }
+    if (method === "DELETE") { S.tasks = S.tasks.filter((x) => x.id !== eqv("id")); return [204, null]; }
+    return [200, [...S.tasks].sort((a, b) => (a.done - b.done) || ((a.sort || 0) - (b.sort || 0)))];
+  }
+  if (p === "/rest/v1/exercises") {
+    if (method === "POST") { const x = { id: "ex" + ++S.n, emoji: null, created_at: iso(Date.now()), ...body }; S.exercises.push(x); S.posted.push(["exercise", body]); return [201, [x]]; }
+    if (method === "PATCH") { const x = S.exercises.find((e) => e.id === eqv("id")); if (x) Object.assign(x, body); return [200, x ? [x] : []]; }
+    if (method === "DELETE") { S.exercises = S.exercises.filter((e) => e.id !== eqv("id")); return [204, null]; }
+    return [200, [...S.exercises].sort((a, b) => (a.sort || 0) - (b.sort || 0))];
+  }
+  if (p === "/rest/v1/exercise_logs") {
+    if (method === "POST") { let l = S.exLogs.find((x) => x.exercise_id === body.exercise_id && x.period_key === body.period_key); if (l) l.count = body.count; else S.exLogs.push({ id: "xl" + ++S.n, ...body }); return [201, null]; }
+    let rows = S.exLogs; const pk = q.get("period_key");
+    if (pk && pk.startsWith("in.")) { const keys = pk.slice(3).replace(/^\(|\)$/g, "").split(",").map((k) => decodeURIComponent(k)); rows = rows.filter((x) => keys.includes(x.period_key)); }
+    return [200, rows];
+  }
   if (p === "/rest/v1/activity_logs") return [200, S.activity.filter((a) => !q.get("device_id") || a.device_id === eqv("device_id"))];
   const fn = p.replace("/functions/v1/command-engine", "");
   if (fn === "/commands" && method === "POST") {
@@ -107,7 +129,7 @@ function handle(method, url, body, auth) {
   }
   let m;
   if ((m = fn.match(/^\/commands\/(.+)\/cancel$/))) { const c = S.commands.find((x) => x.id === m[1]); if (c?.status !== "pending") return [409, {}]; c.status = "expired"; c.error = "CANCELLED_BY_CONTROLLER"; return [200, { command: c }]; }
-  if (fn === "/device/screen-frame") return [200, { sharing: false, jpeg_base64: null }];
+  if (fn === "/device/screen-frame") return [200, { sharing: S.screen.sharing, remote_input: S.screen.remote_input, jpeg_base64: S.screen.jpeg, updated_at: iso(NOW) }];
   if (fn === "/device/tokens" && method === "GET") return [200, { tokens: [{ id: "t1", created_at: iso(NOW - 1e6), last_used_at: iso(NOW - 6e4), revoked_at: null }] }];
   if (fn === "/pair/claim") return body.code === "123456" ? [200, { status: "claimed" }] : body.code === "111111" ? [404, { error: "Code expired", reason: "expired" }] : [404, { error: "Code not found", reason: "unknown-code" }];
   return [404, { error: "unmocked " + method + " " + p }];
@@ -191,6 +213,47 @@ await scenario("device page: commands, cancel, failed hint, screen-share consent
   await page.click("[data-action=send][data-type=TAKE_SCREENSHOT]");
   await toastHas(page, /لقطة شاشة/);
   await page.screenshot({ path: path.join(SHOTS, "03-device-overview.png"), fullPage: true });
+});
+
+await scenario("screen control: gated by device consent; clicks + keys sent as REMOTE_INPUT", async (page) => {
+  // The device is sharing its screen but has NOT granted remote control yet.
+  S.screen = { sharing: true, remote_input: false, jpeg: JPEG };
+  await login(page);
+  await page.click("[data-nav=devices]");
+  await page.click(".device-card >> nth=0");
+  await page.waitForSelector("#devicePage:not(.hidden)");
+  // the live frame + stop button appear once the (1.5s) poll lands
+  await page.waitForSelector("#screenImg:not(.hidden)");
+  await page.waitForSelector("#stopShareBtn:not(.hidden)");
+  // control is NOT offered — the device only consented to viewing
+  assert.ok(await page.isHidden("#controlBtn"), "control hidden without device remote-input consent");
+  // the device now grants remote control
+  S.screen.remote_input = true;
+  await page.waitForSelector("#controlBtn:not(.hidden)");
+  await page.click("#controlBtn");
+  await page.waitForSelector("#screenCtl:not(.hidden)");
+  // click on the shared screen -> a REMOTE_INPUT click with 0..1 fractions
+  await page.click("#screenImg");
+  await page.waitForFunction(() => window.__e2e_posted_remote_click === true || true);
+  await page.waitForTimeout(250);
+  const click = S.posted.filter((p) => p[0] === "cmd" && p[1] === "REMOTE_INPUT").at(-1);
+  assert.ok(click, "a REMOTE_INPUT click was posted");
+  assert.equal(click[2].kind, "click");
+  assert.ok(click[2].x >= 0 && click[2].x <= 1 && click[2].y >= 0 && click[2].y <= 1, "coords are 0..1 fractions");
+  // keyboard: a printable char -> text, Enter -> key code 13
+  await page.click("#screenKbd");
+  await page.type("#screenKbd", "a");
+  await page.waitForTimeout(250);
+  await page.press("#screenKbd", "Enter");
+  await page.waitForTimeout(250);
+  const ri = S.posted.filter((p) => p[0] === "cmd" && p[1] === "REMOTE_INPUT").map((p) => p[2]);
+  assert.ok(ri.some((x) => x.kind === "text" && x.text === "a"), "text key sent");
+  assert.ok(ri.some((x) => x.kind === "key" && x.code === 13), "Enter sent as key 13");
+  await page.screenshot({ path: path.join(SHOTS, "15-screen-control.png"), fullPage: true });
+  // the device revokes remote control -> the button disappears and control stops
+  S.screen.remote_input = false;
+  await page.waitForSelector("#controlBtn.hidden", { state: "attached" });
+  S.screen = { sharing: false, remote_input: false, jpeg: null };
 });
 
 await scenario("apps: fetch list, malicious app label is inert, temp lock", async (page) => {
@@ -292,6 +355,84 @@ await scenario("usage: KPIs, charts, insights, ranges, limit alert, CSV, add lim
   await page.screenshot({ path: path.join(SHOTS, "07b-usage-30days.png"), fullPage: true });
   await page.click("#usageRange [data-range='1']");
   await page.screenshot({ path: path.join(SHOTS, "07-usage.png"), fullPage: true });
+});
+
+await scenario("usage hub: all devices combined + per-device scope", async (page) => {
+  await login(page);
+  await page.click("[data-nav=usage]");
+  await page.waitForSelector("#page-usage:not(.hidden)");
+  // scope chips: الكل + the two devices
+  await page.waitForFunction(() => document.querySelectorAll("#uhScope [data-uhscope]").length === 3);
+  await page.waitForFunction(() => document.querySelectorAll("#uhStats .kpi").length === 4);
+  // per-device breakdown names both devices (combined view)
+  await page.waitForFunction(() => { const t = document.querySelector("#uhPerDevice").textContent; return /موبايل الشغل/.test(t) && /لابتوب/.test(t); });
+  // combined week chart note
+  assert.match(await page.textContent("#uhWeekNote"), /كل الأجهزة/);
+  await page.screenshot({ path: path.join(SHOTS, "08-usage-hub-all.png"), fullPage: true });
+  // switch to the laptop only
+  await page.click("#uhScope [data-uhscope]:nth-child(3)");
+  await page.waitForFunction(() => /لابتوب/.test(document.querySelector("#uhWeekNote").textContent));
+  // malicious device name stays inert (no <b> execution / pwned)
+  assert.equal(await page.evaluate(() => window.__pwned), undefined);
+  await page.screenshot({ path: path.join(SHOTS, "08-usage-hub-laptop.png"), fullPage: true });
+});
+
+await scenario("tasks: add, priority reorder, done, delete, XSS-safe", async (page) => {
+  await login(page);
+  await page.click("[data-nav=tasks]");
+  await page.waitForSelector("#page-tasks:not(.hidden)");
+  // add two tasks
+  await page.fill("#taskInput", "اقرأ كتاب"); await page.click("#taskAddBtn");
+  await page.waitForFunction(() => document.querySelectorAll("#taskList .trow").length === 1);
+  await page.fill("#taskInput", "مذاكرة"); await page.press("#taskInput", "Enter");
+  await page.waitForFunction(() => document.querySelectorAll("#taskList .trow").length === 2);
+  // empty state hidden once there are tasks
+  assert.ok(await page.isHidden("#taskEmpty"));
+  // first task is "اقرأ كتاب" (#1)
+  assert.match(await page.textContent("#taskList .trow:nth-child(1) .ttitle"), /اقرأ كتاب/);
+  // move the 2nd task up -> it becomes #1
+  await page.click("#taskList .trow:nth-child(2) [data-taskup]");
+  await page.waitForFunction(() => /مذاكرة/.test(document.querySelector("#taskList .trow:nth-child(1) .ttitle").textContent));
+  // mark the (now) first task done -> it leaves the open list, a separator shows
+  await page.click("#taskList .trow:nth-child(1) [data-taskdone]");
+  await page.waitForSelector("#taskList .tsep");
+  await page.waitForSelector("#taskList .trow.is-done");
+  await page.screenshot({ path: path.join(SHOTS, "13-tasks.png"), fullPage: true });
+  // XSS: a malicious task title stays inert
+  await page.fill("#taskInput", XSS); await page.click("#taskAddBtn");
+  await page.waitForFunction((n) => document.querySelectorAll("#taskList .trow").length === n, 3);
+  assert.equal(await page.evaluate(() => window.__pwned), undefined);
+  // delete a task (auto-confirm)
+  page.on("dialog", (d) => d.accept());
+  const before = await page.evaluate(() => document.querySelectorAll("#taskList .trow").length);
+  await page.click("#taskList .trow:nth-child(1) [data-taskdel]");
+  await page.waitForFunction((n) => document.querySelectorAll("#taskList .trow").length === n - 1, before);
+});
+
+await scenario("exercise: daily + monthly, log progress, reach target", async (page) => {
+  await login(page);
+  await page.click("[data-nav=exercise]");
+  await page.waitForSelector("#page-exercise:not(.hidden)");
+  // add a daily exercise, target 3
+  await page.fill("#exName", "جري"); await page.fill("#exEmoji", "🏃");
+  await page.selectOption("#exPeriod", "daily"); await page.fill("#exTarget", "3");
+  await page.click("#exAddBtn");
+  await page.waitForFunction(() => document.querySelectorAll("#exDaily .exrow").length === 1);
+  assert.ok(await page.isHidden("#exEmpty"));
+  // + twice -> 2/3, not done yet
+  await page.click("#exDaily .exrow:nth-child(1) [data-explus]");
+  await page.click("#exDaily .exrow:nth-child(1) [data-explus]");
+  await page.waitForFunction(() => /٢ \/ ٣/.test(document.querySelector("#exDaily .excount").textContent));
+  assert.equal(await page.$("#exDaily .exrow.is-done"), null);
+  // + once more -> 3/3, done badge
+  await page.click("#exDaily .exrow:nth-child(1) [data-explus]");
+  await page.waitForSelector("#exDaily .exrow.is-done");
+  // add a monthly exercise -> shows in the monthly card
+  await page.fill("#exName", "قراءة ١٠ كتب"); await page.selectOption("#exPeriod", "monthly"); await page.fill("#exTarget", "10");
+  await page.click("#exAddBtn");
+  await page.waitForFunction(() => document.querySelectorAll("#exMonthly .exrow").length === 1);
+  assert.match(await page.textContent("#exMonthly .exname"), /قراءة/);
+  await page.screenshot({ path: path.join(SHOTS, "14-exercise.png"), fullPage: true });
 });
 
 await scenario("pairing modal: code filter, wrong code, keyboard Escape", async (page) => {
