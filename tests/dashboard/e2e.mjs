@@ -402,10 +402,10 @@ await scenario("tasks: add, priority reorder, done, delete, XSS-safe", async (pa
   await page.fill("#taskInput", XSS); await page.click("#taskAddBtn");
   await page.waitForFunction((n) => document.querySelectorAll("#taskList .trow").length === n, 3);
   assert.equal(await page.evaluate(() => window.__pwned), undefined);
-  // delete a task (auto-confirm)
-  page.on("dialog", (d) => d.accept());
+  // delete a task (confirm via themed modal)
   const before = await page.evaluate(() => document.querySelectorAll("#taskList .trow").length);
   await page.click("#taskList .trow:nth-child(1) [data-taskdel]");
+  await page.click("#mOk");
   await page.waitForFunction((n) => document.querySelectorAll("#taskList .trow").length === n - 1, before);
 });
 
