@@ -262,6 +262,26 @@ public sealed class SupabaseClient : IDisposable
         }
     }
 
+    /// <summary>Upload one day's usage (per-app seconds + the stats
+    /// block) to the same endpoint the phone uses. True only when the
+    /// engine confirms it stored the rows.</summary>
+    public async Task<bool> UploadUsageAsync(object payload, CancellationToken ct = default)
+    {
+        if (!IsConfigured) return false;
+        try
+        {
+            using var req = NewRequest(HttpMethod.Post, "device/usage", payload);
+            var doc = await SendJsonAsync(req, "Usage upload", ct);
+            return doc is not null &&
+                   doc.Value.TryGetProperty("ok", out var ok) && ok.GetBoolean();
+        }
+        catch (Exception ex)
+        {
+            _log.Error($"Usage upload failed: {ex.Message}");
+            return false;
+        }
+    }
+
     /// <summary>Fetch the current app rules for this device. Returns null
     /// when the fetch failed (caller keeps enforcing the local rules);
     /// an empty list is a real answer — the backend has no rules — and
