@@ -114,6 +114,6 @@ jobs:
             gh release upload "$TAG" controlme.apk controlme-setup.exe --clobber
           else
             gh release create "$TAG" controlme.apk controlme-setup.exe \
-              --title "ControlMe $TAG" \
+              --title "محاميحو للإنتاجية $TAG" \
               --notes "تطبيق ControlMe للأجهزة المُدارة: أندرويد (controlme.apk) وويندوز (controlme-setup.exe). صفحة التنزيل والشرح: https://controlme-dashboard.vercel.app/download"
           fi
