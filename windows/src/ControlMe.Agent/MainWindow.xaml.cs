@@ -394,6 +394,7 @@ public partial class MainWindow : Window
             "TakeScreenshot" => "لقطة شاشة",
             "StartScreenShare" => "مشاركة الشاشة",
             "StopScreenShare" => "إيقاف المشاركة",
+            "RemoteInput" => "تحكّم عن بُعد",
             "GetUsage" => "إحصائيات الاستخدام",
             _ => type,
         };
@@ -456,6 +457,15 @@ public partial class MainWindow : Window
 
     private async void RefreshApps_Click(object sender, RoutedEventArgs e) => await RefreshAppsAsync();
     private async void SyncNow_Click(object sender, RoutedEventArgs e) => await _service.SyncOnceAsync();
+
+    private void Theme_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is string key)
+        {
+            App.ApplyTheme(key);
+            RenderUsage(); // repaint code-built elements with the new brushes
+        }
+    }
 
     private bool _togglesLoading;
 
