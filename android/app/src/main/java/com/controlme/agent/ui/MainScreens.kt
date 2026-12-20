@@ -25,9 +25,13 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -488,10 +492,27 @@ fun SettingsScreen(
     onToggleLog: () -> Unit,
     onShowApps: () -> Unit,
     onUnlink: () -> Unit,
+    onOpenAccount: () -> Unit = {},
+    accountSignedIn: Boolean = false,
+    accountEmail: String? = null,
     appsSlot: @Composable () -> Unit
 ) {
     Page {
         Text("الإعدادات", style = MaterialTheme.typography.headlineSmall)
+
+        AppCard(onClick = onOpenAccount) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("حسابي (اختياري)", style = MaterialTheme.typography.titleMedium)
+                    Muted(
+                        if (accountSignedIn) "مسجّلة الدخول${accountEmail?.let { " — $it" } ?: ""} · منفصل عن ربط الجهاز"
+                        else "سجّلي دخول حسابك عشان تشوفي مهامك — منفصل تمامًا عن ربط الجهاز.",
+                        size = 13
+                    )
+                }
+                if (accountSignedIn) Pill("داخلة", Tone.Ok) else Text("›", fontSize = 22.sp, color = LocalStatus.current.muted)
+            }
+        }
 
         AppCard {
             Text("المظهر والألوان", style = MaterialTheme.typography.titleMedium)
@@ -600,4 +621,104 @@ fun SettingsScreen(
 @Composable
 private fun InfoRow(k: String, v: String) {
     Row { Muted(k, modifier = Modifier.weight(1f)); Text(v, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+}
+
+// ---------------------------------------------------------------------------
+// Account (OPTIONAL owner login — separate from the device agent)
+// ---------------------------------------------------------------------------
+
+data class AccountTaskUi(val title: String, val done: Boolean)
+data class AccountUi(
+    val signedIn: Boolean,
+    val email: String? = null,
+    val tasks: List<AccountTaskUi> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null,
+    val tasksFailed: Boolean = false
+)
+
+/**
+ * The optional account screen. Signing in here lets the phone's user see
+ * their own Mahameho tasks; it is independent of device pairing. The copy
+ * says so, and logout only ends the account session.
+ */
+@Composable
+fun AccountScreen(
+    ui: AccountUi,
+    onSignIn: (String, String) -> Unit,
+    onSignOut: () -> Unit,
+    onRefresh: () -> Unit,
+    onBack: () -> Unit
+) {
+    Page {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("حسابي", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            TextButton(onClick = onBack) { Text("رجوع") }
+        }
+
+        if (!ui.signedIn) {
+            var email by remember { mutableStateOf("") }
+            var password by remember { mutableStateOf("") }
+            AppCard {
+                Text("تسجيل الدخول (اختياري)", style = MaterialTheme.typography.titleMedium)
+                Muted("ده منفصل تمامًا عن ربط الجهاز. الدخول هنا بيوريكي مهامك بس، ومبيديش أي تحكّم في الجهاز. وتسجيل الخروج مبيفكّش ربط الجهاز.", size = 13)
+                Spacer(Modifier.height(4.dp))
+                OutlinedTextField(
+                    value = email, onValueChange = { email = it }, singleLine = true,
+                    label = { Text("الإيميل") }, modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                )
+                OutlinedTextField(
+                    value = password, onValueChange = { password = it }, singleLine = true,
+                    label = { Text("الباسورد") }, modifier = Modifier.fillMaxWidth(),
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                )
+                if (ui.error != null) Notice(ui.error, Tone.Bad)
+                PrimaryButton(
+                    text = if (ui.loading) "لحظة…" else "تسجيل الدخول",
+                    enabled = !ui.loading && email.isNotBlank() && password.isNotBlank()
+                ) { onSignIn(email, password) }
+            }
+        } else {
+            AppCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(ui.email ?: "مسجّلة الدخول", style = MaterialTheme.typography.titleMedium)
+                        Muted("مسجّلة الدخول — ده حسابك، منفصل عن ربط الجهاز.", size = 13)
+                    }
+                    IconBadge(Icons.Filled.CheckCircle, Tone.Ok, size = 40.dp)
+                }
+            }
+            AppCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("مهامي", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onRefresh, enabled = !ui.loading) { Text(if (ui.loading) "…" else "تحديث") }
+                }
+                when {
+                    ui.tasksFailed -> Notice("تعذّر تحميل المهام دلوقتي.", Tone.Warn)
+                    ui.tasks.isEmpty() && !ui.loading -> Muted("مفيش مهام. ضيفيها من لوحة التحكم.", size = 13)
+                    else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ui.tasks.forEach { t ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    if (t.done) Icons.Filled.CheckCircle else Icons.Filled.Lock,
+                                    contentDescription = null,
+                                    tint = if (t.done) LocalStatus.current.ok else LocalStatus.current.muted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    t.title, modifier = Modifier.weight(1f),
+                                    textDecoration = if (t.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                                    color = if (t.done) LocalStatus.current.muted else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            SecondaryButton("تسجيل الخروج", color = LocalStatus.current.bad, onClick = onSignOut)
+        }
+    }
 }
