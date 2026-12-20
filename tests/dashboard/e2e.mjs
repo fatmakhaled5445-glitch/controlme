@@ -129,7 +129,13 @@ function handle(method, url, body, auth) {
   }
   let m;
   if ((m = fn.match(/^\/commands\/(.+)\/cancel$/))) { const c = S.commands.find((x) => x.id === m[1]); if (c?.status !== "pending") return [409, {}]; c.status = "expired"; c.error = "CANCELLED_BY_CONTROLLER"; return [200, { command: c }]; }
-  if (fn === "/device/screen-frame") return [200, { sharing: S.screen.sharing, remote_input: S.screen.remote_input, jpeg_base64: S.screen.jpeg, updated_at: iso(NOW) }];
+  if (fn === "/device/screen-frame") {
+    const ua = iso(NOW);
+    S.frameReads = (S.frameReads || 0) + 1;
+    // T3: honour conditional polling — a matching `since` skips the big base64.
+    if (q.get("since") === ua) { S.frameUnchangedReads = (S.frameUnchangedReads || 0) + 1; return [200, { sharing: S.screen.sharing, remote_input: S.screen.remote_input, unchanged: true, updated_at: ua }]; }
+    return [200, { sharing: S.screen.sharing, remote_input: S.screen.remote_input, jpeg_base64: S.screen.jpeg, updated_at: ua }];
+  }
   if (fn === "/device/tokens" && method === "GET") return [200, { tokens: [{ id: "t1", created_at: iso(NOW - 1e6), last_used_at: iso(NOW - 6e4), revoked_at: null }] }];
   if (fn === "/pair/claim") return body.code === "123456" ? [200, { status: "claimed" }] : body.code === "111111" ? [404, { error: "Code expired", reason: "expired" }] : [404, { error: "Code not found", reason: "unknown-code" }];
   return [404, { error: "unmocked " + method + " " + p }];
@@ -250,6 +256,11 @@ await scenario("screen control: gated by device consent; clicks + keys sent as R
   assert.ok(ri.some((x) => x.kind === "text" && x.text === "a"), "text key sent");
   assert.ok(ri.some((x) => x.kind === "key" && x.code === 13), "Enter sent as key 13");
   await page.screenshot({ path: path.join(SHOTS, "15-screen-control.png"), fullPage: true });
+  // T3: after the first frame, polls are conditional (?since=...) and the
+  // server answers "unchanged" instead of resending the base64 JPEG.
+  for (let i = 0; i < 30 && !(S.frameUnchangedReads > 0); i++) await new Promise((r) => setTimeout(r, 200));
+  assert.ok(S.frameUnchangedReads > 0, "conditional screen-frame polling kicked in (unchanged, no base64 resent)");
+  assert.ok(!(await page.isHidden("#screenImg")), "the held frame stays visible across unchanged polls");
   // the device revokes remote control -> the button disappears and control stops
   S.screen.remote_input = false;
   await page.waitForSelector("#controlBtn.hidden", { state: "attached" });
@@ -511,9 +522,12 @@ await scenario("mobile layout: bottom nav, no horizontal overflow", async (page)
   await login(page);
   await page.waitForFunction(() => /Chrome/.test(document.querySelector("#homeTop").textContent));
   assert.ok(await page.isVisible("#mobNav")); assert.ok(!(await page.isVisible(".sidebar")));
-  const pages = [["home"], ["devices"], ["activity"], ["settings"]];
-  for (const [p] of pages) {
-    await page.click(`#mobNav [data-nav=${p}]`);
+  // the bottom nav is really tappable
+  await page.tap("#mobNav [data-nav=devices]");
+  await page.waitForSelector("#page-devices:not(.hidden)");
+  const pages = ["home", "devices", "usage", "productivity", "activity", "notifications", "settings"];
+  for (const p of pages) {
+    await page.evaluate((x) => showPage(x), p);
     const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.ok(ov <= 1, `${p} overflows by ${ov}px`);
   }
@@ -528,6 +542,30 @@ await scenario("mobile layout: bottom nav, no horizontal overflow", async (page)
   await page.click("[data-dtab=usage]"); await page.waitForSelector("#usageStats .kpi");
   await page.screenshot({ path: path.join(SHOTS, "12-usage-mobile.png"), fullPage: true });
 }, { viewport: { width: 390, height: 844 }, ctx: { isMobile: true, hasTouch: true } });
+
+for (const w of [360, 430, 768]) {
+  await scenario(`responsive: no horizontal overflow at ${w}px across every page`, async (page) => {
+    await login(page);
+    await page.waitForFunction(() => /Chrome/.test(document.querySelector("#homeTop").textContent));
+    for (const p of ["home", "devices", "usage", "productivity", "activity", "notifications", "settings"]) {
+      await page.evaluate((x) => showPage(x), p);
+      const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(ov <= 1, `${p} overflows by ${ov}px at ${w}px`);
+    }
+    // the productivity sub-tabs must not overflow either
+    await page.evaluate(() => showPage("productivity"));
+    await page.click("#prodTabs [data-prodtab=exercise]");
+    const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.ok(ov <= 1, `productivity/exercise overflows by ${ov}px at ${w}px`);
+    // a device detail page too (long content + live screen panel)
+    await page.evaluate(() => openDevice("d1"));
+    for (const t of ["overview", "usage", "apps"]) {
+      await page.click(`[data-dtab=${t}]`);
+      const o = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(o <= 1, `device ${t} overflows by ${o}px at ${w}px`);
+    }
+  }, { viewport: { width: w, height: 860 }, ctx: { isMobile: w < 900, hasTouch: w < 900 } });
+}
 
 await browser.close(); server.close();
 for (const r of results) console.log(r.join("  "));

@@ -1174,12 +1174,30 @@ async function deviceScreenFrameRead(
   client: SupabaseClient,
   userId: string,
 ): Promise<Response> {
-  const deviceId = new URL(req.url).searchParams.get("device_id") ?? "";
+  const url = new URL(req.url);
+  const deviceId = url.searchParams.get("device_id") ?? "";
+  const since = url.searchParams.get("since") ?? "";
   if (!deviceId) return json(400, { error: "device_id is required" });
   const { data: dev } = await client
     .from("devices").select("id").eq("id", deviceId).eq("owner_id", userId).maybeSingle();
   if (!dev) return json(403, { error: "Not your device" });
   const session = await activeConsentedSession(client, deviceId);
+  // Cheap first pass: read only the timestamp. The dashboard polls every
+  // ~1.5s, so when the frame hasn't changed since the caller's last one we
+  // return `unchanged` and skip re-sending the whole base64 JPEG (which is
+  // the same bytes the caller already has). That is T3 from the audit: it
+  // cuts the steady-state bandwidth of an open screen view to near zero.
+  const { data: meta } = await client
+    .from("screen_frames").select("updated_at").eq("device_id", deviceId).maybeSingle();
+  const updatedAt = meta?.updated_at ?? null;
+  if (since && updatedAt && since === updatedAt) {
+    return json(200, {
+      sharing: !!session,
+      remote_input: !!session?.remote_input,
+      unchanged: true,
+      updated_at: updatedAt,
+    });
+  }
   const { data } = await client
     .from("screen_frames").select("jpeg_base64, updated_at").eq("device_id", deviceId).maybeSingle();
   return json(200, {
