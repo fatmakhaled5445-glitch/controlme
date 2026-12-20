@@ -50,6 +50,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.controlme.agent.data.AccountClient
+import com.controlme.agent.data.AccountStore
 import com.controlme.agent.data.AppInfo
 import com.controlme.agent.data.DeviceTokenStore
 import com.controlme.agent.data.SupabaseClient
@@ -65,6 +67,9 @@ import com.controlme.agent.ui.AppRowUi
 import com.controlme.agent.ui.AppTheme
 import com.controlme.agent.ui.ApproveScreen
 import com.controlme.agent.ui.DayUi
+import com.controlme.agent.ui.AccountScreen
+import com.controlme.agent.ui.AccountTaskUi
+import com.controlme.agent.ui.AccountUi
 import com.controlme.agent.ui.HomeScreen
 import com.controlme.agent.ui.HomeUi
 import com.controlme.agent.ui.LocalStatus
@@ -114,6 +119,10 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var executor: CommandExecutor
     private val pairClient = SupabaseClient(deviceTokenProvider = { null })
+    // Optional owner-account layer — kept entirely separate from the
+    // device token (see AccountStore / AccountClient). Signing in here
+    // never grants device control; signing out never unpairs.
+    private val accountClient by lazy { AccountClient(applicationContext) }
     private val prefs by lazy { getSharedPreferences("controlme", Context.MODE_PRIVATE) }
     // Arabic words (ص/م, weekday names) with the same 0-9 digits used
     // everywhere else in the app.
@@ -532,6 +541,49 @@ class MainActivity : ComponentActivity() {
         var updateVersion by remember { mutableStateOf<String?>(null) }
         var home by remember { mutableStateOf<HomeData?>(null) }
         var days by remember { mutableStateOf<List<DayUi>>(emptyList()) }
+        var showAccount by remember { mutableStateOf(false) }
+        var account by remember { mutableStateOf(AccountUi(signedIn = accountClient.isSignedIn(), email = accountClient.email())) }
+        val scope = rememberCoroutineScope()
+        fun reloadAccountTasks() {
+            scope.launch {
+                account = account.copy(loading = true, tasksFailed = false)
+                val list = withContext(Dispatchers.IO) { accountClient.fetchTasks() }
+                account = account.copy(
+                    loading = false, tasksFailed = list == null,
+                    tasks = list?.map { AccountTaskUi(it.title, it.done) } ?: emptyList(),
+                    signedIn = accountClient.isSignedIn(), email = accountClient.email()
+                )
+            }
+        }
+        LaunchedEffect(showAccount) { if (showAccount && account.signedIn) reloadAccountTasks() }
+
+        if (showAccount) {
+            AccountScreen(
+                ui = account,
+                onSignIn = { e, p ->
+                    scope.launch {
+                        account = account.copy(loading = true, error = null)
+                        val r = withContext(Dispatchers.IO) { accountClient.signIn(e, p) }
+                        account = when (r) {
+                            is AccountClient.AuthResult.Ok ->
+                                account.copy(loading = false, error = null, signedIn = true, email = accountClient.email())
+                            is AccountClient.AuthResult.Error ->
+                                account.copy(loading = false, error = r.message)
+                        }
+                        if (account.signedIn) reloadAccountTasks()
+                    }
+                },
+                onSignOut = {
+                    scope.launch {
+                        withContext(Dispatchers.IO) { accountClient.signOut() }
+                        account = AccountUi(signedIn = false)
+                    }
+                },
+                onRefresh = { reloadAccountTasks() },
+                onBack = { showAccount = false }
+            )
+            return
+        }
 
         LaunchedEffect(Unit) { updateVersion = withContext(Dispatchers.IO) { checkForUpdate() } }
         LaunchedEffect(Unit) {
@@ -651,6 +703,9 @@ class MainActivity : ComponentActivity() {
                         onToggleLog = { showLog = !showLog },
                         onShowApps = { apps = if (apps.isEmpty()) executor.installedApps().sortedBy { it.label } else emptyList() },
                         onUnlink = { confirmUnlink = true },
+                        onOpenAccount = { showAccount = true },
+                        accountSignedIn = account.signedIn,
+                        accountEmail = account.email,
                         appsSlot = {
                             apps.forEach { app ->
                                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
