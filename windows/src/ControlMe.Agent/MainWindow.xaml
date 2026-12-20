@@ -114,6 +114,7 @@
             <RadioButton x:Name="NavApps"     Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE71D;" Content="البرامج" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavFocus"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE916;" Content="التركيز" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavActivity" Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE81C;" Content="سجل النشاط" Checked="Nav_Checked"/>
+            <RadioButton x:Name="NavDiag"     Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE839;" Content="اتصال وتشخيص" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavPerms"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE72E;" Content="الأذونات" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavSettings" Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE713;" Content="الإعدادات" Checked="Nav_Checked"/>
           </StackPanel>
@@ -403,6 +404,57 @@
                     <ListBox x:Name="LogList" FontFamily="Consolas" FontSize="11" Height="220"
                              FlowDirection="LeftToRight" BorderThickness="0" Background="Transparent" Margin="0,8,0,0"/>
                   </Expander>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- ===================== CONNECTION & DIAGNOSTICS ===================== -->
+          <ScrollViewer x:Name="PageDiag" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="26,6,26,20">
+            <StackPanel>
+              <Border x:Name="DiagRepairBanner" Style="{DynamicResource CardStyle}"
+                      Background="{DynamicResource DangerSoftBrush}" BorderThickness="0" Visibility="Collapsed">
+                <Grid>
+                  <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                      <Ellipse Width="10" Height="10" Fill="{DynamicResource DangerBrush}" VerticalAlignment="Center"/>
+                      <TextBlock Text="الربط اترفض من الخادم" FontWeight="Bold"
+                                 Foreground="{DynamicResource DangerBrush}" Margin="8,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock Style="{DynamicResource Caption}" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="التوكن المحفوظ على الجهاز ده الخادم مش عارفه (اتلغى، أو اتعمل على مشروع تاني). أعيدي الربط عشان الأوامر والمزامنة يرجعوا يشتغلوا."/>
+                  </StackPanel>
+                  <Button Content="أعيدي الربط الآن" Click="Repair_Click" Style="{DynamicResource DangerButton}"
+                          HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0"/>
+                </Grid>
+              </Border>
+
+              <Border Style="{DynamicResource CardStyle}">
+                <StackPanel>
+                  <TextBlock Style="{DynamicResource SectionHead}" Text="حالة الاتصال والجهاز"/>
+                  <TextBlock Style="{DynamicResource Caption}" Margin="0,4,0,0"
+                             Text="الأرقام دي حقيقية من آخر دورة مزامنة — الوقت بيتسجّل بس لما الخادم يأكّد فعلاً."/>
+                  <StackPanel x:Name="DiagStatusPanel" Margin="0,12,0,0"/>
+                </StackPanel>
+              </Border>
+
+              <Border Style="{DynamicResource CardStyle}">
+                <StackPanel>
+                  <TextBlock Style="{DynamicResource SectionHead}" Text="فحوصات آمنة"/>
+                  <TextBlock Style="{DynamicResource Caption}" Margin="0,4,0,10"
+                             Text="كل فحص بيأكّد الرد الحقيقي من الخادم، مش مجرد إنه بعت طلب."/>
+                  <WrapPanel>
+                    <Button Content="اختبار الاتصال" Click="TestConn_Click" Margin="0,0,8,8"/>
+                    <Button Content="إعادة المزامنة" Click="SyncNow_Click" Style="{DynamicResource GhostButton}" Margin="0,0,8,8"/>
+                    <Button Content="تحديث الحالة" Click="RefreshDiag_Click" Style="{DynamicResource GhostButton}" Margin="0,0,8,8"/>
+                    <Button Content="تصدير تقرير تشخيص" Click="ExportDiag_Click" Style="{DynamicResource GhostButton}" Margin="0,0,8,8"/>
+                    <Button Content="فتح مجلد السجلّات" Click="OpenLogs_Click" Style="{DynamicResource GhostButton}" Margin="0,0,8,8"/>
+                  </WrapPanel>
+                  <Border x:Name="DiagResultBox" Background="{DynamicResource SurfaceMutedBrush}" CornerRadius="10"
+                          Padding="12" Margin="0,4,0,0" Visibility="Collapsed">
+                    <TextBlock x:Name="DiagTestResult" Style="{DynamicResource Caption}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextBrush}"/>
+                  </Border>
                 </StackPanel>
               </Border>
             </StackPanel>

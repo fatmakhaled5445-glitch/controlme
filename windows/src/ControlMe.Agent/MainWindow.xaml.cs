@@ -106,6 +106,7 @@ public partial class MainWindow : Window
         ["apps"]     = ("البرامج", "البرامج المثبتة وحالتها"),
         ["focus"]    = ("التركيز", "جلسات التركيز والحظر المفعّل"),
         ["activity"] = ("سجل النشاط", "الأوامر والأحداث على الجهاز"),
+        ["diag"]     = ("اتصال وتشخيص", "صحة الاتصال والتوكن وفحوصات آمنة"),
         ["perms"]    = ("الأذونات", "مشاركة الشاشة والتحكم عن بُعد"),
         ["settings"] = ("الإعدادات", "المظهر والتفضيلات والحساب"),
     };
@@ -120,6 +121,7 @@ public partial class MainWindow : Window
             rb == NavApps ? "apps" :
             rb == NavFocus ? "focus" :
             rb == NavActivity ? "activity" :
+            rb == NavDiag ? "diag" :
             rb == NavPerms ? "perms" : "settings";
         ShowPage(page);
     }
@@ -132,6 +134,7 @@ public partial class MainWindow : Window
         PageApps.Visibility = Visibility.Collapsed;
         PageFocus.Visibility = Visibility.Collapsed;
         PageActivity.Visibility = Visibility.Collapsed;
+        PageDiag.Visibility = Visibility.Collapsed;
         PagePerms.Visibility = Visibility.Collapsed;
         PageSettings.Visibility = Visibility.Collapsed;
 
@@ -142,6 +145,7 @@ public partial class MainWindow : Window
             "apps" => PageApps,
             "focus" => PageFocus,
             "activity" => PageActivity,
+            "diag" => PageDiag,
             "perms" => PagePerms,
             _ => PageSettings,
         };
@@ -160,6 +164,7 @@ public partial class MainWindow : Window
             case "usage": RenderUsage(); break;
             case "apps": RebuildAppsView(); break;
             case "focus": RenderFocus(); break;
+            case "diag": RenderDiag(); break;
             case "perms": RefreshPermsUI(); break;
         }
 
@@ -180,6 +185,7 @@ public partial class MainWindow : Window
             case "home": RenderHome(); break;
             case "usage": RenderUsage(); break;
             case "focus": RenderFocus(); break;
+            case "diag": RenderDiag(); break;
             case "perms": RefreshPermsUI(); break;
         }
     }
@@ -421,6 +427,141 @@ public partial class MainWindow : Window
         => (System.Windows.Media.Brush)Application.Current.Resources[key];
 
     // =====================================================================
+    // Connection & Diagnostics
+    // =====================================================================
+
+    private void RenderDiag()
+    {
+        DiagRepairBanner.Visibility =
+            _service.Status == AgentStatus.AuthRejected ? Visibility.Visible : Visibility.Collapsed;
+
+        DiagStatusPanel.Children.Clear();
+
+        var statusText = _service.Status switch
+        {
+            AgentStatus.Connected => "متصل ✓",
+            AgentStatus.Offline => "غير متصل",
+            AgentStatus.AuthRejected => "الربط مرفوض — التوكن مش معروف للخادم",
+            AgentStatus.Error => "فيه مشكلة في الاتصال",
+            _ => "جارٍ البدء…",
+        };
+        var statusBrush = _service.Status == AgentStatus.Connected ? "SuccessBrush"
+            : _service.Status is AgentStatus.AuthRejected or AgentStatus.Error ? "DangerBrush"
+            : "WarnBrush";
+
+        DiagStatusPanel.Children.Add(DiagRow("حالة الوكيل", statusText, statusBrush));
+        DiagStatusPanel.Children.Add(DiagRow("حالة المصادقة",
+            _service.Status == AgentStatus.AuthRejected ? "مرفوضة (401) — أعيدي الربط"
+            : _service.LastHeartbeatOkAt is not null ? "مقبولة"
+            : "لسه ما اتأكدتش",
+            _service.Status == AgentStatus.AuthRejected ? "DangerBrush" : null));
+        DiagStatusPanel.Children.Add(DiagRow("التوكن محفوظ على الجهاز", DeviceTokenStore.HasToken ? "نعم" : "لا"));
+        DiagStatusPanel.Children.Add(DiagRow("خادم الـbackend", _supabase.BackendHost));
+        DiagStatusPanel.Children.Add(DiagRow("اسم الجهاز", Environment.MachineName));
+        DiagStatusPanel.Children.Add(DiagRow("نسخة الوكيل", SupabaseClient.AgentVersion));
+        DiagStatusPanel.Children.Add(DiagRow("آخر نبضة ناجحة", Ago(_service.LastHeartbeatOkAt)));
+        DiagStatusPanel.Children.Add(DiagRow("آخر مزامنة ناجحة", Ago(_service.LastSyncOkAt)));
+        DiagStatusPanel.Children.Add(DiagRow("أوامر معلّقة (آخر فحص ناجح)",
+            _service.LastPendingCommandCount < 0 ? "لسه مافيش فحص ناجح"
+            : _service.LastPendingCommandCount.ToString()));
+    }
+
+    private FrameworkElement DiagRow(string label, string value, string? valueBrush = null)
+    {
+        var g = new Grid { Margin = new Thickness(0, 0, 0, 9) };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var l = new TextBlock { Text = label, Foreground = Brush("MutedBrush"), FontSize = 12.5 };
+        Grid.SetColumn(l, 0);
+        var v = new TextBlock
+        {
+            Text = value,
+            FontWeight = FontWeights.SemiBold,
+            FontSize = 13,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        if (valueBrush is not null) v.Foreground = Brush(valueBrush);
+        Grid.SetColumn(v, 1);
+        g.Children.Add(l);
+        g.Children.Add(v);
+        return g;
+    }
+
+    private static string Ago(DateTimeOffset? t)
+    {
+        if (t is null) return "ماحصلتش بعد";
+        var d = DateTimeOffset.Now - t.Value;
+        if (d.TotalSeconds < 60) return "من ثواني";
+        if (d.TotalMinutes < 60) return $"من {(int)d.TotalMinutes} د";
+        if (d.TotalHours < 24) return $"من {(int)d.TotalHours} س";
+        return t.Value.ToString("yyyy-MM-dd HH:mm");
+    }
+
+    private async void TestConn_Click(object sender, RoutedEventArgs e)
+    {
+        DiagResultBox.Visibility = Visibility.Visible;
+        DiagTestResult.Text = "جارٍ اختبار الاتصال بالخادم…";
+        var ok = await _service.TestConnectionAsync();
+        DiagTestResult.Text = ok
+            ? $"✓ الخادم ردّ وأكّد النبضة ({DateTime.Now:HH:mm:ss}). الاتصال والتوكن سليمين."
+            : "✗ الخادم ما أكّدش النبضة. لو الحالة «الربط اترفض» يبقى التوكن مش معروف للخادم الحالي — أعيدي الربط. غير كده اتأكدي إن النت شغّال.";
+        RenderDiag();
+    }
+
+    private void RefreshDiag_Click(object sender, RoutedEventArgs e) => RenderDiag();
+
+    private async void Repair_Click(object sender, RoutedEventArgs e)
+    {
+        _service.BeginRepair();
+        DiagResultBox.Visibility = Visibility.Collapsed;
+        RefreshLinkPanels();
+        await StartPairingAsync();
+    }
+
+    private void ExportDiag_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ControlMe");
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, $"diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("Mahameho — Windows agent diagnostic report");
+            sb.AppendLine($"Generated:          {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}");
+            sb.AppendLine($"Machine:            {Environment.MachineName}");
+            sb.AppendLine($"Agent version:      {SupabaseClient.AgentVersion}");
+            sb.AppendLine($"Backend host:       {_supabase.BackendHost}");
+            sb.AppendLine($"Token saved:        {DeviceTokenStore.HasToken}");
+            sb.AppendLine($"Configured:         {_supabase.IsConfigured}");
+            sb.AppendLine($"Status:             {_service.Status}");
+            sb.AppendLine($"Last heartbeat OK:  {_service.LastHeartbeatOkAt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "never"}");
+            sb.AppendLine($"Last healthy sync:  {_service.LastSyncOkAt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "never"}");
+            sb.AppendLine($"Pending commands:   {(_service.LastPendingCommandCount < 0 ? "no successful poll yet" : _service.LastPendingCommandCount.ToString())}");
+            sb.AppendLine();
+            sb.AppendLine("Recent agent log (sanitized — the agent never logs tokens or secrets):");
+            foreach (var item in LogList.Items) sb.AppendLine("  " + item);
+            File.WriteAllText(path, sb.ToString());
+
+            DiagResultBox.Visibility = Visibility.Visible;
+            DiagTestResult.Text = "✓ اتصدّر تقرير التشخيص (من غير أي توكن أو أسرار): " + path;
+            try
+            {
+                System.Diagnostics.Process.Start(
+                    new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            }
+            catch { /* opening is best-effort; the file is written either way */ }
+        }
+        catch (Exception ex)
+        {
+            DiagResultBox.Visibility = Visibility.Visible;
+            DiagTestResult.Text = "✗ مقدرناش نصدّر التقرير: " + ex.Message;
+        }
+    }
+
+    // =====================================================================
     // Tray
     // =====================================================================
 
@@ -579,19 +720,25 @@ public partial class MainWindow : Window
         {
             AgentStatus.Connected => "متصل",
             AgentStatus.Offline => "غير متصل",
+            AgentStatus.AuthRejected => "الربط مرفوض — أعيدي الربط",
             AgentStatus.Error => "خطأ — شوفي التفاصيل",
             _ => "جارٍ البدء…",
         };
         StatusDot.Fill = status == AgentStatus.Connected ? Brush("SuccessBrush")
-            : status == AgentStatus.Error ? Brush("DangerBrush") : Brush("WarnBrush");
+            : status is AgentStatus.Error or AgentStatus.AuthRejected ? Brush("DangerBrush")
+            : Brush("WarnBrush");
         LastSeenText.Text = $"آخر مزامنة: {DateTime.Now:HH:mm:ss}";
 
         var connected = status == AgentStatus.Connected;
-        ConnTitle.Text = connected ? "كل حاجة شغّالة" : status == AgentStatus.Error ? "فيه مشكلة في الاتصال" : "مش متصل";
-        ConnTitle.Foreground = connected ? Brush("SuccessBrush") : Brush("WarnBrush");
+        ConnTitle.Text = connected ? "كل حاجة شغّالة"
+            : status == AgentStatus.AuthRejected ? "الربط اترفض من الخادم"
+            : status == AgentStatus.Error ? "فيه مشكلة في الاتصال" : "مش متصل";
+        ConnTitle.Foreground = connected ? Brush("SuccessBrush") : Brush("DangerBrush");
         ConnSub.Text = connected
             ? "الجهاز مربوط باللوحة والأوامر بتوصل تلقائيًا. قفل النافذة بيخفيها في شريط المهام والوكيل يفضل شغّال."
-            : "اتأكدي إن النت شغّال. بنحاول تاني لوحدنا كل شوية.";
+            : status == AgentStatus.AuthRejected
+                ? "التوكن المحفوظ على الجهاز ده الخادم مش عارفه (اتلغى، أو اتعمل على مشروع تاني). روحي الإعدادات ← «فكّ الربط»، وبعدين اربطي الجهاز من جديد. بنهدّي المحاولات تلقائيًا لحد ما تعيدي الربط."
+                : "اتأكدي إن النت شغّال. بنحاول تاني لوحدنا كل شوية.";
 
         ShareBanner.Visibility = _service.IsScreenSharing ? Visibility.Visible : Visibility.Collapsed;
         RefreshPermsUI();

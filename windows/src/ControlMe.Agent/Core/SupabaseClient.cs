@@ -42,6 +42,20 @@ public sealed class SupabaseClient : IDisposable
     private readonly AgentLogger _log;
     private readonly JsonSerializerOptions _json = new() { PropertyNameCaseInsensitive = true };
 
+    /// <summary>Raised whenever the backend rejects this device's token
+    /// with 401 on an authenticated call. A saved token that the backend
+    /// does not recognise (revoked, or issued by a different/again-linked
+    /// project) would otherwise make every cycle fail silently forever;
+    /// AgentService listens to back off and surface a re-pair path instead
+    /// of hammering the endpoint. Carries no token or secret.</summary>
+    public event Action? DeviceTokenRejected;
+
+    /// <summary>The backend host this app is linked to (e.g.
+    /// "abc.supabase.co"), for the Diagnostics screen. No secret — just the
+    /// hostname, so the owner can see which project the agent is talking to
+    /// (the 401 cause is usually a token from a different project).</summary>
+    public string BackendHost => _http.BaseAddress?.Host ?? "—";
+
     /// <summary>Linked = server config present AND a device token saved.</summary>
     public bool IsConfigured =>
         _config.ConfigProblems().Count == 0 && DeviceTokenStore.HasToken;
@@ -77,8 +91,10 @@ public sealed class SupabaseClient : IDisposable
         using var resp = await _http.SendAsync(req, ct);
         if (resp.StatusCode == System.Net.HttpStatusCode.Unauthorized)
         {
-            _log.Error($"{what}: device token rejected (401) — it may have been " +
-                       "revoked in the Dashboard. Paste a current token in the status window.");
+            _log.Error($"{what}: device token rejected (401) — it was revoked, or " +
+                       "it belongs to a different backend than this app is linked to. " +
+                       "Re-pair this device from the Dashboard.");
+            DeviceTokenRejected?.Invoke();
             return null;
         }
         if (!resp.IsSuccessStatusCode)
@@ -146,6 +162,7 @@ public sealed class SupabaseClient : IDisposable
             if (resp.StatusCode == System.Net.HttpStatusCode.Unauthorized)
             {
                 _log.Error($"Ack {commandId}: device token rejected (401).");
+                DeviceTokenRejected?.Invoke();
                 return false;
             }
             if (!resp.IsSuccessStatusCode)

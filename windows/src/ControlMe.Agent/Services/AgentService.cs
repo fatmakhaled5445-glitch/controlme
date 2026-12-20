@@ -6,7 +6,7 @@ using ControlMe.Agent.Core;
 
 namespace ControlMe.Agent.Services;
 
-public enum AgentStatus { Starting, Connected, Offline, Error }
+public enum AgentStatus { Starting, Connected, Offline, Error, AuthRejected }
 
 /// <summary>
 /// Background loop: poll Supabase for pending commands, ack each status
@@ -27,12 +27,50 @@ public sealed class AgentService : IDisposable
     private CancellationTokenSource? _captureCts;
     private Task? _captureLoop;
 
+    // Set within a cycle if any authenticated call came back 401, and the
+    // number of consecutive such cycles — used to back the poll off (so a
+    // dead/foreign token does not create an uncontrolled 401 request loop)
+    // and to drive the AuthRejected status.
+    private volatile bool _sawAuthReject;
+    private int _authRejectStreak;
+
     public event Action<AgentStatus>? StatusChanged;
+
+    /// <summary>Raised once per cycle in which the backend rejected this
+    /// device's token (401). The UI uses it to show a re-pair path.</summary>
+    public event Action? DeviceTokenRejected;
 
     /// Fired after a command actually executed on this device (for the
     /// owner's transparency log in the status window).
     public event Action<string, bool>? CommandExecuted;
     public AgentStatus Status { get; private set; } = AgentStatus.Starting;
+
+    /// <summary>When the backend last confirmed a heartbeat ({ok:true}).
+    /// Null until the first confirmed heartbeat. Used by the Diagnostics
+    /// screen — never set merely because a request was sent.</summary>
+    public DateTimeOffset? LastHeartbeatOkAt { get; private set; }
+
+    /// <summary>When the last fully-healthy sync cycle completed (rules +
+    /// commands + heartbeat all confirmed by the backend).</summary>
+    public DateTimeOffset? LastSyncOkAt { get; private set; }
+
+    /// <summary>Commands the backend returned as still actionable on the
+    /// most recent successful poll (pending/delivered/executing). -1 means
+    /// no successful poll yet this run.</summary>
+    public int LastPendingCommandCount { get; private set; } = -1;
+
+    /// <summary>Run one real heartbeat on demand and report the backend's
+    /// actual answer. True only on an explicit {ok:true} — a sent request
+    /// that was rejected or lost returns false.</summary>
+    public async Task<bool> TestConnectionAsync(CancellationToken ct = default)
+    {
+        if (!_supabase.IsConfigured) return false;
+        _sawAuthReject = false;
+        var ok = await _supabase.HeartbeatAsync(ct);
+        if (ok) LastHeartbeatOkAt = DateTimeOffset.Now;
+        else if (_sawAuthReject) DeviceTokenRejected?.Invoke();
+        return ok;
+    }
 
     public AgentService(SupabaseClient supabase, CommandExecutor executor,
         AppBlocker blocker, AgentLogger log, AgentConfig config, UsageTracker usage)
@@ -43,6 +81,7 @@ public sealed class AgentService : IDisposable
         _log = log;
         _config = config;
         _usage = usage;
+        _supabase.DeviceTokenRejected += () => _sawAuthReject = true;
     }
 
     /// <summary>The usage tracker, so the status window can show the same
@@ -98,6 +137,7 @@ public sealed class AgentService : IDisposable
                 continue;
             }
             warnedNotLinked = false;
+            _sawAuthReject = false;
             try
             {
                 // Connected means the backend actually accepted this
@@ -105,17 +145,35 @@ public sealed class AgentService : IDisposable
                 // exception escaped. A poll returning [] under RLS used
                 // to show Connected while nothing could ever land.
                 var healthy = await SyncOnceAsync(ct);
-                SetStatus(healthy ? AgentStatus.Connected : AgentStatus.Error);
+                if (_sawAuthReject)
+                    SetStatus(AgentStatus.AuthRejected);
+                else
+                    SetStatus(healthy ? AgentStatus.Connected : AgentStatus.Error);
             }
             catch (Exception ex)
             {
                 _log.Error($"Sync cycle failed: {ex.Message}");
-                SetStatus(AgentStatus.Error);
+                SetStatus(_sawAuthReject ? AgentStatus.AuthRejected : AgentStatus.Error);
             }
-            // While the screen is shared, poll fast so REMOTE_INPUT lands
-            // in ~1s instead of waiting out the normal cycle.
-            var delay = _executor.IsScreenSharing ? TimeSpan.FromSeconds(1) : TimeSpan.FromSeconds(_config.PollIntervalSeconds);
-            try { await Task.Delay(delay, ct); }
+
+            // Pace the next cycle. A rejected token (401) would otherwise
+            // make every cycle fail the same way forever, so back off
+            // exponentially (up to 5 min) and tell the UI once per cycle
+            // that the link needs re-pairing. Any good cycle resets this.
+            int delaySeconds;
+            if (_sawAuthReject)
+            {
+                _authRejectStreak = Math.Min(_authRejectStreak + 1, 5);
+                DeviceTokenRejected?.Invoke();
+                delaySeconds = Math.Min(
+                    _config.PollIntervalSeconds * (1 << _authRejectStreak), 300);
+            }
+            else
+            {
+                _authRejectStreak = 0;
+                delaySeconds = _config.PollIntervalSeconds;
+            }
+            try { await Task.Delay(TimeSpan.FromSeconds(delaySeconds), ct); }
             catch (TaskCanceledException) { break; }
         }
     }
@@ -141,6 +199,7 @@ public sealed class AgentService : IDisposable
         if (commands is null) healthy = false;
         else
         {
+            LastPendingCommandCount = commands.Count;
             foreach (var cmd in commands)
             {
                 if (ct.IsCancellationRequested) break;
@@ -205,7 +264,6 @@ public sealed class AgentService : IDisposable
         // never fails the cycle.
         var today = _usage.TodayPayload();
         if (today is not null) await _supabase.UploadUsageAsync(today, ct);
-        _usage.Flush(); // persist locally each cycle: a kill must not roll back today's numbers
         foreach (var day in _usage.PendingFinalPayloads())
         {
             if (await _supabase.UploadUsageAsync(day, ct) &&
@@ -217,6 +275,7 @@ public sealed class AgentService : IDisposable
         // that updated no row means the backend does not recognise this
         // agent — Connected would be a lie.
         if (!await _supabase.HeartbeatAsync(ct)) healthy = false;
+        else LastHeartbeatOkAt = DateTimeOffset.Now;
 
         // 5. While sharing, keep the consented session alive (and the
         // remote-control flag in sync) so a reconnect re-opens it, and make
@@ -227,6 +286,7 @@ public sealed class AgentService : IDisposable
             StartCaptureLoop();
         }
 
+        if (healthy) LastSyncOkAt = DateTimeOffset.Now;
         return healthy;
     }
 
@@ -295,6 +355,19 @@ public sealed class AgentService : IDisposable
         _cts?.Cancel();
         _log.Info("Unlinked: device token removed from this device. " +
                   "Revoke it in the Dashboard too, so a copy cannot be reused.");
+    }
+
+    /// <summary>Clear a rejected token to re-pair, WITHOUT stopping the
+    /// background loop (unlike Unlink). The loop keeps running: with no
+    /// token it idles Offline, and the moment pairing saves a fresh token
+    /// the next cycle links again — no app restart needed.</summary>
+    public void BeginRepair()
+    {
+        DeviceTokenStore.Clear();
+        _authRejectStreak = 0;
+        LastHeartbeatOkAt = null;
+        _log.Info("Re-pairing: cleared the rejected token. The agent will link " +
+                  "again automatically once a new pairing is approved.");
     }
 
     private void SetStatus(AgentStatus status)
