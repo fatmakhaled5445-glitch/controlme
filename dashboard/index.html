@@ -567,6 +567,67 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
         </div>
       </section>
 
+      <!-- Notes (thoughts) + voice dictation -->
+      <section id="page-notes" data-page class="hidden">
+        <div class="page-head">
+          <div><h2>الأفكار</h2><p class="muted">فرّغي اللي في دماغك — اكتبيه أو قوليه بصوتك.</p></div>
+        </div>
+        <div class="card">
+          <form id="noteForm" novalidate>
+            <input type="hidden" id="noteEditId" value="">
+            <input class="input" id="noteTitle" maxlength="120" placeholder="عنوان (اختياري)" aria-label="عنوان الفكرة">
+            <div style="position:relative;margin-top:var(--s2)">
+              <textarea class="input" id="noteBody" rows="4" maxlength="5000"
+                        placeholder="اكتبي فكرتك هنا… أو دوسي المايك وقوليها." aria-label="نص الفكرة"
+                        style="resize:vertical;min-height:96px;padding-inline-start:52px"></textarea>
+              <button class="btn btn-secondary iconbtn" id="noteMicBtn" type="button" data-action="note-mic"
+                      title="إملاء صوتي" aria-label="إملاء صوتي"
+                      style="position:absolute;inset-inline-start:8px;top:8px;width:38px;height:38px;padding:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button>
+            </div>
+            <div class="row" style="gap:var(--s2);margin-top:var(--s2);align-items:center">
+              <span class="muted small" id="noteMicHint"></span>
+              <span class="grow"></span>
+              <button class="btn btn-secondary btn-sm hidden" id="noteCancelBtn" type="button">إلغاء</button>
+              <button class="btn btn-primary" id="noteSaveBtn" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>حفظ الفكرة</button>
+            </div>
+          </form>
+        </div>
+        <div id="noteEmpty" class="card hidden" style="margin-top:var(--s4)"><p class="muted">لسه مفيش أفكار. ابدئي بأول فكرة فوق — بالكتابة أو بصوتك 🎤</p></div>
+        <div id="noteList" style="margin-top:var(--s4)"></div>
+      </section>
+
+      <!-- Sleep tracking (manual log) -->
+      <section id="page-sleep" data-page class="hidden">
+        <div class="page-head">
+          <div><h2>النوم</h2><p class="muted">سجّلي نومك كل يوم وشوفي متوسطك — تسجيل يدوي بسيط.</p></div>
+        </div>
+        <div class="card" id="sleepSummaryCard">
+          <div class="card-head"><div><h3>آخر ٧ ليالي</h3><p class="muted small">متوسط نومك في الأسبوع.</p></div></div>
+          <div id="sleepSummary"><div class="skel"></div></div>
+        </div>
+        <div class="card" style="margin-top:var(--s4)">
+          <div class="card-head"><div><h3>سجّلي ليلة</h3><p class="muted small">نمتِ إمتى وصحيتِ إمتى — هنحسب عدد الساعات لوحدنا.</p></div></div>
+          <form id="sleepForm" novalidate>
+            <div class="grid grid-2" style="gap:var(--s2)">
+              <label class="field"><span>ليلة يوم</span><input class="input" id="sleepDay" type="date" aria-label="يوم الليلة"></label>
+              <label class="field"><span>التقييم (اختياري)</span>
+                <select class="input" id="sleepQuality" aria-label="تقييم النوم">
+                  <option value="">—</option><option value="5">ممتاز 😴</option><option value="4">كويس 🙂</option>
+                  <option value="3">متوسط 😐</option><option value="2">تعبان 😕</option><option value="1">وحش 😣</option>
+                </select>
+              </label>
+              <label class="field"><span>نمتِ الساعة</span><input class="input" id="sleepBed" type="time" value="23:30" aria-label="وقت النوم"></label>
+              <label class="field"><span>صحيتِ الساعة</span><input class="input" id="sleepWake" type="time" value="07:00" aria-label="وقت الاستيقاظ"></label>
+            </div>
+            <input class="input" id="sleepNote" maxlength="200" placeholder="ملاحظة (اختياري)" aria-label="ملاحظة" style="margin-top:var(--s2)">
+            <div class="row" style="margin-top:var(--s3)"><span class="muted small" id="sleepCalc"></span><span class="grow"></span>
+              <button class="btn btn-primary" id="sleepSaveBtn" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>حفظ الليلة</button></div>
+          </form>
+        </div>
+        <div id="sleepEmpty" class="card hidden" style="margin-top:var(--s4)"><p class="muted">لسه مفيش ليالي متسجّلة. سجّلي أول ليلة فوق.</p></div>
+        <div class="card" id="sleepListCard" style="margin-top:var(--s4)"><div id="sleepList"></div></div>
+      </section>
+
       <!-- Activity -->
       <section id="page-activity" data-page class="hidden">
         <div class="page-head">
@@ -777,7 +838,7 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
 
 <script>
 "use strict";
-const APP_VERSION = "2.1.0";
+const APP_VERSION = "2.0.0";
 const SUPABASE_URL = "https://jjkuuxllwidurqenbnix.supabase.co";
 const ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impqa3V1eGxsd2lkdXJxZW5ibml4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NTYyOTUsImV4cCI6MjExMjMzMjI5NX0.J4asOyJfwLhvChoNTOd-rqkUxbGpaFJ0wSRq4o4h4EI";
 
@@ -797,6 +858,9 @@ const nf = new Intl.NumberFormat("ar-EG");
 // ---------------- icons ----------------
 const I = {
   home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>',
+  notes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18a5 5 0 1 1 6 0c-.7.5-1 1-1 2H10c0-1-.3-1.5-1-2z"/><path d="M10 22h4"/></svg>',
+  sleep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
+  mic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>',
   devices:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="14" height="11" rx="2"/><rect x="15" y="8" width="7" height="13" rx="1.5"/><path d="M6 19h6"/></svg>',
   activity:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 8L9 4l-3 8H2"/></svg>',
   settings:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
@@ -1010,7 +1074,7 @@ function leaveApp(){
 document.addEventListener("visibilitychange", () => { if (!document.hidden && session) loadAll(); });
 
 // ---------------- navigation ----------------
-const PAGES = [["home","نظرة عامة",I.home],["devices","الأجهزة",I.devices],["usage","التحليلات",I.chart],["productivity","الإنتاجية",I.tasks],["activity","سجل النشاط",I.activity],["notifications","الإشعارات",I.bell],["settings","الإعدادات",I.settings]];
+const PAGES = [["home","نظرة عامة",I.home],["devices","الأجهزة",I.devices],["usage","التحليلات",I.chart],["productivity","الإنتاجية",I.tasks],["notes","الأفكار",I.notes],["sleep","النوم",I.sleep],["activity","سجل النشاط",I.activity],["notifications","الإشعارات",I.bell],["settings","الإعدادات",I.settings]];
 const navHTML = PAGES.map(([k,l,ic]) => `<button type="button" data-nav="${k}">${ic}<span>${l}</span>${k === "notifications" ? `<span class="navbadge hidden" id="notifBadge" aria-hidden="true"></span>` : ""}</button>`).join("");
 $("sideNav").innerHTML = navHTML; $("mobNav").innerHTML = navHTML;
 document.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => showPage(b.dataset.nav));
@@ -1026,6 +1090,8 @@ function showPage(p){
   if (p === "home") loadHome();
   if (p === "usage") loadUsageHub();
   if (p === "productivity"){ loadTasks(); loadExercises(); }
+  if (p === "notes") loadNotes();
+  if (p === "sleep") loadSleep();
 }
 // Productivity sub-tabs: switch between the tasks panel and the exercise panel.
 function setProdTab(tab){
@@ -1059,6 +1125,12 @@ document.addEventListener("click", (e) => {
     "focus-stop": () => focusStop(d.id),
     "goto-apps": () => setDTab("apps"),
     "usage-all": () => { usageShowAll = !usageShowAll; renderUsage(); },
+    "note-edit": () => editNote(d.id),
+    "note-pin": () => pinNote(d.id),
+    "note-del": () => delNote(d.id),
+    "note-new": () => editNote(null),
+    "note-mic": () => toggleDictation(el),
+    "sleep-del": () => delSleep(d.id),
   };
   if (actions[a]){ e.preventDefault(); actions[a](); }
 });
@@ -2218,6 +2290,168 @@ document.addEventListener("click", (e) => {
   if (!b || currentPage !== "usage") return;
   uhScope = b.dataset.uhscope; window.scrollTo({top:0, behavior:"smooth"}); renderUsageHub();
 });
+
+// ---------------- notes (thoughts) + voice dictation ----------------
+let notes = [];
+async function loadNotes(){
+  const r = await api("/rest/v1/notes?select=*&order=pinned.desc,updated_at.desc");
+  if (r.ok){ notes = r.data || []; renderNotes(); }
+  else setHTML("noteList", `<div class="card"><p class="muted">تعذّر تحميل الأفكار.</p></div>`);
+}
+function renderNotes(){
+  $("noteEmpty").classList.toggle("hidden", notes.length > 0);
+  setHTML("noteList", notes.map(n => `
+    <div class="card" style="margin-top:var(--s3)">
+      <div class="row" style="gap:var(--s2);align-items:flex-start">
+        <div class="grow">
+          ${n.pinned ? `<span class="badge ok" style="margin-bottom:6px">📌 مثبّتة</span><br>` : ""}
+          ${n.title ? `<b>${esc(n.title)}</b>` : ""}
+          <div style="white-space:pre-wrap;word-break:break-word;margin-top:${n.title?"4px":"0"}">${esc(n.body)}</div>
+          <div class="muted small" style="margin-top:6px">${ago(n.updated_at)}</div>
+        </div>
+        <span class="tctl">
+          <button class="iconbtn" type="button" data-action="note-pin" data-id="${esc(n.id)}" title="${n.pinned?"إلغاء التثبيت":"تثبيت"}" aria-label="تثبيت">📌</button>
+          <button class="iconbtn" type="button" data-action="note-edit" data-id="${esc(n.id)}" title="تعديل" aria-label="تعديل">✏️</button>
+          <button class="iconbtn danger" type="button" data-action="note-del" data-id="${esc(n.id)}" title="حذف" aria-label="حذف">${I.trash}</button>
+        </span>
+      </div>
+    </div>`).join(""));
+}
+function resetNoteForm(){ stopDictation(); $("noteEditId").value=""; $("noteTitle").value=""; $("noteBody").value=""; $("noteCancelBtn").classList.add("hidden"); }
+function editNote(id){
+  stopDictation();
+  const n = id ? notes.find(x => x.id === id) : null;
+  $("noteEditId").value = n ? n.id : "";
+  $("noteTitle").value = n ? (n.title||"") : "";
+  $("noteBody").value = n ? (n.body||"") : "";
+  $("noteCancelBtn").classList.toggle("hidden", !n);
+  window.scrollTo({top:0, behavior:"smooth"}); $("noteBody").focus();
+}
+$("noteForm").onsubmit = async (e) => { e.preventDefault(); await saveNote(); };
+$("noteCancelBtn").onclick = () => resetNoteForm();
+async function saveNote(){
+  const title = $("noteTitle").value.trim(), body = $("noteBody").value.trim();
+  if (!title && !body){ toast("اكتبي فكرة الأول.", "bad"); return; }
+  const id = $("noteEditId").value;
+  if (id){
+    const r = await api(`/rest/v1/notes?id=eq.${enc(id)}`, {method:"PATCH", body:{title, body}, prefer:"return=representation"});
+    if (r.ok && r.data?.[0]){ const i = notes.findIndex(x=>x.id===id); if (i>=0) notes[i] = r.data[0]; resetNoteForm(); loadNotes(); toast("اتعدّلت الفكرة ✓", "ok"); }
+    else toast("تعذّر حفظ التعديل.", "bad");
+  } else {
+    const r = await api("/rest/v1/notes", {method:"POST", body:{owner_id: session.user.id, title, body}, prefer:"return=representation"});
+    if (r.ok && r.data?.[0]){ notes.unshift(r.data[0]); resetNoteForm(); renderNotes(); toast("اتحفظت الفكرة ✓", "ok"); }
+    else toast("تعذّر حفظ الفكرة.", "bad");
+  }
+}
+async function pinNote(id){
+  const n = notes.find(x=>x.id===id); if(!n) return;
+  const pinned = !n.pinned; n.pinned = pinned; renderNotes();
+  const r = await api(`/rest/v1/notes?id=eq.${enc(id)}`, {method:"PATCH", body:{pinned}});
+  if (!r.ok){ n.pinned = !pinned; renderNotes(); toast("تعذّر التحديث.", "bad"); }
+  else loadNotes();
+}
+function delNote(id){
+  const n = notes.find(x=>x.id===id); if(!n) return;
+  confirmModal("حذف الفكرة", "هتتحذف الفكرة دي خالص.", "حذف", async () => {
+    const r = await api(`/rest/v1/notes?id=eq.${enc(id)}`, {method:"DELETE"});
+    if (r.ok){ notes = notes.filter(x=>x.id!==id); renderNotes(); } else toast("تعذّر الحذف.", "bad");
+  });
+}
+
+// Voice dictation via the browser's Web Speech API (works in Chrome; Arabic
+// ar-EG). Honest: this uses the browser/OS speech service — needs internet
+// and a mic permission; no audio is sent to our backend.
+let recog = null, recogOn = false;
+function setMicHint(t){ const h = $("noteMicHint"); if (h) h.textContent = t; }
+function dictationSupported(){ return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+function stopDictation(){
+  recogOn = false;
+  if (recog){ try { recog.onend = null; recog.stop(); } catch {} recog = null; }
+  const b = $("noteMicBtn"); if (b) b.classList.remove("danger");
+  setMicHint("");
+}
+function toggleDictation(btn){
+  if (recogOn){ stopDictation(); return; }
+  if (!dictationSupported()){ toast("الإملاء الصوتي مش مدعوم في المتصفح ده — جرّبي جوجل كروم.", "bad"); return; }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  recog = new SR(); recog.lang = "ar-EG"; recog.interimResults = true; recog.continuous = true;
+  const ta = $("noteBody"); const base = ta.value ? ta.value.replace(/\s+$/,"") + " " : "";
+  let finalText = "";
+  recog.onresult = (e) => {
+    let interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++){
+      const t = e.results[i][0].transcript;
+      if (e.results[i].isFinal) finalText += t + " "; else interim += t;
+    }
+    ta.value = base + finalText + interim;
+  };
+  recog.onerror = (e) => {
+    setMicHint(e.error === "not-allowed" || e.error === "service-not-allowed"
+      ? "الميكروفون مش مسموح — فعّليه من إعدادات المتصفح للموقع ده."
+      : (e.error === "no-speech" ? "مسمعتش صوت — جرّبي تاني." : "حصلت مشكلة في الإملاء."));
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") stopDictation();
+  };
+  recog.onend = () => { if (recogOn){ try { recog.start(); } catch {} } }; // keep listening until stopped
+  try { recog.start(); recogOn = true; (btn || $("noteMicBtn")).classList.add("danger"); setMicHint("🎙️ بسمعك… اتكلمي. دوسي المايك تاني للإيقاف."); }
+  catch { setMicHint("مقدرش أبدأ الإملاء."); recogOn = false; }
+}
+
+// ---------------- sleep (manual nightly log) ----------------
+let sleeps = [];
+function sleepMinutes(bed, wake){
+  if (!bed || !wake) return 0;
+  const [bh,bm] = bed.split(":").map(Number), [wh,wm] = wake.split(":").map(Number);
+  let mins = (wh*60+wm) - (bh*60+bm); if (mins <= 0) mins += 1440; return mins;
+}
+const sleepHrs = (mins) => `${nf.format(Math.floor(mins/60))} س ${nf.format(mins%60)} د`;
+function renderSleepCalc(){ const m = sleepMinutes($("sleepBed").value, $("sleepWake").value); $("sleepCalc").textContent = m ? `≈ ${sleepHrs(m)}` : ""; }
+async function loadSleep(){
+  if (!$("sleepDay").value) $("sleepDay").value = dayStr(-1);
+  renderSleepCalc();
+  const r = await api("/rest/v1/sleep_logs?select=*&order=day.desc&limit=60");
+  if (r.ok){ sleeps = r.data || []; renderSleep(); }
+  else setHTML("sleepList", `<p class="muted">تعذّر تحميل سجل النوم.</p>`);
+}
+function renderSleep(){
+  const last7 = sleeps.slice(0,7).filter(s => s.minutes > 0);
+  if (last7.length){
+    const avg = Math.round(last7.reduce((a,s) => a + s.minutes, 0) / last7.length);
+    setHTML("sleepSummary", `<div class="row" style="gap:var(--s5);flex-wrap:wrap">
+      <div><div class="muted small">متوسط النوم</div><div style="font-size:28px;font-weight:800;color:var(--acc)">${sleepHrs(avg)}</div></div>
+      <div><div class="muted small">عدد الليالي</div><div style="font-size:28px;font-weight:800">${nf.format(last7.length)}</div></div>
+    </div>`);
+  } else setHTML("sleepSummary", `<p class="muted">سجّلي ليلة أو أكتر وهيظهر متوسطك هنا.</p>`);
+  $("sleepEmpty").classList.toggle("hidden", sleeps.length > 0);
+  $("sleepListCard").classList.toggle("hidden", sleeps.length === 0);
+  const qLabel = {5:"ممتاز 😴",4:"كويس 🙂",3:"متوسط 😐",2:"تعبان 😕",1:"وحش 😣"};
+  const dayName = (d) => { try { return new Date(d+"T12:00:00").toLocaleDateString("ar-EG",{weekday:"long",day:"numeric",month:"short"}); } catch { return d; } };
+  setHTML("sleepList", sleeps.map(s => `<div class="trow">
+    <span class="grow"><b>${dayName(s.day)}</b>${s.note?`<div class="muted small">${esc(s.note)}</div>`:""}</span>
+    <span class="muted small">${s.minutes?sleepHrs(s.minutes):"—"}${s.quality?` · ${qLabel[s.quality]||""}`:""}</span>
+    <button class="iconbtn danger" type="button" data-action="sleep-del" data-id="${esc(s.id)}" title="حذف" aria-label="حذف">${I.trash}</button>
+  </div>`).join(""));
+}
+$("sleepForm").onsubmit = async (e) => { e.preventDefault(); await saveSleep(); };
+["sleepBed","sleepWake"].forEach(id => $(id).addEventListener("input", renderSleepCalc));
+async function saveSleep(){
+  const day = $("sleepDay").value; if (!day){ toast("اختاري يوم.", "bad"); return; }
+  const bed = $("sleepBed").value, wake = $("sleepWake").value;
+  const minutes = sleepMinutes(bed, wake);
+  const q = $("sleepQuality").value, note = $("sleepNote").value.trim();
+  let bedtime = null, wake_at = null;
+  try { if (bed) bedtime = new Date(`${day}T${bed}:00`).toISOString(); } catch {}
+  try { if (wake){ const w = new Date(`${day}T${wake}:00`); if (bed && wake <= bed) w.setDate(w.getDate()+1); wake_at = w.toISOString(); } } catch {}
+  const body = {owner_id: session.user.id, day, minutes, quality: q?Number(q):null, note, bedtime, wake_at};
+  const r = await api("/rest/v1/sleep_logs?on_conflict=owner_id,day", {method:"POST", body, prefer:"resolution=merge-duplicates,return=representation"});
+  if (r.ok){ $("sleepNote").value = ""; loadSleep(); toast("اتسجّلت الليلة ✓", "ok"); }
+  else toast("تعذّر الحفظ: " + errText(r), "bad");
+}
+function delSleep(id){
+  confirmModal("حذف الليلة", "هتتحذف الليلة دي من السجل.", "حذف", async () => {
+    const r = await api(`/rest/v1/sleep_logs?id=eq.${enc(id)}`, {method:"DELETE"});
+    if (r.ok){ sleeps = sleeps.filter(x => x.id !== id); renderSleep(); } else toast("تعذّر الحذف.", "bad");
+  });
+}
 
 // ---------------- tasks ----------------
 let tasks = [];

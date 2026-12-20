@@ -57,7 +57,7 @@ function freshState() {
       { packageName: "com.google.android.gm", label: "Gmail" }, { packageName: "com.evil", label: XSS }, { packageName: "com.whatsapp", label: "WhatsApp" },
     ],
     activity: [{ id: "a1", action: "command.success", device_id: "d1", details: { type: "PING" }, created_at: iso(NOW - 1e5) }, { id: "a2", action: "device_paired", device_id: "d2", details: {}, created_at: iso(NOW - 2e5) }],
-    tasks: [], exercises: [], exLogs: [],
+    tasks: [], exercises: [], exLogs: [], notes: [], sleeps: [],
     screen: { sharing: false, remote_input: false, jpeg: null },
     posted: [], refreshFails: false, n: 0,
   };
@@ -117,6 +117,17 @@ function handle(method, url, body, auth) {
     let rows = S.exLogs; const pk = q.get("period_key");
     if (pk && pk.startsWith("in.")) { const keys = pk.slice(3).replace(/^\(|\)$/g, "").split(",").map((k) => decodeURIComponent(k)); rows = rows.filter((x) => keys.includes(x.period_key)); }
     return [200, rows];
+  }
+  if (p === "/rest/v1/notes") {
+    if (method === "POST") { const n = { id: "nt" + ++S.n, title: "", body: "", pinned: false, created_at: iso(Date.now()), updated_at: iso(Date.now()), ...body }; S.notes.unshift(n); S.posted.push(["note", body]); return [201, [n]]; }
+    if (method === "PATCH") { const n = S.notes.find((x) => x.id === eqv("id")); if (n) Object.assign(n, body, { updated_at: iso(Date.now()) }); return [200, n ? [n] : []]; }
+    if (method === "DELETE") { S.notes = S.notes.filter((x) => x.id !== eqv("id")); return [204, null]; }
+    return [200, [...S.notes].sort((a, b) => (b.pinned - a.pinned) || (b.updated_at > a.updated_at ? 1 : -1))];
+  }
+  if (p === "/rest/v1/sleep_logs") {
+    if (method === "POST") { S.sleeps = S.sleeps.filter((x) => x.day !== body.day); const s = { id: "sl" + ++S.n, created_at: iso(Date.now()), updated_at: iso(Date.now()), ...body }; S.sleeps.push(s); S.posted.push(["sleep", body]); return [201, [s]]; }
+    if (method === "DELETE") { S.sleeps = S.sleeps.filter((x) => x.id !== eqv("id")); return [204, null]; }
+    return [200, [...S.sleeps].sort((a, b) => (b.day > a.day ? 1 : -1))];
   }
   if (p === "/rest/v1/activity_logs") return [200, S.activity.filter((a) => !q.get("device_id") || a.device_id === eqv("device_id"))];
   const fn = p.replace("/functions/v1/command-engine", "");
@@ -543,11 +554,41 @@ await scenario("mobile layout: bottom nav, no horizontal overflow", async (page)
   await page.screenshot({ path: path.join(SHOTS, "12-usage-mobile.png"), fullPage: true });
 }, { viewport: { width: 390, height: 844 }, ctx: { isMobile: true, hasTouch: true } });
 
+await scenario("notes + sleep: add a thought, voice button degrades gracefully, log a night, summary", async (page) => {
+  await login(page);
+  // --- Notes ---
+  await page.click("[data-nav=notes]");
+  await page.waitForSelector("#page-notes:not(.hidden)");
+  await page.fill("#noteTitle", "خطة بكرة");
+  await page.fill("#noteBody", "أخلّص التقرير وأتمشى نص ساعة");
+  await page.click("#noteSaveBtn");
+  await page.waitForFunction(() => /خطة بكرة/.test(document.querySelector("#noteList").textContent));
+  assert.equal(await page.inputValue("#noteBody"), "", "composer clears after save");
+  // Voice: force the no-support path and assert it degrades without crashing.
+  await page.evaluate(() => { try { delete window.SpeechRecognition; } catch {} try { delete window.webkitSpeechRecognition; } catch {} Object.defineProperty(window, "SpeechRecognition", { value: undefined, configurable: true }); Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined, configurable: true }); });
+  await page.click("#noteMicBtn");
+  await toastHas(page, /مش مدعوم|كروم/);
+  await page.screenshot({ path: path.join(SHOTS, "16-notes.png"), fullPage: true });
+  // pin round-trips
+  await page.click("[data-action=note-pin]");
+  await page.waitForFunction(() => /مثبّتة/.test(document.querySelector("#noteList").textContent));
+  // --- Sleep ---
+  await page.click("[data-nav=sleep]");
+  await page.waitForSelector("#page-sleep:not(.hidden)");
+  await page.fill("#sleepBed", "23:00");
+  await page.fill("#sleepWake", "06:30");
+  await page.waitForFunction(() => /س/.test(document.querySelector("#sleepCalc").textContent));
+  await page.click("#sleepSaveBtn");
+  await page.waitForFunction(() => !document.querySelector("#sleepListCard").classList.contains("hidden"));
+  assert.match(await page.textContent("#sleepSummary"), /متوسط النوم/);
+  await page.screenshot({ path: path.join(SHOTS, "17-sleep.png"), fullPage: true });
+});
+
 for (const w of [360, 430, 768]) {
   await scenario(`responsive: no horizontal overflow at ${w}px across every page`, async (page) => {
     await login(page);
     await page.waitForFunction(() => /Chrome/.test(document.querySelector("#homeTop").textContent));
-    for (const p of ["home", "devices", "usage", "productivity", "activity", "notifications", "settings"]) {
+    for (const p of ["home", "devices", "usage", "productivity", "notes", "sleep", "activity", "notifications", "settings"]) {
       await page.evaluate((x) => showPage(x), p);
       const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       assert.ok(ov <= 1, `${p} overflows by ${ov}px at ${w}px`);
