@@ -1,7 +1,7 @@
 // ControlMe dashboard service worker: caches the app shell so the
 // installed PWA opens instantly; API calls always go to the network
 // (device state must never come from a stale cache).
-const CACHE = "mahameho-shell-v6";
+const CACHE = "mahameho-shell-v8";
 const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/avatar.png", "/favicon.png", "/apple-touch-icon.png", "/download-qr.png"];
 
 self.addEventListener("install", (e) => {
