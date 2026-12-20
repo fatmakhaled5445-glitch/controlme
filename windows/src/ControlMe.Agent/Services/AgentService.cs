@@ -52,6 +52,19 @@ public sealed class AgentService : IDisposable
     /// <summary>True while a screen-share session is running.</summary>
     public bool IsScreenSharing => _executor.IsScreenSharing;
 
+    /// <summary>True while remote mouse/keyboard input is permitted for the
+    /// live session (device-side consent).</summary>
+    public bool IsRemoteInputOn => _executor.RemoteInputConsentEnabled;
+
+    /// <summary>The app rules currently enforced on this device (source of
+    /// truth is the dashboard; this is the synced local copy). Used by the
+    /// Focus and Applications sections.</summary>
+    public IReadOnlyList<AppRule> Rules => _blocker.Rules;
+
+    /// <summary>Whether a given executable (e.g. "chrome.exe") is blocked
+    /// right now by the synced rules.</summary>
+    public bool IsAppBlocked(string executable) => _blocker.IsBlocked(executable);
+
     public Task StartAsync()
     {
         _cts = new CancellationTokenSource();
@@ -99,10 +112,7 @@ public sealed class AgentService : IDisposable
                 _log.Error($"Sync cycle failed: {ex.Message}");
                 SetStatus(AgentStatus.Error);
             }
-            // While the screen is shared, poll fast so REMOTE_INPUT lands
-            // in ~1s instead of waiting out the normal cycle.
-            var delay = _executor.IsScreenSharing ? TimeSpan.FromSeconds(1) : TimeSpan.FromSeconds(_config.PollIntervalSeconds);
-            try { await Task.Delay(delay, ct); }
+            try { await Task.Delay(TimeSpan.FromSeconds(_config.PollIntervalSeconds), ct); }
             catch (TaskCanceledException) { break; }
         }
     }
@@ -192,7 +202,6 @@ public sealed class AgentService : IDisposable
         // never fails the cycle.
         var today = _usage.TodayPayload();
         if (today is not null) await _supabase.UploadUsageAsync(today, ct);
-        _usage.Flush(); // persist locally each cycle: a kill must not roll back today's numbers
         foreach (var day in _usage.PendingFinalPayloads())
         {
             if (await _supabase.UploadUsageAsync(day, ct) &&

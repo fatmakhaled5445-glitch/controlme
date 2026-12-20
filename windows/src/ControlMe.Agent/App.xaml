@@ -3,24 +3,17 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!-- No StartupUri: Program.Main creates MainWindow with the wired
        services (it has no parameterless constructor, so StartupUri
-       could never instantiate it) and assigns it to app.MainWindow. -->
+       could never instantiate it) and assigns it to app.MainWindow.
+
+       MergedDictionaries[0] is the COLOR theme (Bright Fire / Dark Neon) and
+       is the only one App.ApplyTheme swaps. [1] is the shared control styles
+       (theme-agnostic, DynamicResource colors) and never changes. -->
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="Themes/Light.xaml" />
+        <ResourceDictionary Source="Themes/Controls.xaml" />
       </ResourceDictionary.MergedDictionaries>
-      <Style TargetType="Button">
-        <Setter Property="Padding" Value="14,8" />
-        <Setter Property="Margin" Value="0,0,8,0" />
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="Foreground" Value="White" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Cursor" Value="Hand" />
-      </Style>
-      <Style TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="Segoe UI" />
-        <Setter Property="FontSize" Value="13" />
-      </Style>
     </ResourceDictionary>
   </Application.Resources>
 </Application>

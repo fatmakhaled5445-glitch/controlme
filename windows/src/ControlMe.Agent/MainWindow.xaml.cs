@@ -1,5 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -7,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ControlMe.Agent.Core;
@@ -17,12 +19,13 @@ using QRCoder;
 namespace ControlMe.Agent;
 
 /// <summary>
-/// Status window for the managed device (Arabic, RTL, tabs).
-/// Pairing: shows a 6-digit code + QR; linking completes only after the
-/// device owner clicks "موافقة" here, and the server then delivers the
-/// device token once (never typed by hand; a paste fallback stays under
-/// "متقدم"). Closing the window minimises to the tray — the agent keeps
-/// running and its tray icon stays visible.
+/// Mahameho 2.0 managed-device window (Arabic, RTL). A sidebar-navigated,
+/// Windows-11-style shell with seven sections (Home, Usage, Applications,
+/// Focus, Activity, Permissions, Settings) over the Bright Fire × Dark Neon
+/// identity. All behaviour is real and wired to the running AgentService —
+/// nothing here is a mock. Until the device is paired, the Link view is
+/// shown instead of the shell. Closing the window minimises to the tray;
+/// the agent keeps running.
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -30,12 +33,18 @@ public partial class MainWindow : Window
     private readonly SupabaseClient _supabase;
     private readonly AgentConfig _config;
     private readonly AgentLogger _logger;
-    private readonly ObservableCollection<InstalledAppView> _apps = new();
+
+    private readonly List<InstalledAppView> _appsAll = new();
+    private readonly ObservableCollection<InstalledAppView> _appsView = new();
+
     private System.Windows.Forms.NotifyIcon? _tray;
     private bool _reallyClose;
+    private bool _navReady;
+    private string _currentPage = "home";
 
     private SupabaseClient.PairStartResult? _pair;
     private CancellationTokenSource? _pairCts;
+    private readonly DispatcherTimer _uiTimer;
 
     public MainWindow(AgentService service, SupabaseClient supabase, AgentConfig config, AgentLogger logger)
     {
@@ -45,47 +54,135 @@ public partial class MainWindow : Window
         _config = config;
         _logger = logger;
 
-        AppsList.ItemsSource = _apps;
+        AppsList.ItemsSource = _appsView;
+
         _togglesLoading = true;
         ScreenShareToggle.IsChecked = _config.ScreenShareEnabled;
         RemoteInputToggle.IsChecked = _config.RemoteInputEnabled;
         StartupToggle.IsChecked = IsStartupEnabled();
         _togglesLoading = false;
-        // Reflect the saved consent into the running service, so a checkbox
-        // that shows "on" is actually "on" in the executor too.
         _service.SetScreenShareConsent(ScreenShareToggle.IsChecked == true);
         _service.SetRemoteInputConsent(RemoteInputToggle.IsChecked == true);
+
         VersionText.Text = "v" + (System.Reflection.Assembly.GetExecutingAssembly()
                                     .GetName().Version?.ToString() ?? "?");
+        UpdateThemeToggleGlyph();
 
         _logger.LineLogged += line => Dispatcher.Invoke(() =>
         {
             LogList.Items.Add(line);
             if (LogList.Items.Count > 300) LogList.Items.RemoveAt(0);
-            LogList.ScrollIntoView(LogList.Items[^1]);
+            if (LogList.Items.Count > 0) LogList.ScrollIntoView(LogList.Items[^1]);
         });
         _service.StatusChanged += s => Dispatcher.Invoke(() => SetStatus(s));
         _service.CommandExecuted += (type, ok) => Dispatcher.Invoke(() => AddCmdLog(type, ok));
 
         SetupTray();
         RefreshLinkPanels();
+
         Loaded += async (_, _) =>
         {
+            _navReady = true;
             if (DeviceTokenStore.HasToken) await RefreshAppsAsync();
             else await StartPairingAsync();
             await CheckForUpdateAsync();
-            RenderUsage();
+            RenderLive();
         };
 
-        // Keep the home "today" and usage tab fresh, like the dashboard.
+        // Keep live cards fresh, like the dashboard.
         _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        _uiTimer.Tick += (_, _) => RenderUsage();
+        _uiTimer.Tick += (_, _) => RenderLive();
         _uiTimer.Start();
     }
 
-    private readonly DispatcherTimer _uiTimer;
+    // =====================================================================
+    // Navigation
+    // =====================================================================
 
-    private void GotoUsage_Click(object sender, RoutedEventArgs e) => Tabs.SelectedIndex = 1;
+    private static readonly Dictionary<string, (string Title, string Sub)> PageMeta = new()
+    {
+        ["home"]     = ("نظرة عامة", "حالة الجهاز وملخّص اليوم"),
+        ["usage"]    = ("التحليلات", "وقت الكمبيوتر والبرامج بالتفصيل"),
+        ["apps"]     = ("البرامج", "البرامج المثبتة وحالتها"),
+        ["focus"]    = ("التركيز", "جلسات التركيز والحظر المفعّل"),
+        ["activity"] = ("سجل النشاط", "الأوامر والأحداث على الجهاز"),
+        ["perms"]    = ("الأذونات", "مشاركة الشاشة والتحكم عن بُعد"),
+        ["settings"] = ("الإعدادات", "المظهر والتفضيلات والحساب"),
+    };
+
+    private void Nav_Checked(object sender, RoutedEventArgs e)
+    {
+        if (!_navReady) return;
+        var rb = (RadioButton)sender;
+        var page =
+            rb == NavHome ? "home" :
+            rb == NavUsage ? "usage" :
+            rb == NavApps ? "apps" :
+            rb == NavFocus ? "focus" :
+            rb == NavActivity ? "activity" :
+            rb == NavPerms ? "perms" : "settings";
+        ShowPage(page);
+    }
+
+    private void ShowPage(string page)
+    {
+        _currentPage = page;
+        PageHome.Visibility = Visibility.Collapsed;
+        PageUsage.Visibility = Visibility.Collapsed;
+        PageApps.Visibility = Visibility.Collapsed;
+        PageFocus.Visibility = Visibility.Collapsed;
+        PageActivity.Visibility = Visibility.Collapsed;
+        PagePerms.Visibility = Visibility.Collapsed;
+        PageSettings.Visibility = Visibility.Collapsed;
+
+        var view = page switch
+        {
+            "home" => (FrameworkElement)PageHome,
+            "usage" => PageUsage,
+            "apps" => PageApps,
+            "focus" => PageFocus,
+            "activity" => PageActivity,
+            "perms" => PagePerms,
+            _ => PageSettings,
+        };
+        view.Visibility = Visibility.Visible;
+
+        if (PageMeta.TryGetValue(page, out var meta))
+        {
+            PageTitleText.Text = meta.Title;
+            PageSubText.Text = meta.Sub;
+        }
+
+        // Fill the page we are opening.
+        switch (page)
+        {
+            case "home": RenderHome(); break;
+            case "usage": RenderUsage(); break;
+            case "apps": RebuildAppsView(); break;
+            case "focus": RenderFocus(); break;
+            case "perms": RefreshPermsUI(); break;
+        }
+
+        // Gentle fade-in.
+        view.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0, 1, new Duration(TimeSpan.FromMilliseconds(170))));
+    }
+
+    // =====================================================================
+    // Live rendering (timer + status changes)
+    // =====================================================================
+
+    private void RenderLive()
+    {
+        if (!DeviceTokenStore.HasToken) return;
+        switch (_currentPage)
+        {
+            case "home": RenderHome(); break;
+            case "usage": RenderUsage(); break;
+            case "focus": RenderFocus(); break;
+            case "perms": RefreshPermsUI(); break;
+        }
+    }
 
     private static string FmtDur(long sec)
     {
@@ -95,22 +192,42 @@ public partial class MainWindow : Window
         return $"{m} د";
     }
 
-    /// <summary>Paint the home "today" card and the usage tab from the
-    /// local usage tracker (the same numbers uploaded to the dashboard).</summary>
+    private void RenderHome()
+    {
+        var u = _service.Usage;
+        var today = u.TodayKey();
+        HomeTotalText.Text = FmtDur(u.TotalSeconds(today));
+        HomeUnlocksText.Text = u.UnlocksFor(today).ToString();
+        HomeBlockedText.Text = u.BlockedTotalFor(today).ToString();
+
+        HomeTopPanel.Children.Clear();
+        var top = u.TopApps(today, 4);
+        if (top.Count == 0)
+            HomeTopPanel.Children.Add(new TextBlock
+            {
+                Text = "لسه مافيش استخدام متسجّل النهارده.",
+                Foreground = Brush("MutedBrush"),
+                FontSize = 12.5,
+            });
+        else
+        {
+            var max = Math.Max(1, top.Max(a => a.Seconds));
+            foreach (var (_, label, seconds) in top)
+                HomeTopPanel.Children.Add(AppBarRow(label, seconds, max, "GradPinkOrange"));
+        }
+    }
+
     private void RenderUsage()
     {
-        if (!DeviceTokenStore.HasToken) return;
         var u = _service.Usage;
         var today = u.TodayKey();
         var total = u.TotalSeconds(today);
 
-        HomeTotalText.Text = FmtDur(total);
-        HomeTopPanel.Children.Clear();
-        foreach (var (key, label, seconds) in u.TopApps(today, 3))
-            HomeTopPanel.Children.Add(AppLine(label, seconds));
-
-        // Usage tab
         UsageTotalText.Text = FmtDur(total);
+        UsageUnlocksText.Text = u.UnlocksFor(today).ToString();
+        UsageOpensText.Text = u.OpensTotalFor(today).ToString();
+
+        // 7-day bars
         var week = u.LastDays(7);
         var weekMax = Math.Max(1, week.Max(d => d.Seconds));
         UsageWeekPanel.Children.Clear();
@@ -118,95 +235,199 @@ public partial class MainWindow : Window
         foreach (var (day, seconds) in week)
         {
             var dow = DateTime.TryParse(day, out var dt) ? wd[(int)dt.DayOfWeek] : "";
-            UsageWeekPanel.Children.Add(WeekBar(dow, seconds, weekMax, day == today));
+            UsageWeekPanel.Children.Add(ColumnBar(dow, seconds, weekMax, day == today, 30, 104, FmtDur(seconds)));
         }
 
+        // 24-hour histogram
+        var hourly = u.HourlyFor(today);
+        var hourMax = Math.Max(1, hourly.Max());
+        UsageHourPanel.Children.Clear();
+        for (var hr = 0; hr < 24; hr++)
+        {
+            var label = (hr % 6 == 0) ? hr.ToString("00") : "";
+            UsageHourPanel.Children.Add(ColumnBar(label, hourly[hr], hourMax, false, 11, 78, $"{hr:00}:00 — {FmtDur(hourly[hr])}"));
+        }
+
+        // Top apps
         UsageTopPanel.Children.Clear();
         var top = u.TopApps(today, 8);
         var topMax = top.Count > 0 ? Math.Max(1, top.Max(a => a.Seconds)) : 1;
-        foreach (var (key, label, seconds) in top)
-            UsageTopPanel.Children.Add(AppBarRow(label, seconds, topMax));
+        foreach (var (_, label, seconds) in top)
+            UsageTopPanel.Children.Add(AppBarRow(label, seconds, topMax, "GradPurpleBlue"));
 
         var anyData = total > 0 || week.Any(d => d.Seconds > 0);
         UsageEmpty.Visibility = anyData ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private static StackPanel AppLine(string label, long seconds)
+    private void RenderFocus()
     {
-        var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
-        var dur = new TextBlock { Text = FmtDur(seconds), Foreground = Brush("MutedBrush") };
+        FocusActivePanel.Children.Clear();
+        FocusSchedPanel.Children.Clear();
+        var rules = _service.Rules;
+        var activeCount = 0;
+        var schedCount = 0;
+
+        foreach (var r in rules)
+        {
+            if (!r.Blocked) continue;
+            var name = !string.IsNullOrWhiteSpace(r.DisplayName) ? r.DisplayName : r.Executable;
+            if (string.IsNullOrWhiteSpace(name)) continue;
+
+            if (r.IsActiveNow)
+            {
+                string sub;
+                if (r.BlockedUntil is { } until)
+                {
+                    var left = until - DateTimeOffset.Now;
+                    sub = left > TimeSpan.Zero
+                        ? $"قفل مؤقت — باقي {FmtDur((long)left.TotalSeconds)}"
+                        : "محظور الآن";
+                }
+                else sub = "محظور الآن";
+                FocusActivePanel.Children.Add(FocusRow(name, sub, true));
+                activeCount++;
+            }
+            else if (r.BlockedUntil is not null || r.ActiveDays is not null ||
+                     r.AllowedFrom is not null || r.AllowedUntil is not null)
+            {
+                FocusSchedPanel.Children.Add(FocusRow(name, ScheduleText(r), false));
+                schedCount++;
+            }
+        }
+
+        FocusActiveHead.Visibility = activeCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FocusSchedHead.Visibility = schedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FocusEmpty.Visibility = (activeCount + schedCount) == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static string ScheduleText(AppRule r)
+    {
+        if (r.ActiveDays is { Count: > 0 })
+        {
+            string[] iso = { "", "اتنين", "تلات", "أربع", "خميس", "جمعة", "سبت", "أحد" };
+            var days = string.Join("، ", r.ActiveDays.OrderBy(d => d).Select(d => iso[d]));
+            return $"محظور حسب جدول من اللوحة — أيام: {days}";
+        }
+        return "محظور حسب جدول من لوحة التحكم";
+    }
+
+    private void RefreshPermsUI()
+    {
+        var sharing = _service.IsScreenSharing;
+        PermActiveBanner.Visibility = sharing ? Visibility.Visible : Visibility.Collapsed;
+        PermActiveText.Text = _service.IsRemoteInputOn
+            ? "جلسة نشطة — مشاركة شاشة + تحكم بالماوس والكيبورد"
+            : "جلسة مشاركة شاشة نشطة";
+    }
+
+    // ---- chart primitives (gradient-filled, theme-aware) ----
+
+    private static StackPanel AppBarRow(string label, long seconds, long max, string gradKey)
+    {
+        var holder = new StackPanel { Margin = new Thickness(0, 6, 0, 6) };
+        var head = new DockPanel();
+        var dur = new TextBlock { Text = FmtDur(seconds), Foreground = Brush("MutedBrush"), FontWeight = FontWeights.SemiBold, FontSize = 12.5 };
         DockPanel.SetDock(dur, Dock.Left);
-        row.Children.Add(dur);
-        row.Children.Add(new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis });
-        var holder = new StackPanel();
-        holder.Children.Add(row);
+        head.Children.Add(dur);
+        head.Children.Add(new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Brush("TextBrush") });
+        holder.Children.Add(head);
+
+        var track = new Border
+        {
+            Height = 9, CornerRadius = new CornerRadius(5),
+            Background = Brush("SurfaceMutedBrush"), Margin = new Thickness(0, 6, 0, 0),
+        };
+        var grid = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(1, seconds), GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0, max - seconds), GridUnitType.Star) });
+        var fill = new Border { Height = 9, CornerRadius = new CornerRadius(5), Background = BrushOf(gradKey) };
+        Grid.SetColumn(fill, 0);
+        grid.Children.Add(fill);
+        holder.Children.Remove(track);
+        holder.Children.Add(grid);
         return holder;
     }
 
-    private static Grid WeekBar(string label, long seconds, long max, bool highlight)
+    private static Grid ColumnBar(string label, long value, long max, bool highlight,
+                                  double width, double maxHeight, string tip)
     {
-        var g = new Grid { Width = 40, Margin = new Thickness(3, 0, 3, 0) };
+        var g = new Grid { Width = width, Margin = new Thickness(3, 0, 3, 0) };
         g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var barArea = new Grid { Height = 92, VerticalAlignment = VerticalAlignment.Bottom };
+        var area = new Grid { VerticalAlignment = VerticalAlignment.Bottom };
         var bar = new Border
         {
-            Width = 22,
-            Height = Math.Max(4, (double)seconds / max * 88),
+            Width = Math.Max(8, width - 10),
+            Height = Math.Max(4, (double)value / max * maxHeight),
             VerticalAlignment = VerticalAlignment.Bottom,
-            CornerRadius = new CornerRadius(5),
-            Background = highlight ? Brush("AccentBrush") : Brush("SurfaceMutedBrush"),
-            ToolTip = FmtDur(seconds),
+            CornerRadius = new CornerRadius(6),
+            Background = highlight ? BrushOf("GradPinkOrange") : Brush("SurfaceMutedBrush"),
+            ToolTip = tip,
         };
-        barArea.Children.Add(bar);
-        Grid.SetRow(barArea, 0);
-        g.Children.Add(barArea);
+        area.Children.Add(bar);
+        Grid.SetRow(area, 0);
+        g.Children.Add(area);
         var lbl = new TextBlock
         {
-            Text = label, FontSize = 11, Foreground = Brush("MutedBrush"),
-            HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0),
+            Text = label, FontSize = 10.5, Foreground = Brush("MutedBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 5, 0, 0),
         };
         Grid.SetRow(lbl, 1);
         g.Children.Add(lbl);
         return g;
     }
 
-    private static StackPanel AppBarRow(string label, long seconds, long max)
+    private Border FocusRow(string name, string sub, bool active)
     {
-        var holder = new StackPanel { Margin = new Thickness(0, 5, 0, 5) };
-        var head = new DockPanel();
-        var dur = new TextBlock { Text = FmtDur(seconds), Foreground = Brush("MutedBrush"), FontWeight = FontWeights.SemiBold };
-        DockPanel.SetDock(dur, Dock.Left);
-        head.Children.Add(dur);
-        head.Children.Add(new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis });
-        holder.Children.Add(head);
-        // A proportional bar: two star-weighted columns (filled / rest).
-        var ratioGrid = new Grid { Margin = new Thickness(0, 4, 0, 0) };
-        ratioGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(seconds, GridUnitType.Star) });
-        ratioGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0, max - seconds), GridUnitType.Star) });
-        var filled = new Border { Height = 7, CornerRadius = new CornerRadius(4), Background = Brush("AccentBrush") };
-        Grid.SetColumn(filled, 0);
-        var rest = new Border { Height = 7, CornerRadius = new CornerRadius(4), Background = Brush("SurfaceMutedBrush") };
-        Grid.SetColumn(rest, 1);
-        ratioGrid.Children.Add(rest);
-        ratioGrid.Children.Add(filled);
-        holder.Children.Add(ratioGrid);
-        return holder;
+        var card = new Border
+        {
+            Background = Brush("CardBrush"),
+            BorderBrush = Brush("LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(14, 12, 14, 12),
+            Margin = new Thickness(0, 0, 0, 8),
+        };
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var dot = new Border
+        {
+            Width = 38, Height = 38, CornerRadius = new CornerRadius(10),
+            Background = active ? Brush("DangerSoftBrush") : Brush("SurfaceMutedBrush"),
+        };
+        dot.Child = new TextBlock
+        {
+            Text = "\uE72E", FontFamily = IconFont(),
+            Foreground = active ? Brush("DangerBrush") : Brush("MutedBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 16,
+        };
+        Grid.SetColumn(dot, 0);
+        grid.Children.Add(dot);
+        var text = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, Foreground = Brush("TextBrush"), TextTrimming = TextTrimming.CharacterEllipsis });
+        text.Children.Add(new TextBlock { Text = sub, FontSize = 11.5, Foreground = Brush("MutedBrush"), Margin = new Thickness(0, 2, 0, 0) });
+        Grid.SetColumn(text, 1);
+        grid.Children.Add(text);
+        card.Child = grid;
+        return card;
     }
 
+    private static System.Windows.Media.FontFamily IconFont()
+        => (System.Windows.Media.FontFamily)Application.Current.Resources["IconFont"];
     private static SolidColorBrush Brush(string key)
         => (SolidColorBrush)Application.Current.Resources[key];
+    private static System.Windows.Media.Brush BrushOf(string key)
+        => (System.Windows.Media.Brush)Application.Current.Resources[key];
 
-    // -----------------------------------------------------------------
-    // Tray: closing minimises; the icon (and the agent) stay visible.
-    // -----------------------------------------------------------------
+    // =====================================================================
+    // Tray
+    // =====================================================================
 
     private void SetupTray()
     {
         _tray = new System.Windows.Forms.NotifyIcon
         {
-            // The exe carries Resources\app.ico (the ControlMe avatar); fall
-            // back to the stock shield if it cannot be read.
             Icon = (Environment.ProcessPath is { } exe ? System.Drawing.Icon.ExtractAssociatedIcon(exe) : null)
                    ?? System.Drawing.SystemIcons.Shield,
             Text = "محاميحو للإنتاجية",
@@ -226,22 +447,22 @@ public partial class MainWindow : Window
         {
             e.Cancel = true;
             Hide();
-            _tray?.ShowBalloonTip(2000, "محاميحو للإنتاجية", "الوكيل شغال في الخلفية. دوس على الأيقونة عشان تفتحه.", System.Windows.Forms.ToolTipIcon.Info);
+            _tray?.ShowBalloonTip(2000, "محاميحو للإنتاجية", "الوكيل شغّال في الخلفية. دوسي على الأيقونة عشان تفتحيه.", System.Windows.Forms.ToolTipIcon.Info);
             return;
         }
         _tray?.Dispose();
         base.OnClosing(e);
     }
 
-    // -----------------------------------------------------------------
+    // =====================================================================
     // Pairing
-    // -----------------------------------------------------------------
+    // =====================================================================
 
     private void RefreshLinkPanels()
     {
         var linked = DeviceTokenStore.HasToken;
-        PairPanel.Visibility = linked ? Visibility.Collapsed : Visibility.Visible;
-        LinkedPanel.Visibility = linked ? Visibility.Visible : Visibility.Collapsed;
+        LinkRoot.Visibility = linked ? Visibility.Collapsed : Visibility.Visible;
+        ShellRoot.Visibility = linked ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async Task StartPairingAsync()
@@ -257,15 +478,13 @@ public partial class MainWindow : Window
         var started = await _supabase.PairStartAsync(ct);
         if (started is null)
         {
-            PairHintText.Text = "مش قادر أوصل للخادم. تأكد إن النت شغال ودوس «كود جديد».";
+            PairHintText.Text = "مش قادر أوصل للخادم. اتأكدي إن النت شغّال ودوسي «كود جديد».";
             return;
         }
         _pair = started;
         PairCodeText.Text = started.Code[..3] + " " + started.Code[3..];
         PairQrImage.Source = QrImage($"{{\"code\":\"{started.Code}\"}}");
-        PairHintText.Text = "اكتب الكود ده في اللوحة. بيتجدد لوحده كل ١٠ دقايق.";
-        // The server forgets a code after 10 minutes; renew it a little early
-        // so the code on screen is always one the dashboard accepts.
+        PairHintText.Text = "اكتبي الكود ده في اللوحة. بيتجدد لوحده كل ١٠ دقايق.";
         var renewAt = (DateTimeOffset.TryParse(started.ExpiresAt, out var exp)
             ? exp : DateTimeOffset.UtcNow.AddMinutes(10)).AddSeconds(-30);
 
@@ -275,7 +494,7 @@ public partial class MainWindow : Window
             if (ct.IsCancellationRequested) return;
             if (ApprovePanel.Visibility != Visibility.Visible && DateTimeOffset.UtcNow >= renewAt)
             {
-                _ = StartPairingAsync();   // starts a fresh loop; this one ends
+                _ = StartPairingAsync();
                 return;
             }
             var st = await _supabase.PairStatusAsync(started.PairingId, started.PairSecret, ct);
@@ -286,9 +505,9 @@ public partial class MainWindow : Window
                     ApproveText.Text =
                         $"الحساب {st.ControllerEmail ?? ""} عايز يربط الجهاز ده" +
                         (st.DeviceName is not null ? $" باسم «{st.DeviceName}»" : "") +
-                        ". لو وافقت، الحساب ده هيقدر يبعت أوامر للجهاز (قفل تطبيقات، قفل الشاشة…). تقدر تفصل الربط في أي وقت من الإعدادات.";
+                        ". لو وافقتي، الحساب ده هيقدر يبعت أوامر للجهاز (قفل تطبيقات، قفل الشاشة…). تقدري تفصلي الربط في أي وقت من الإعدادات.";
                     ApprovePanel.Visibility = Visibility.Visible;
-                    PairHintText.Text = "وصل طلب ربط — راجع ووافق أو ارفض.";
+                    PairHintText.Text = "وصل طلب ربط — راجعي ووافقي أو ارفضي.";
                     break;
                 case "approved":
                     if (st.Token is not null)
@@ -297,15 +516,16 @@ public partial class MainWindow : Window
                         _logger.Info("Device paired via code; token delivered by server.");
                         RefreshLinkPanels();
                         await RefreshAppsAsync();
+                        ShowPage("home");
+                        NavHome.IsChecked = true;
                         return;
                     }
                     break;
                 case "expired":
-                    // Nobody used the code in time: show a fresh one.
                     _ = StartPairingAsync();
                     return;
                 case "rejected":
-                    PairHintText.Text = "اترفض الطلب. دوس «كود جديد» لو عايز تربط تاني.";
+                    PairHintText.Text = "اترفض الطلب. دوسي «كود جديد» لو عايزة تربطي تاني.";
                     return;
             }
         }
@@ -316,8 +536,8 @@ public partial class MainWindow : Window
         if (_pair is null) return;
         var ok = await _supabase.PairApproveAsync(_pair.PairingId, _pair.PairSecret);
         PairHintText.Text = ok
-            ? "وافقت — جارٍ إكمال الربط…"
-            : "الموافقة موصلتش. تأكد من النت وحاول تاني.";
+            ? "وافقتي — جارٍ إكمال الربط…"
+            : "الموافقة موصلتش. اتأكدي من النت وحاولي تاني.";
     }
 
     private async void Reject_Click(object sender, RoutedEventArgs e)
@@ -349,32 +569,32 @@ public partial class MainWindow : Window
         catch { return null; }
     }
 
-    // -----------------------------------------------------------------
-    // Status / log / settings
-    // -----------------------------------------------------------------
+    // =====================================================================
+    // Status / command log
+    // =====================================================================
 
     private void SetStatus(AgentStatus status)
     {
         StatusText.Text = status switch
         {
-            AgentStatus.Connected => "● متصل",
-            AgentStatus.Offline => "● غير متصل",
-            AgentStatus.Error => "● خطأ — شوف التفاصيل",
-            _ => "● جارٍ البدء…",
+            AgentStatus.Connected => "متصل",
+            AgentStatus.Offline => "غير متصل",
+            AgentStatus.Error => "خطأ — شوفي التفاصيل",
+            _ => "جارٍ البدء…",
         };
-        StatusPill.Background = status == AgentStatus.Connected
-            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xDC, 0xFC, 0xE7))
-            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFE, 0xF3, 0xC7));
+        StatusDot.Fill = status == AgentStatus.Connected ? Brush("SuccessBrush")
+            : status == AgentStatus.Error ? Brush("DangerBrush") : Brush("WarnBrush");
         LastSeenText.Text = $"آخر مزامنة: {DateTime.Now:HH:mm:ss}";
 
         var connected = status == AgentStatus.Connected;
-        ConnTitle.Text = connected ? "كل حاجة شغالة" : status == AgentStatus.Error ? "فيه مشكلة في الاتصال" : "مش متصل";
+        ConnTitle.Text = connected ? "كل حاجة شغّالة" : status == AgentStatus.Error ? "فيه مشكلة في الاتصال" : "مش متصل";
         ConnTitle.Foreground = connected ? Brush("SuccessBrush") : Brush("WarnBrush");
         ConnSub.Text = connected
-            ? "الجهاز مربوط باللوحة والأوامر بتوصل تلقائيًا. إغلاق النافذة بيخفيها في شريط المهام والوكيل يفضل شغال."
-            : "اتأكد إن النت شغّال. بنحاول تاني لوحدنا كل شوية.";
-        ShareBanner.Visibility = _service.IsScreenSharing ? Visibility.Visible : Visibility.Collapsed;
+            ? "الجهاز مربوط باللوحة والأوامر بتوصل تلقائيًا. قفل النافذة بيخفيها في شريط المهام والوكيل يفضل شغّال."
+            : "اتأكدي إن النت شغّال. بنحاول تاني لوحدنا كل شوية.";
 
+        ShareBanner.Visibility = _service.IsScreenSharing ? Visibility.Visible : Visibility.Collapsed;
+        RefreshPermsUI();
         RefreshLinkPanels();
     }
 
@@ -398,37 +618,110 @@ public partial class MainWindow : Window
             "GetUsage" => "إحصائيات الاستخدام",
             _ => type,
         };
-        var line = $"{label} — {(ok ? "اتنفذ ✓" : "فشل")} ({DateTime.Now:HH:mm})";
-        CmdLogList.Items.Insert(0, line);
-        LastCmdText.Text = "آخر أمر: " + line;
+        CmdEmpty.Visibility = Visibility.Collapsed;
+        CmdLogList.Items.Insert(0, CmdRow(label, ok, DateTime.Now));
+        if (CmdLogList.Items.Count > 200) CmdLogList.Items.RemoveAt(CmdLogList.Items.Count - 1);
+        LastCmdText.Text = $"آخر أمر: {label} — {(ok ? "اتنفّذ ✓" : "فشل")} ({DateTime.Now:HH:mm})";
     }
+
+    private Border CmdRow(string label, bool ok, DateTime when)
+    {
+        var card = new Border
+        {
+            Background = Brush("SurfaceMutedBrush"),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(12, 9, 12, 9),
+            Margin = new Thickness(0, 0, 0, 6),
+        };
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var badge = new Border
+        {
+            Background = ok ? Brush("SuccessSoftBrush") : Brush("DangerSoftBrush"),
+            CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 3, 8, 3),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        badge.Child = new TextBlock
+        {
+            Text = ok ? "تم" : "فشل", FontSize = 11, FontWeight = FontWeights.SemiBold,
+            Foreground = ok ? Brush("SuccessBrush") : Brush("DangerBrush"),
+        };
+        Grid.SetColumn(badge, 0);
+        grid.Children.Add(badge);
+        var name = new TextBlock { Text = label, Foreground = Brush("TextBrush"), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(name, 1);
+        grid.Children.Add(name);
+        var time = new TextBlock { Text = when.ToString("HH:mm"), Foreground = Brush("MutedBrush"), FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight };
+        Grid.SetColumn(time, 2);
+        grid.Children.Add(time);
+        card.Child = grid;
+        return card;
+    }
+
+    // =====================================================================
+    // Applications
+    // =====================================================================
 
     private async Task RefreshAppsAsync()
     {
         var apps = await Task.Run(CommandExecutor.GetInstalledApps);
-        _apps.Clear();
+        var today = _service.Usage.TodayKey();
+        _appsAll.Clear();
         foreach (var a in apps.OrderBy(a => a.DisplayName))
-            _apps.Add(new InstalledAppView(a));
-        AppsCountText.Text = $"{_apps.Count} برنامج مثبت";
+        {
+            var exe = !string.IsNullOrEmpty(a.ExecutablePath)
+                ? Path.GetFileName(a.ExecutablePath!) : null;
+            var blocked = exe is not null && _service.IsAppBlocked(exe);
+            var secs = exe is not null ? _service.Usage.SecondsForApp(today, exe.ToLowerInvariant()) : 0;
+            var usage = secs > 0 ? $"{FmtDur(secs)} النهارده" : "مش متتبّع النهارده";
+            _appsAll.Add(new InstalledAppView(a.DisplayName, blocked ? "محظور" : "مسموح", usage, blocked));
+        }
+        RebuildAppsView();
     }
+
+    private void RebuildAppsView()
+    {
+        var q = (AppsSearch.Text ?? "").Trim();
+        _appsView.Clear();
+        foreach (var v in _appsAll)
+            if (q.Length == 0 || v.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase))
+                _appsView.Add(v);
+        AppsCountText.Text = q.Length == 0
+            ? $"{_appsAll.Count} برنامج مثبت"
+            : $"{_appsView.Count} من {_appsAll.Count} برنامج";
+        AppsEmpty.Visibility = _appsView.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void AppsSearch_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (!_navReady) return;
+        RebuildAppsView();
+    }
+
+    // =====================================================================
+    // Settings / permissions handlers
+    // =====================================================================
 
     private void SaveToken_Click(object sender, RoutedEventArgs e)
     {
         var token = TokenBox.Password.Trim();
         if (!token.StartsWith("cm_live_"))
         {
-            MessageBox.Show("التوكن مش صح — لازم يبدأ بـ cm_live_.", "ControlMe");
+            MessageBox.Show("التوكن مش صح — لازم يبدأ بـ cm_live_.", "محاميحو للإنتاجية");
             return;
         }
         DeviceTokenStore.Save(token);
         TokenBox.Clear();
         _pairCts?.Cancel();
         RefreshLinkPanels();
+        _ = RefreshAppsAsync();
+        ShowPage("home");
+        NavHome.IsChecked = true;
         _logger.Info("Device token saved (advanced paste).");
     }
 
-    /// Compare this build with the newest GitHub Release; show the
-    /// update button only when a newer version really exists.
     private async Task CheckForUpdateAsync()
     {
         try
@@ -463,8 +756,27 @@ public partial class MainWindow : Window
         if (sender is FrameworkElement fe && fe.Tag is string key)
         {
             App.ApplyTheme(key);
-            RenderUsage(); // repaint code-built elements with the new brushes
+            UpdateThemeToggleGlyph();
+            RepaintDynamic();
         }
+    }
+
+    private void ToggleTheme_Click(object sender, RoutedEventArgs e)
+    {
+        App.ApplyTheme(App.CurrentTheme == "Dark" ? "Light" : "Dark");
+        UpdateThemeToggleGlyph();
+        RepaintDynamic();
+    }
+
+    private void UpdateThemeToggleGlyph()
+        // moon when light (switch to dark), sun when dark (switch to light)
+        => ThemeToggleGlyph.Text = App.CurrentTheme == "Dark" ? "\uE706" : "\uE708";
+
+    /// <summary>Repaint code-built visuals so a theme switch recolors them.</summary>
+    private void RepaintDynamic()
+    {
+        RenderLive();
+        if (DeviceTokenStore.HasToken) RebuildAppsView();
     }
 
     private bool _togglesLoading;
@@ -478,6 +790,7 @@ public partial class MainWindow : Window
         _logger.Info(on
             ? "مشاركة الشاشة: مسموح بيها — بتتسأل موافقة في كل جلسة."
             : "مشاركة الشاشة: متوقفة.");
+        RefreshPermsUI();
     }
 
     private void RemoteInputToggle_Changed(object sender, RoutedEventArgs e)
@@ -489,6 +802,26 @@ public partial class MainWindow : Window
         _logger.Info(on
             ? "التحكم بالماوس والكيبورد: مسموح بيه للجلسة."
             : "التحكم بالماوس والكيبورد: متوقف.");
+        RefreshPermsUI();
+    }
+
+    private void RevokeNow_Click(object sender, RoutedEventArgs e)
+    {
+        ScreenShareToggle.IsChecked = false; // triggers ScreenShareToggle_Changed → stops the session
+        RemoteInputToggle.IsChecked = false;
+        _logger.Info("أوقفت مشاركة الشاشة والتحكم فورًا من زر الإيقاف.");
+    }
+
+    private void OpenLogs_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ControlMe");
+            Directory.CreateDirectory(dir);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex) { _logger.Warn($"Could not open logs folder: {ex.Message}"); }
     }
 
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -500,6 +833,7 @@ public partial class MainWindow : Window
 
     private void StartupToggle_Changed(object sender, RoutedEventArgs e)
     {
+        if (_togglesLoading) return;
         using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
         if (key is null) return;
         if (StartupToggle.IsChecked == true)
@@ -519,9 +853,5 @@ public partial class MainWindow : Window
         await StartPairingAsync();
     }
 
-    private sealed record InstalledAppView(InstalledApp App)
-    {
-        public string DisplayName => App.DisplayName;
-        public string Status => App.IsBlocked ? "مقفول" : "مفتوح";
-    }
+    private sealed record InstalledAppView(string DisplayName, string Status, string UsageText, bool Blocked);
 }

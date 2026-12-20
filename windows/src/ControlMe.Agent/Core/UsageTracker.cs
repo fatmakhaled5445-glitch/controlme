@@ -166,6 +166,39 @@ public sealed class UsageTracker : IDisposable
         }
     }
 
+    /// <summary>The 24-hour activity histogram (seconds per hour) for a day.</summary>
+    public long[] HourlyFor(string day)
+    {
+        lock (_lock)
+            return _days.TryGetValue(day, out var d) ? (long[])d.Hourly.Clone() : new long[24];
+    }
+
+    /// <summary>Session unlocks counted on a day.</summary>
+    public int UnlocksFor(string day)
+    {
+        lock (_lock) return _days.TryGetValue(day, out var d) ? d.Unlocks : 0;
+    }
+
+    /// <summary>Total blocked-app open attempts counted on a day.</summary>
+    public int BlockedTotalFor(string day)
+    {
+        lock (_lock) return _days.TryGetValue(day, out var d) ? d.Blocked.Values.Sum() : 0;
+    }
+
+    /// <summary>App switches ("opens") counted on a day.</summary>
+    public int OpensTotalFor(string day)
+    {
+        lock (_lock) return _days.TryGetValue(day, out var d) ? d.Opens.Values.Sum() : 0;
+    }
+
+    /// <summary>Seconds this app was in the foreground on a day (0 if none).</summary>
+    public long SecondsForApp(string day, string appKey)
+    {
+        lock (_lock)
+            return _days.TryGetValue(day, out var d) && d.Apps.TryGetValue(appKey, out var a)
+                ? (long)a.Seconds : 0;
+    }
+
     public IReadOnlyList<(string Day, long Seconds)> LastDays(int n)
     {
         lock (_lock)

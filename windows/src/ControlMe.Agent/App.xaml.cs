@@ -6,8 +6,8 @@ namespace ControlMe.Agent;
 
 public partial class App : System.Windows.Application
 {
-    /// <summary>The four themes the user can pick (same keys, different colors).</summary>
-    public static readonly string[] Themes = { "Light", "Dark", "RedLight", "RedDark" };
+    /// <summary>The two Mahameho 2.0 themes: Bright Fire (light) and Dark Neon (dark).</summary>
+    public static readonly string[] Themes = { "Light", "Dark" };
 
     public static string CurrentTheme { get; private set; } = "Light";
 

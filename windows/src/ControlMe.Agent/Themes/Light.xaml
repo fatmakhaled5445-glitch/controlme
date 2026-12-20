@@ -1,39 +1,85 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- BRIGHT FIRE (light), aligned to the phone app: hot-pink brand over a
-       soft lilac-white surface, white cards. Keys match the other theme
-       dictionaries; the Settings theme picker swaps them at runtime. -->
-  <Color x:Key="Surface">#FAF9FC</Color>
+  <!-- ======================================================================
+       MAHAMEHO 2.0 — BRIGHT FIRE (light theme)
+       Only colors + brushes live here. Control styles are shared in
+       Themes/Controls.xaml (DynamicResource), so switching theme only swaps
+       these color keys. Keys are identical in Dark.xaml.
+       ====================================================================== -->
+
+  <!-- Surfaces -->
+  <Color x:Key="Bg">#FAF9FC</Color>
+  <Color x:Key="Bg2">#F3F1F9</Color>
   <Color x:Key="Card">#FFFFFF</Color>
   <Color x:Key="SurfaceMuted">#F1EEF7</Color>
-  <Color x:Key="TextPrimary">#272331</Color>
-  <Color x:Key="TextMuted">#85818E</Color>
-  <Color x:Key="Accent">#FF3D71</Color>
-  <Color x:Key="AccentSoft">#FFE3EC</Color>
-  <Color x:Key="Success">#16A34A</Color>
-  <Color x:Key="Warn">#D97706</Color>
-  <Color x:Key="Danger">#E11D48</Color>
+  <Color x:Key="Sidebar">#FFFFFF</Color>
   <Color x:Key="Line">#ECEAF1</Color>
 
-  <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource Surface}" />
-  <SolidColorBrush x:Key="CardBrush" Color="{StaticResource Card}" />
-  <SolidColorBrush x:Key="SurfaceMutedBrush" Color="{StaticResource SurfaceMuted}" />
-  <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextPrimary}" />
-  <SolidColorBrush x:Key="MutedBrush" Color="{StaticResource TextMuted}" />
-  <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource Accent}" />
-  <SolidColorBrush x:Key="AccentSoftBrush" Color="{StaticResource AccentSoft}" />
-  <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource Success}" />
-  <SolidColorBrush x:Key="WarnBrush" Color="{StaticResource Warn}" />
-  <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource Danger}" />
-  <SolidColorBrush x:Key="LineBrush" Color="{StaticResource Line}" />
+  <!-- Text -->
+  <Color x:Key="TextPrimary">#272331</Color>
+  <Color x:Key="TextMuted">#85818E</Color>
 
-  <!-- A white rounded card, like the phone's AppCard. -->
-  <Style x:Key="CardStyle" TargetType="Border">
-    <Setter Property="Background" Value="{StaticResource CardBrush}" />
-    <Setter Property="CornerRadius" Value="14" />
-    <Setter Property="Padding" Value="16" />
-    <Setter Property="Margin" Value="0,0,0,12" />
-    <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
-  </Style>
+  <!-- Brand / accents (Bright Fire) -->
+  <Color x:Key="Accent">#FF3D71</Color>
+  <Color x:Key="AccentSoft">#FFE3EC</Color>
+  <Color x:Key="Orange">#FF6B35</Color>
+  <Color x:Key="Purple">#A855F7</Color>
+  <Color x:Key="Blue">#00C2FF</Color>
+  <Color x:Key="Lime">#B7F34A</Color>
+
+  <!-- Status -->
+  <Color x:Key="Success">#16A34A</Color>
+  <Color x:Key="SuccessSoft">#DCFCE7</Color>
+  <Color x:Key="Warn">#D97706</Color>
+  <Color x:Key="WarnSoft">#FEF3C7</Color>
+  <Color x:Key="Danger">#E11D48</Color>
+  <Color x:Key="DangerSoft">#FFE4E6</Color>
+
+  <Color x:Key="Shadow">#22000000</Color>
+  <Color x:Key="OnAccent">#FFFFFF</Color>
+
+  <!-- ···· solid brushes ···· -->
+  <SolidColorBrush x:Key="SurfaceBrush"      Color="{StaticResource Bg}" />
+  <SolidColorBrush x:Key="Surface2Brush"     Color="{StaticResource Bg2}" />
+  <SolidColorBrush x:Key="CardBrush"         Color="{StaticResource Card}" />
+  <SolidColorBrush x:Key="SurfaceMutedBrush" Color="{StaticResource SurfaceMuted}" />
+  <SolidColorBrush x:Key="SidebarBrush"      Color="{StaticResource Sidebar}" />
+  <SolidColorBrush x:Key="LineBrush"         Color="{StaticResource Line}" />
+  <SolidColorBrush x:Key="TextBrush"         Color="{StaticResource TextPrimary}" />
+  <SolidColorBrush x:Key="MutedBrush"        Color="{StaticResource TextMuted}" />
+  <SolidColorBrush x:Key="AccentBrush"       Color="{StaticResource Accent}" />
+  <SolidColorBrush x:Key="AccentSoftBrush"   Color="{StaticResource AccentSoft}" />
+  <SolidColorBrush x:Key="OrangeBrush"       Color="{StaticResource Orange}" />
+  <SolidColorBrush x:Key="PurpleBrush"       Color="{StaticResource Purple}" />
+  <SolidColorBrush x:Key="BlueBrush"         Color="{StaticResource Blue}" />
+  <SolidColorBrush x:Key="LimeBrush"         Color="{StaticResource Lime}" />
+  <SolidColorBrush x:Key="SuccessBrush"      Color="{StaticResource Success}" />
+  <SolidColorBrush x:Key="SuccessSoftBrush"  Color="{StaticResource SuccessSoft}" />
+  <SolidColorBrush x:Key="WarnBrush"         Color="{StaticResource Warn}" />
+  <SolidColorBrush x:Key="WarnSoftBrush"     Color="{StaticResource WarnSoft}" />
+  <SolidColorBrush x:Key="DangerBrush"       Color="{StaticResource Danger}" />
+  <SolidColorBrush x:Key="DangerSoftBrush"   Color="{StaticResource DangerSoft}" />
+  <SolidColorBrush x:Key="OnAccentBrush"     Color="{StaticResource OnAccent}" />
+
+  <!-- ···· vibrant gradients (KPI cards, hero) ···· -->
+  <LinearGradientBrush x:Key="GradPinkOrange" StartPoint="0,0" EndPoint="1,1">
+    <GradientStop Color="#FF3D71" Offset="0" />
+    <GradientStop Color="#FF6B35" Offset="1" />
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="GradPurpleBlue" StartPoint="0,0" EndPoint="1,1">
+    <GradientStop Color="#A855F7" Offset="0" />
+    <GradientStop Color="#00C2FF" Offset="1" />
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="GradBlueLime" StartPoint="0,0" EndPoint="1,1">
+    <GradientStop Color="#00C2FF" Offset="0" />
+    <GradientStop Color="#2FB170" Offset="1" />
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="GradOrangePink" StartPoint="0,0" EndPoint="1,1">
+    <GradientStop Color="#FF6B35" Offset="0" />
+    <GradientStop Color="#A855F7" Offset="1" />
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="BrandBarBrush" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Color="#FF3D71" Offset="0" />
+    <GradientStop Color="#A855F7" Offset="1" />
+  </LinearGradientBrush>
 </ResourceDictionary>
