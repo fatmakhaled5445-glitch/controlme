@@ -73,7 +73,9 @@ class CommandService : Service() {
             loopJob = scope.launch {
                 while (isActive) {
                     pollOnce()
-                    delay(POLL_INTERVAL_MS)
+                    // While the screen is shared, poll fast so REMOTE_INPUT
+                    // taps land in ~1s instead of waiting out the 15s cycle.
+                    delay(if (prefs.getBoolean("screen_sharing", false)) 1_000 else POLL_INTERVAL_MS)
                 }
             }
         }
@@ -99,7 +101,7 @@ class CommandService : Service() {
                         } else {
                             captureAndUploadFrame()
                         }
-                        delay(2_000)
+                        delay(1_000)
                     } else {
                         delay(3_000)
                     }
@@ -164,10 +166,11 @@ class CommandService : Service() {
             if (landed) prefs.edit().putString("screen_consent_synced_state", syncedState).apply()
         }
         // 5. One-shot screenshot only. Continuous screen-share frames are
-        // uploaded by the dedicated frameJob (2 s cadence) started in
-        // onStartCommand; capturing here too would double every upload
-        // (the 15 s poll and the 2 s loop both firing while sharing), so
-        // this path is limited to the single-screenshot request.
+        // uploaded by the dedicated frameJob (1 s cadence, 10-min cap)
+        // started in onStartCommand; capturing here too would double
+        // every upload (poll loop + frame loop both firing while
+        // sharing), so this path is limited to the single-screenshot
+        // request. (T1 from the 2.0 audit.)
         val once = prefs.getBoolean("screenshot_once", false)
         if (once && consent) {
             captureAndUploadFrame()
