@@ -40,9 +40,10 @@ function freshState() {
   return {
     users: { "a@x.com": "secret1" },
     devices: [
-      { id: "d1", name: "موبايل الشغل", platform: "android", model: "Pixel 8", last_seen_at: iso(NOW - 30000), agent_version: "android-0.4.2", created_at: iso(NOW - 9e6) },
-      { id: "d2", name: "لابتوب <b>البيت</b>", platform: "windows", last_seen_at: iso(NOW - 3600e3), agent_version: "windows-0.3.3", created_at: iso(NOW - 8e6) },
+      { id: "d1", name: "موبايل الشغل", platform: "android", model: "Pixel 8", owner_id: "u1", last_seen_at: iso(NOW - 30000), agent_version: "android-0.4.2", created_at: iso(NOW - 9e6) },
+      { id: "d2", name: "لابتوب <b>البيت</b>", platform: "windows", owner_id: "u1", last_seen_at: iso(NOW - 3600e3), agent_version: "windows-0.3.3", created_at: iso(NOW - 8e6) },
     ],
+    deviceLinks: [], ctrlInvites: [],
     commands: [{ id: "c-old", device_id: "d1", type: "LOCK_DEVICE", status: "failed", error: "ENFORCEMENT_UNAVAILABLE", created_at: iso(NOW - 6e5), expires_at: iso(NOW + 1e6), payload: {} }],
     rules: [], limits: [{ id: "l1", device_id: "d1", app_key: "com.instagram.android", app_label: "Instagram", daily_minutes: 30 }],
     usage: [
@@ -130,6 +131,27 @@ function handle(method, url, body, auth) {
     return [200, [...S.sleeps].sort((a, b) => (b.day > a.day ? 1 : -1))];
   }
   if (p === "/rest/v1/activity_logs") return [200, S.activity.filter((a) => !q.get("device_id") || a.device_id === eqv("device_id"))];
+  if (p === "/rest/v1/device_links") {
+    if (method === "DELETE") { S.deviceLinks = S.deviceLinks.filter((l) => l.id !== eqv("id")); return [204, null]; }
+    let rows = S.deviceLinks;
+    if (q.get("device_id")) rows = rows.filter((l) => l.device_id === eqv("device_id"));
+    if (q.get("user_id")) rows = rows.filter((l) => l.user_id === eqv("user_id"));
+    if (q.get("role")) rows = rows.filter((l) => l.role === eqv("role"));
+    return [200, rows];
+  }
+  if (p === "/rest/v1/rpc/create_controller_invite") {
+    const code = "246801";
+    S.ctrlInvites.push({ code, device_id: body.p_device_id, permissions: body.p_permissions || [], label: body.p_label || null });
+    S.posted.push(["ctrl-invite", body.p_permissions]);
+    return [200, [{ code, expires_at: iso(Date.now() + 9e5) }]];
+  }
+  if (p === "/rest/v1/rpc/redeem_controller_invite") {
+    const inv = S.ctrlInvites.find((i) => i.code === body.p_code);
+    if (!inv) return [400, { message: "code invalid or expired" }];
+    S.deviceLinks.push({ id: "dl" + ++S.n, device_id: inv.device_id, user_id: "u1", role: "controller", status: "approved", permissions: inv.permissions, label: inv.label });
+    const dev = S.devices.find((d) => d.id === inv.device_id) || { id: inv.device_id, name: "جهاز مشترك" };
+    return [200, [{ out_device_id: dev.id, out_device_name: dev.name, out_permissions: inv.permissions }]];
+  }
   const fn = p.replace("/functions/v1/command-engine", "");
   if (fn === "/commands" && method === "POST") {
     const c = { id: "c" + ++S.n, device_id: body.device_id, type: body.type, payload: body.payload, status: "pending", created_at: iso(Date.now()), expires_at: iso(Date.now() + 3e5) };
@@ -582,6 +604,65 @@ await scenario("notes + sleep: add a thought, voice button degrades gracefully, 
   await page.waitForFunction(() => !document.querySelector("#sleepListCard").classList.contains("hidden"));
   assert.match(await page.textContent("#sleepSummary"), /متوسط النوم/);
   await page.screenshot({ path: path.join(SHOTS, "17-sleep.png"), fullPage: true });
+});
+
+await scenario("trusted controller (owner): invite a person, see powers scoped, revoke", async (page) => {
+  await login(page);
+  await page.waitForFunction(() => /Chrome/.test(document.querySelector("#homeTop").textContent));
+  await page.evaluate(() => openDevice("d1"));
+  await page.waitForSelector("#devicePage:not(.hidden)");
+  // owner sees the controllers card + the owner-only delete card
+  assert.ok(!(await page.$eval("#controllersCard", (e) => e.classList.contains("hidden"))), "owner sees controllers card");
+  assert.ok(!(await page.$eval("#deleteCard", (e) => e.classList.contains("hidden"))), "owner sees delete card");
+  // open the invite modal, keep lock powers only (no screen), generate a code
+  await page.click("#ctrlInviteBtn");
+  await page.fill("#ctrlLabel", "ماما");
+  await page.click("#ctrlGen");
+  await page.waitForFunction(() => /\d{6}/.test((document.querySelector("#ctrlCodeVal") || {}).textContent || ""));
+  assert.equal(await page.textContent("#ctrlCodeVal"), "246801");
+  // the invite the server received grants app-lock powers and NOT screen/remote
+  const perms = S.ctrlInvites.at(-1).permissions;
+  assert.ok(perms.includes("LOCK_APP") && perms.includes("TEMP_LOCK"), "lock powers granted");
+  assert.ok(!perms.includes("LOCK_DEVICE") && !perms.includes("START_SCREEN_SHARE"), "screen/remote not granted");
+  await page.click("#ctrlDone");
+  // simulate the person having redeemed → a controller row appears, then revoke it
+  S.deviceLinks.push({ id: "dlX", device_id: "d1", user_id: "u2", role: "controller", status: "approved", permissions: perms, label: "ماما" });
+  await page.evaluate(() => loadControllers("d1"));
+  await page.waitForFunction(() => /ماما/.test(document.querySelector("#controllersList").textContent));
+  await page.click('#controllersList [data-action="ctrl-revoke"]');
+  await page.click("#mOk");
+  await page.waitForFunction(() => /مفيش مسؤولين/.test(document.querySelector("#controllersList").textContent));
+  assert.equal(S.deviceLinks.filter((l) => l.id === "dlX").length, 0, "link removed on revoke");
+  await page.screenshot({ path: path.join(SHOTS, "18-controllers-owner.png"), fullPage: true });
+});
+
+await scenario("trusted controller (the person): redeem a code, controlled device is scoped", async (page) => {
+  // a device owned by someone else, plus a pending invite for it
+  S.devices.push({ id: "d3", name: "موبايل ماما", platform: "android", owner_id: "u2", last_seen_at: iso(NOW - 20000), created_at: iso(NOW - 5e6) });
+  S.ctrlInvites.push({ code: "357913", device_id: "d3", permissions: ["PING", "GET_INSTALLED_APPS", "LOCK_APP", "UNLOCK_APP", "TEMP_LOCK", "BLOCK_APP", "ALLOW_APP"], label: "من بنتي" });
+  try {
+    await login(page);
+    await page.waitForFunction(() => /Chrome/.test(document.querySelector("#homeTop").textContent));
+    await page.evaluate(() => showPage("settings"));
+    await page.fill("#ctrlRedeemCode", "357913");
+    await page.click("#ctrlRedeemBtn");
+    await toastHas(page, /اتفعّل/);
+    // it jumps to the controlled device; it must read as a controller, not owner
+    await page.waitForSelector("#devicePage:not(.hidden)");
+    await page.waitForFunction(() => !document.querySelector("#ctrlBadge").classList.contains("hidden"));
+    assert.match(await page.textContent("#ctrlBadge"), /مسؤول موثوق/);
+    assert.ok(await page.$eval("#controllersCard", (e) => e.classList.contains("hidden")), "controller cannot manage controllers");
+    assert.ok(await page.$eval("#deleteCard", (e) => e.classList.contains("hidden")), "controller cannot delete the device");
+    // the quick grid is scoped: PING is offered, screen share / screenshot are not
+    const quick = await page.$$eval("#quickGrid [data-type]", (b) => b.map((x) => x.dataset.type));
+    assert.ok(quick.includes("PING"), "granted command shown");
+    assert.ok(!quick.includes("START_SCREEN_SHARE") && !quick.includes("TAKE_SCREENSHOT"), "ungranted commands hidden");
+    await page.screenshot({ path: path.join(SHOTS, "19-controller-view.png"), fullPage: true });
+  } finally {
+    // keep later scenarios clean
+    S.devices = S.devices.filter((d) => d.id !== "d3");
+    S.deviceLinks = []; S.ctrlInvites = [];
+  }
 });
 
 for (const w of [360, 430, 768]) {

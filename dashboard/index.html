@@ -655,6 +655,14 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
             <button class="btn btn-danger btn-sm" id="logoutBtn" type="button">تسجيل الخروج</button></div>
         </div>
         <div class="card">
+          <h3>التحكّم المشترك</h3>
+          <p class="muted small">لو حد موثوق بعتلك «كود مسؤول» على جهازه، اكتبيه هنا عشان تقدري تساعديه في قفل/فتح تطبيقاته. الجهاز هيظهرلك في «الأجهزة».</p>
+          <div class="row" style="gap:var(--s3);margin-top:var(--s3);flex-wrap:wrap">
+            <input class="input ltr" id="ctrlRedeemCode" inputmode="numeric" maxlength="6" placeholder="كود المسؤول (٦ أرقام)" style="max-width:220px;text-align:center;letter-spacing:4px" autocomplete="off">
+            <button class="btn btn-secondary" id="ctrlRedeemBtn" type="button" data-action="ctrl-redeem">تفعيل الكود</button>
+          </div>
+        </div>
+        <div class="card">
           <h3>المظهر</h3>
           <div class="setting"><span>الوضع</span>
             <div class="seg" id="themeSeg" style="flex-wrap:wrap"><button type="button" data-theme-set="system">تلقائي</button><button type="button" data-theme-set="light">فاتح</button><button type="button" data-theme-set="dark">غامق</button><button type="button" data-theme-set="red-light">أحمر فاتح</button><button type="button" data-theme-set="red-dark">أحمر غامق</button></div></div>
@@ -705,10 +713,18 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
 
         <section id="dtab-overview">
           <div id="focusLive"></div>
-          <div class="card">
+          <div class="alert hidden" id="ctrlBadge" style="margin-bottom:var(--s4)"></div>
+          <div class="card" id="quickCard">
             <div class="card-head"><div><h3>أوامر سريعة</h3><p class="muted">كل أمر بيتنفذ بعد ما الجهاز يأكده — مفيش نجاح وهمي.</p></div></div>
             <div class="quick" id="quickGrid"></div>
             <p class="muted small" id="lastCmd" style="margin-top:var(--s3)"></p>
+          </div>
+          <div class="card hidden" id="controllersCard">
+            <div class="row between">
+              <div><h3>المسؤولون الموثوقون</h3><p class="muted">أشخاص تثقي فيهم يقدروا يقفلوا/يفتحوا تطبيقاتك على الجهاز ده بس. كل أمر بيعملوه بيتسجّل في «الأوامر»، وتقدري تلغي أي حد في أي وقت.</p></div>
+              <button class="btn btn-secondary" id="ctrlInviteBtn" type="button" data-action="ctrl-invite">دعوة مسؤول</button>
+            </div>
+            <div id="controllersList" style="margin-top:var(--s3)"></div>
           </div>
           <div class="card" id="screenCard">
             <div class="card-head"><div><h3>شاشة الجهاز</h3><p class="muted" id="screenHint">لقطة الشاشة والمشاركة محتاجين موافقة صاحب الجهاز من إعدادات التطبيق عنده.</p></div>
@@ -725,7 +741,7 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
             </div>
             <p class="muted small" id="screenTime"></p>
           </div>
-          <div class="card">
+          <div class="card" id="deleteCard">
             <div class="row between"><div><h3>حذف الجهاز</h3><p class="muted">بيشيل الجهاز من حسابك مع أوامره وقواعده وسجله.</p></div>
             <button class="btn btn-danger" id="delDevBtn" type="button">حذف الجهاز</button></div>
           </div>
@@ -743,11 +759,11 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
             <div id="focusApps"></div>
             <button class="btn btn-primary btn-lg btn-block" id="focusStart" type="button" style="margin-top:var(--s4)">ابدأ التركيز</button>
           </div>
-          <div class="card">
+          <div class="card" id="modesCard">
             <div class="card-head"><div><h3>أوضاع التركيز المجدولة</h3><p class="muted">بتتفعّل لوحدها في مواعيدها كل يوم. اختار التطبيقات وفعّل الوضع بضغطة.</p></div></div>
             <div class="grid grid-2" id="modesBox"></div>
           </div>
-          <div class="card">
+          <div class="card" id="rulesCard">
             <div class="card-head"><div><h3>قواعد التطبيقات</h3><p class="muted">«موقوف دايمًا» أو «موقوف في مواعيد معينة».</p></div></div>
             <div id="rulesList"></div>
             <h3 style="margin-top:var(--s5)">قاعدة جديدة</h3>
@@ -843,6 +859,9 @@ const SUPABASE_URL = "https://jjkuuxllwidurqenbnix.supabase.co";
 const ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impqa3V1eGxsd2lkdXJxZW5ibml4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NTYyOTUsImV4cCI6MjExMjMzMjI5NX0.J4asOyJfwLhvChoNTOd-rqkUxbGpaFJ0wSRq4o4h4EI";
 
 let session = null, authMode = "signin", devices = [], devicesLoaded = false, pollTimer = null;
+// Devices this account controls as a trusted controller (not owner):
+// device_id -> { permissions:[], label }. Populated by loadMyLinks().
+let myLinks = {};
 let currentPage = "home", currentDeviceId = null, currentDTab = "overview";
 const appsCache = {}, rulesCache = {}, shownTokens = {};
 let pairWatch = null;
@@ -1131,6 +1150,9 @@ document.addEventListener("click", (e) => {
     "note-new": () => editNote(null),
     "note-mic": () => toggleDictation(el),
     "sleep-del": () => delSleep(d.id),
+    "ctrl-invite": inviteController,
+    "ctrl-revoke": () => revokeController(d.id, d.label),
+    "ctrl-redeem": redeemController,
   };
   if (actions[a]){ e.preventDefault(); actions[a](); }
 });
@@ -1159,6 +1181,7 @@ const appAvatar = (label, key) => `<div class="av" style="background:${appColor(
 // ---------------- data loading ----------------
 async function loadAll(){
   if (!session) return;
+  await loadMyLinks();
   const r = await api("/rest/v1/devices?select=*&order=created_at.asc");
   if (r.ok){
     devices = r.data || []; devicesLoaded = true;
@@ -1168,7 +1191,7 @@ async function loadAll(){
       const d = devices.find(x => x.id === currentDeviceId);
       if (!d){ toast("الجهاز ده اتشال من الحساب.", "bad"); showPage("devices"); }
       else {
-        updateDeviceHeader(d); pollAppsCommand();
+        updateDeviceHeader(d); applyDeviceRole(d); pollAppsCommand();
         if (currentDTab === "commands" || currentDTab === "overview") loadCommands();
         if (currentDTab === "focus") loadRules();
         if (currentDTab === "overview") renderFocusLive();
@@ -1464,10 +1487,121 @@ function openDevice(id){
   $("devicePage").classList.remove("hidden");
   window.scrollTo({top:0});
   setDTab("overview");
-  updateDeviceHeader(devices.find(x => x.id === id));
+  const d = devices.find(x => x.id === id);
+  updateDeviceHeader(d);
+  applyDeviceRole(d);
   loadRules();
 }
 window.openDevice = openDevice;
+
+// ---- Owner vs trusted-controller role on the device page ----------------
+// Owner sees everything. A controller sees only the quick commands their
+// link grants, plus a clear banner; owner-only cards (controllers, screen,
+// delete, rules, modes) are hidden for them.
+async function loadMyLinks(){
+  myLinks = {};
+  if (!session) return;
+  const r = await api(`/rest/v1/device_links?user_id=eq.${enc(session.user.id)}&role=eq.controller&select=device_id,permissions,label,status`);
+  if (r.ok) (r.data || []).forEach(l => { if (l.status === "approved") myLinks[l.device_id] = {permissions: l.permissions || [], label: l.label}; });
+}
+function isDeviceOwner(d){ return !!(d && session && d.owner_id === session.user.id); }
+function permsFor(d){ return isDeviceOwner(d) ? null : (myLinks[d?.id]?.permissions || []); }
+function canCmd(d, type){ const p = permsFor(d); return p === null || p.includes(type); }
+function renderQuickGrid(d){
+  const items = QUICK.filter(([t]) => canCmd(d, t));
+  $("quickGrid").innerHTML = items.map(([t,l,ic]) => `<button type="button" data-action="send" data-type="${t}">${ic}<span>${l}</span></button>`).join("");
+  const qc = $("quickCard"); if (qc) qc.classList.toggle("hidden", items.length === 0);
+}
+function applyDeviceRole(d){
+  if (!d) return;
+  const owner = isDeviceOwner(d);
+  ["controllersCard","screenCard","deleteCard","rulesCard","modesCard"].forEach(id => { const el = $(id); if (el) el.classList.toggle("hidden", !owner); });
+  const badge = $("ctrlBadge");
+  if (badge){
+    if (owner){ badge.classList.add("hidden"); }
+    else {
+      const link = myLinks[d.id] || {permissions:[]};
+      const names = (link.permissions || []).map(t => CMD_LABEL[t] || t);
+      badge.className = "alert";
+      badge.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 6v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6l-8-4z"/></svg>`
+        + `<span>أنت مسؤول موثوق على الجهاز ده${link.label ? ` باسم «${esc(link.label)}»` : ""}. صلاحياتك: ${names.length ? esc(names.join("، ")) : "—"}. صاحب الجهاز يقدر يلغيها في أي وقت.</span>`;
+    }
+  }
+  renderQuickGrid(d);
+  if (owner) loadControllers(d.id);
+}
+
+// ---- Trusted controllers (owner side) -----------------------------------
+async function loadControllers(deviceId){
+  const box = $("controllersList"); if (!box) return;
+  const r = await api(`/rest/v1/device_links?device_id=eq.${enc(deviceId)}&role=eq.controller&select=id,label,permissions,status,approved_at&order=created_at.asc`);
+  const links = (r.ok ? (r.data || []) : []).filter(l => l.status === "approved");
+  if (!links.length){ setHTML("controllersList", `<p class="muted small">مفيش مسؤولين لسه. اعملي «دعوة مسؤول» وابعتي الكود للي تثقي فيه.</p>`); return; }
+  setHTML("controllersList", `<div class="table-wrap"><table class="table"><thead><tr><th>المسؤول</th><th>الصلاحيات</th><th></th></tr></thead><tbody>`
+    + links.map(l => { const names = (l.permissions || []).map(t => CMD_LABEL[t] || t);
+        return `<tr><td>${esc(l.label || "مسؤول موثوق")}</td><td class="muted small">${names.length ? esc(names.join("، ")) : "—"}</td>`
+          + `<td><button class="btn btn-danger btn-sm" type="button" data-action="ctrl-revoke" data-id="${l.id}" data-label="${esc(l.label || "")}">إلغاء</button></td></tr>`; }).join("")
+    + `</tbody></table></div>`);
+}
+function inviteController(){
+  if (!currentDeviceId) return;
+  openModal(`<h3>دعوة مسؤول موثوق</h3>
+    <p class="muted small">هيتولّد كود مؤقت (٦ أرقام، يعيش ١٥ دقيقة، مرة واحدة). ابعتيه للي تثقي فيه، وهو يكتبه من حسابه في «الإعدادات ← التحكّم المشترك».</p>
+    <label class="field" style="margin-top:var(--s3)"><span>اسم للتعريف (اختياري)</span><input class="input" id="ctrlLabel" maxlength="40" placeholder="مثال: ماما، أختي"></label>
+    <div class="field"><span>الصلاحيات</span>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:6px"><input type="checkbox" id="permLock" checked><span>قفل/فتح التطبيقات (إيقاف مؤقت ودائم + قائمة التطبيقات)</span></label>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:6px"><input type="checkbox" id="permScreen"><span>قفل/فتح شاشة الجهاز + أزرار (الرئيسية/رجوع)</span></label>
+    </div>
+    <div class="modal-actions"><button class="btn btn-primary" id="ctrlGen" type="button">تولّد الكود</button><button class="btn btn-secondary" id="ctrlCancel" type="button">إلغاء</button></div>`);
+  $("ctrlCancel").onclick = closeModal;
+  $("ctrlGen").onclick = () => withBusy($("ctrlGen"), genControllerCode);
+}
+async function genControllerCode(){
+  const label = $("ctrlLabel").value.trim();
+  const perms = [];
+  if ($("permLock").checked) perms.push("PING","GET_INSTALLED_APPS","LOCK_APP","UNLOCK_APP","TEMP_LOCK","BLOCK_APP","ALLOW_APP");
+  if ($("permScreen").checked) perms.push("LOCK_DEVICE","UNLOCK_DEVICE","PRESS_HOME","PRESS_BACK");
+  if (!perms.length){ toast("اختاري صلاحية واحدة على الأقل.", "bad"); return; }
+  const r = await api("/rest/v1/rpc/create_controller_invite", {method:"POST", body:{p_device_id: currentDeviceId, p_permissions: perms, p_label: label || null}});
+  if (!r.ok){ toast("مقدرناش نعمل الكود: " + errText(r), "bad"); return; }
+  const row = Array.isArray(r.data) ? r.data[0] : r.data;
+  const code = row?.code || "";
+  openModal(`<h3>كود المسؤول</h3>
+    <p class="muted small">ابعتي الكود ده للشخص اللي تثقي فيه. صالح ١٥ دقيقة ومرة واحدة بس.</p>
+    <div class="ltr" id="ctrlCodeVal" style="font-size:34px;letter-spacing:8px;text-align:center;margin:var(--s4) 0;font-weight:700">${esc(code)}</div>
+    <div class="modal-actions"><button class="btn btn-primary" id="ctrlCopy" type="button">نسخ الكود</button><button class="btn btn-secondary" id="ctrlDone" type="button">تمام</button></div>`);
+  $("ctrlCopy").onclick = () => copyText(code);
+  $("ctrlDone").onclick = () => { closeModal(); loadControllers(currentDeviceId); };
+}
+function revokeController(id, label){
+  confirmModal("إلغاء المسؤول", `هتلغي صلاحيات «${label || "المسؤول"}» على الجهاز ده. مش هيقدر يقفل أو يفتح أي حاجة بعد كده.`, "إلغاء الصلاحيات", async () => {
+    const r = await api(`/rest/v1/device_links?id=eq.${enc(id)}`, {method:"DELETE"});
+    if (r.ok){ toast("اتلغى المسؤول ✓", "ok"); loadControllers(currentDeviceId); }
+    else toast("مقدرناش نلغي: " + errText(r), "bad");
+  });
+}
+
+// ---- Redeem a controller code (the trusted person's side) ---------------
+function ctrlRedeemError(r){
+  const m = ((r.data && (r.data.message || r.data.error)) || "") + "";
+  if (r.status === 0) return "مفيش اتصال بالإنترنت.";
+  if (m.includes("own device")) return "ده جهازك انتي أصلاً — إنتي المالكة وليكي كل الصلاحيات.";
+  if (m.includes("invalid or expired")) return "الكود غلط أو انتهت صلاحيته. اطلبي كود جديد من صاحب الجهاز.";
+  if (m.includes("bad code")) return "الكود لازم يكون ٦ أرقام.";
+  if (r.status === 404) return "خدمة التحكّم المشترك مش منشورة على السيرفر.";
+  return `مقدرناش نفعّل الكود (${r.status || ""}).`;
+}
+async function redeemController(){
+  const inp = $("ctrlRedeemCode"); const code = (inp.value || "").trim();
+  if (!/^[0-9]{6}$/.test(code)){ toast("الكود لازم يكون ٦ أرقام.", "bad"); inp.focus(); return; }
+  const r = await withBusy($("ctrlRedeemBtn"), () => api("/rest/v1/rpc/redeem_controller_invite", {method:"POST", body:{p_code: code}}));
+  if (!r.ok){ toast(ctrlRedeemError(r), "bad"); inp.focus(); inp.select(); return; }
+  const row = Array.isArray(r.data) ? r.data[0] : r.data;
+  inp.value = "";
+  await loadAll();
+  toast(`اتفعّل ✓ دلوقتي تقدري تساعدي في «${esc(row?.out_device_name || "الجهاز")}».`, "ok");
+  if (row?.out_device_id && devices.some(d => d.id === row.out_device_id)){ showPage("devices"); openDevice(row.out_device_id); }
+}
 $("backBtn").onclick = () => showPage(currentPage === "home" ? "home" : "devices");
 document.querySelectorAll("[data-dtab]").forEach(b => b.onclick = () => setDTab(b.dataset.dtab));
 function setDTab(t){
