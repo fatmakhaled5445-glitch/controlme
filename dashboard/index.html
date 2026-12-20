@@ -628,6 +628,36 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
         <div class="card" id="sleepListCard" style="margin-top:var(--s4)"><div id="sleepList"></div></div>
       </section>
 
+      <section id="page-plan" data-page class="hidden">
+        <div class="page-head">
+          <div><h2>جدولي</h2><p class="muted">نظّمي يومك: حطّي مهامك بمواعيدها وعلّمي على اللي خلصتيه.</p></div>
+        </div>
+        <div class="card">
+          <div class="row" style="gap:var(--s2);align-items:center;flex-wrap:wrap">
+            <button class="btn btn-secondary btn-sm" type="button" data-action="plan-prev">← اليوم اللي قبله</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-action="plan-today">النهارده</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-action="plan-next">اليوم اللي بعده →</button>
+            <span class="grow"></span>
+            <input class="input" id="planDay" type="date" aria-label="يوم الجدول" style="max-width:190px">
+          </div>
+          <div id="planSummary" class="muted small" style="margin-top:var(--s3)"></div>
+        </div>
+        <div class="card" style="margin-top:var(--s4)">
+          <div class="card-head"><div><h3>ضيفي مهمة بموعد</h3><p class="muted small">من ساعة لساعة — زي «مذاكرة ٤:٠٠ لـ ٥:٣٠».</p></div></div>
+          <form id="planForm" novalidate>
+            <input class="input" id="planTitle" maxlength="120" placeholder="اسم المهمة (مثال: قراءة / تمرين / مذاكرة)" aria-label="اسم المهمة">
+            <div class="grid grid-2" style="gap:var(--s2);margin-top:var(--s2)">
+              <label class="field"><span>من الساعة</span><input class="input" id="planStart" type="time" value="09:00" aria-label="وقت البداية"></label>
+              <label class="field"><span>لحد الساعة</span><input class="input" id="planEnd" type="time" value="10:00" aria-label="وقت النهاية"></label>
+            </div>
+            <div class="row" style="margin-top:var(--s3)"><span class="muted small" id="planCalc"></span><span class="grow"></span>
+              <button class="btn btn-primary" id="planSaveBtn" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>ضيفي للجدول</button></div>
+          </form>
+        </div>
+        <div id="planEmpty" class="card hidden" style="margin-top:var(--s4)"><p class="muted">مفيش حاجة في جدول اليوم ده. ضيفي أول مهمة فوق.</p></div>
+        <div class="card" id="planListCard" style="margin-top:var(--s4)"><div id="planList"></div></div>
+      </section>
+
       <!-- Activity -->
       <section id="page-activity" data-page class="hidden">
         <div class="page-head">
@@ -1093,7 +1123,7 @@ function leaveApp(){
 document.addEventListener("visibilitychange", () => { if (!document.hidden && session) loadAll(); });
 
 // ---------------- navigation ----------------
-const PAGES = [["home","نظرة عامة",I.home],["devices","الأجهزة",I.devices],["usage","التحليلات",I.chart],["productivity","الإنتاجية",I.tasks],["notes","الأفكار",I.notes],["sleep","النوم",I.sleep],["activity","سجل النشاط",I.activity],["notifications","الإشعارات",I.bell],["settings","الإعدادات",I.settings]];
+const PAGES = [["home","نظرة عامة",I.home],["devices","الأجهزة",I.devices],["usage","التحليلات",I.chart],["productivity","الإنتاجية",I.tasks],["notes","الأفكار",I.notes],["plan","جدولي",I.clock],["sleep","النوم",I.sleep],["activity","سجل النشاط",I.activity],["notifications","الإشعارات",I.bell],["settings","الإعدادات",I.settings]];
 const navHTML = PAGES.map(([k,l,ic]) => `<button type="button" data-nav="${k}">${ic}<span>${l}</span>${k === "notifications" ? `<span class="navbadge hidden" id="notifBadge" aria-hidden="true"></span>` : ""}</button>`).join("");
 $("sideNav").innerHTML = navHTML; $("mobNav").innerHTML = navHTML;
 document.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => showPage(b.dataset.nav));
@@ -1110,6 +1140,7 @@ function showPage(p){
   if (p === "usage") loadUsageHub();
   if (p === "productivity"){ loadTasks(); loadExercises(); }
   if (p === "notes") loadNotes();
+  if (p === "plan") loadPlan();
   if (p === "sleep") loadSleep();
 }
 // Productivity sub-tabs: switch between the tasks panel and the exercise panel.
@@ -1150,6 +1181,11 @@ document.addEventListener("click", (e) => {
     "note-new": () => editNote(null),
     "note-mic": () => toggleDictation(el),
     "sleep-del": () => delSleep(d.id),
+    "plan-done": () => togglePlan(d.id),
+    "plan-del": () => delPlan(d.id),
+    "plan-prev": () => setPlanDay(shiftDay(planDay, -1)),
+    "plan-next": () => setPlanDay(shiftDay(planDay, 1)),
+    "plan-today": () => setPlanDay(dayStr(0)),
     "ctrl-invite": inviteController,
     "ctrl-revoke": () => revokeController(d.id, d.label),
     "ctrl-redeem": redeemController,
@@ -2584,6 +2620,66 @@ function delSleep(id){
   confirmModal("حذف الليلة", "هتتحذف الليلة دي من السجل.", "حذف", async () => {
     const r = await api(`/rest/v1/sleep_logs?id=eq.${enc(id)}`, {method:"DELETE"});
     if (r.ok){ sleeps = sleeps.filter(x => x.id !== id); renderSleep(); } else toast("تعذّر الحذف.", "bad");
+  });
+}
+
+// ---------------- daily planner (جدولي) ----------------
+let plans = [], planDay = dayStr(0);
+function shiftDay(d, n){ const t = new Date(d + "T12:00:00"); t.setDate(t.getDate() + n); const p = (x) => String(x).padStart(2,"0"); return `${t.getFullYear()}-${p(t.getMonth()+1)}-${p(t.getDate())}`; }
+const hhmm = (t) => (t || "").slice(0,5);
+const planMinutes = (s, e) => { const [sh,sm] = hhmm(s).split(":").map(Number), [eh,em] = hhmm(e).split(":").map(Number); let m = (eh*60+em) - (sh*60+sm); if (m < 0) m += 1440; return m; };
+const planDur = (m) => { const h = Math.floor(m/60), mm = m%60; return h ? (mm ? `${nf.format(h)} س ${nf.format(mm)} د` : `${nf.format(h)} س`) : `${nf.format(mm)} د`; };
+function planCalc(){ const m = planMinutes($("planStart").value, $("planEnd").value); $("planCalc").textContent = m ? `≈ ${planDur(m)}` : "من فضلك خلّي النهاية بعد البداية"; }
+function setPlanDay(d){ planDay = d; $("planDay").value = d; loadPlan(); }
+async function loadPlan(){
+  if (!$("planDay").value) $("planDay").value = planDay; else planDay = $("planDay").value;
+  planCalc();
+  const r = await api(`/rest/v1/plan_blocks?select=*&day=eq.${enc(planDay)}&order=start_at.asc`);
+  if (r.ok){ plans = r.data || []; renderPlan(); }
+  else setHTML("planList", `<p class="muted">تعذّر تحميل الجدول.</p>`);
+}
+function renderPlan(){
+  const dayName = (d) => { try { return new Date(d+"T12:00:00").toLocaleDateString("ar-EG",{weekday:"long",day:"numeric",month:"long"}); } catch { return d; } };
+  const total = plans.reduce((a,p) => a + planMinutes(p.start_at, p.end_at), 0);
+  const doneN = plans.filter(p => p.done).length;
+  setHTML("planSummary", plans.length
+    ? `<b>${dayName(planDay)}</b> · ${nf.format(plans.length)} مهمة · إجمالي ${planDur(total)} · خلصتي ${nf.format(doneN)}/${nf.format(plans.length)}`
+    : `<b>${dayName(planDay)}</b> · لسه مفيش حاجة في اليوم ده`);
+  $("planEmpty").classList.toggle("hidden", plans.length > 0);
+  $("planListCard").classList.toggle("hidden", plans.length === 0);
+  setHTML("planList", plans.map(p => `<div class="trow${p.done ? " done" : ""}">
+    <label class="chkwrap" style="display:flex;align-items:center;gap:10px;cursor:pointer">
+      <input type="checkbox" ${p.done ? "checked" : ""} data-action="plan-done" data-id="${esc(p.id)}" aria-label="علّمي كمنجزة">
+      <span class="grow"><b${p.done ? ` style="text-decoration:line-through;opacity:.6"` : ""}>${esc(p.title)}</b>
+      <div class="muted small ltr" style="text-align:right">${esc(hhmm(p.start_at))} – ${esc(hhmm(p.end_at))} · ${planDur(planMinutes(p.start_at,p.end_at))}</div></span>
+    </label>
+    <button class="iconbtn danger" type="button" data-action="plan-del" data-id="${esc(p.id)}" title="حذف" aria-label="حذف">${I.trash}</button>
+  </div>`).join(""));
+}
+$("planForm").onsubmit = async (e) => { e.preventDefault(); await savePlan(); };
+["planStart","planEnd"].forEach(id => $(id).addEventListener("input", planCalc));
+$("planDay").addEventListener("change", () => setPlanDay($("planDay").value));
+async function savePlan(){
+  const title = $("planTitle").value.trim();
+  if (!title){ toast("اكتبي اسم المهمة.", "bad"); $("planTitle").focus(); return; }
+  const start = hhmm($("planStart").value), end = hhmm($("planEnd").value);
+  if (!start || !end){ toast("اختاري وقت البداية والنهاية.", "bad"); return; }
+  if (planMinutes(start, end) === 0){ toast("النهاية لازم تكون بعد البداية.", "bad"); return; }
+  const body = {owner_id: session.user.id, day: planDay, start_at: start, end_at: end, title};
+  const r = await api("/rest/v1/plan_blocks", {method:"POST", body, prefer:"return=representation"});
+  if (r.ok){ $("planTitle").value = ""; loadPlan(); toast("اتضافت للجدول ✓", "ok"); }
+  else toast("تعذّر الحفظ: " + errText(r), "bad");
+}
+async function togglePlan(id){
+  const p = plans.find(x => x.id === id); if (!p) return;
+  const want = !p.done;
+  const r = await api(`/rest/v1/plan_blocks?id=eq.${enc(id)}`, {method:"PATCH", body:{done: want}, prefer:"return=representation"});
+  if (r.ok){ p.done = want; renderPlan(); } else { toast("تعذّر التحديث.", "bad"); renderPlan(); }
+}
+function delPlan(id){
+  confirmModal("حذف من الجدول", "هتتحذف المهمة دي من جدول اليوم.", "حذف", async () => {
+    const r = await api(`/rest/v1/plan_blocks?id=eq.${enc(id)}`, {method:"DELETE"});
+    if (r.ok){ plans = plans.filter(x => x.id !== id); renderPlan(); } else toast("تعذّر الحذف.", "bad");
   });
 }
 

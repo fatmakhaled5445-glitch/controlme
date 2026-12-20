@@ -58,7 +58,7 @@ function freshState() {
       { packageName: "com.google.android.gm", label: "Gmail" }, { packageName: "com.evil", label: XSS }, { packageName: "com.whatsapp", label: "WhatsApp" },
     ],
     activity: [{ id: "a1", action: "command.success", device_id: "d1", details: { type: "PING" }, created_at: iso(NOW - 1e5) }, { id: "a2", action: "device_paired", device_id: "d2", details: {}, created_at: iso(NOW - 2e5) }],
-    tasks: [], exercises: [], exLogs: [], notes: [], sleeps: [],
+    tasks: [], exercises: [], exLogs: [], notes: [], sleeps: [], plans: [],
     screen: { sharing: false, remote_input: false, jpeg: null },
     posted: [], refreshFails: false, n: 0,
   };
@@ -129,6 +129,12 @@ function handle(method, url, body, auth) {
     if (method === "POST") { S.sleeps = S.sleeps.filter((x) => x.day !== body.day); const s = { id: "sl" + ++S.n, created_at: iso(Date.now()), updated_at: iso(Date.now()), ...body }; S.sleeps.push(s); S.posted.push(["sleep", body]); return [201, [s]]; }
     if (method === "DELETE") { S.sleeps = S.sleeps.filter((x) => x.id !== eqv("id")); return [204, null]; }
     return [200, [...S.sleeps].sort((a, b) => (b.day > a.day ? 1 : -1))];
+  }
+  if (p === "/rest/v1/plan_blocks") {
+    if (method === "POST") { const b = { id: "pb" + ++S.n, done: false, created_at: iso(Date.now()), updated_at: iso(Date.now()), ...body }; S.plans.push(b); S.posted.push(["plan", body]); return [201, [b]]; }
+    if (method === "PATCH") { const b = S.plans.find((x) => x.id === eqv("id")); if (b) Object.assign(b, body); return [200, b ? [b] : []]; }
+    if (method === "DELETE") { S.plans = S.plans.filter((x) => x.id !== eqv("id")); return [204, null]; }
+    return [200, [...S.plans].filter((x) => !q.get("day") || x.day === eqv("day")).sort((a, b) => (a.start_at > b.start_at ? 1 : -1))];
   }
   if (p === "/rest/v1/activity_logs") return [200, S.activity.filter((a) => !q.get("device_id") || a.device_id === eqv("device_id"))];
   if (p === "/rest/v1/device_links") {
@@ -665,11 +671,42 @@ await scenario("trusted controller (the person): redeem a code, controlled devic
   }
 });
 
+await scenario("planner: add a timed task, mark done, switch day, delete", async (page) => {
+  await login(page);
+  await page.waitForFunction(() => /Chrome/.test(document.querySelector("#homeTop").textContent));
+  await page.evaluate(() => showPage("plan"));
+  await page.waitForSelector("#page-plan:not(.hidden)");
+  // add a block
+  await page.fill("#planTitle", "مذاكرة");
+  await page.fill("#planStart", "16:00");
+  await page.fill("#planEnd", "17:30");
+  await page.click("#planSaveBtn");
+  await page.waitForFunction(() => /مذاكرة/.test(document.querySelector("#planList").textContent));
+  assert.match(await page.textContent("#planList"), /16:00\s*–\s*17:30/);
+  assert.match(await page.textContent("#planSummary"), /مهمة/);
+  assert.equal(S.plans.length, 1, "block stored");
+  // mark done → summary shows 1/1
+  await page.click('#planList [data-action="plan-done"]');
+  await page.waitForFunction(() => /١\s*\/\s*١|1\s*\/\s*1/.test(document.querySelector("#planSummary").textContent));
+  assert.equal(S.plans[0].done, true, "done persisted");
+  await page.screenshot({ path: path.join(SHOTS, "20-plan.png"), fullPage: true });
+  // next day is empty (the block lives on its own day)
+  await page.click('[data-action="plan-next"]');
+  await page.waitForFunction(() => !document.querySelector("#planEmpty").classList.contains("hidden"));
+  // back to today, delete it
+  await page.click('[data-action="plan-prev"]');
+  await page.waitForFunction(() => /مذاكرة/.test(document.querySelector("#planList").textContent));
+  await page.click('#planList [data-action="plan-del"]');
+  await page.click("#mOk");
+  await page.waitForFunction(() => !document.querySelector("#planEmpty").classList.contains("hidden"));
+  assert.equal(S.plans.length, 0, "block deleted");
+});
+
 for (const w of [360, 430, 768]) {
   await scenario(`responsive: no horizontal overflow at ${w}px across every page`, async (page) => {
     await login(page);
     await page.waitForFunction(() => /Chrome/.test(document.querySelector("#homeTop").textContent));
-    for (const p of ["home", "devices", "usage", "productivity", "notes", "sleep", "activity", "notifications", "settings"]) {
+    for (const p of ["home", "devices", "usage", "productivity", "notes", "plan", "sleep", "activity", "notifications", "settings"]) {
       await page.evaluate((x) => showPage(x), p);
       const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       assert.ok(ov <= 1, `${p} overflows by ${ov}px at ${w}px`);
