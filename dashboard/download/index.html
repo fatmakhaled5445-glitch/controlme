@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>تنزيل محاميحو للإنتاجية</title>
-<meta name="theme-color" content="#1e1b4b">
+<meta name="theme-color" content="#141230">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-  :root{--bg:#17151f;--card:#292431;--line:#393342;--tx:#f5f2fa;--mut:#8e8899;--acc:#ff5c8a;--on:#17151f;--warn:#fbbf24}
-  @media (prefers-color-scheme: light){:root{--bg:#faf9fc;--card:#fff;--line:#eceaf1;--tx:#272331;--mut:#85818e;--acc:#ff3d71;--on:#fff}}
+  :root{--bg:#141230;--card:#232152;--line:#2f2c64;--tx:#f3f2fc;--mut:#8682b6;--acc:#22e0c6;--on:#09102e;--warn:#f5b84e}
+  @media (prefers-color-scheme: light){:root{--bg:#f3f4fb;--card:#fff;--line:#eceef7;--tx:#2a2e43;--mut:#9196a8;--acc:#6475f5;--on:#fff;--warn:#e08a1e}}
   *{box-sizing:border-box}
   body{margin:0;font-family:"IBM Plex Sans Arabic",system-ui,"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--tx);line-height:1.7}
   .wrap{max-width:640px;margin:0 auto;padding:24px 16px 48px}
@@ -34,6 +34,11 @@
   .note{border-inline-start:4px solid var(--warn);padding:6px 12px;margin-top:12px;color:var(--mut)}
   .detected{outline:3px solid var(--acc)}
   h2{font-size:20px;margin:0 0 6px}
+  .ver{display:inline-flex;align-items:center;gap:8px;background:color-mix(in srgb,var(--acc) 15%,transparent);
+       color:var(--acc);border:1px solid color-mix(in srgb,var(--acc) 35%,transparent);
+       border-radius:999px;padding:5px 12px;font-weight:700;font-size:14px;margin:2px 0 6px}
+  .ver .dot{width:8px;height:8px;border-radius:50%;background:var(--acc)}
+  .ver small{font-weight:400;color:var(--mut)}
   .hdr{display:flex;align-items:center;gap:14px}
   .hdr img{width:56px;height:56px;border-radius:16px}
 </style>
@@ -45,6 +50,7 @@
 
   <div class="card">
     <h2>اختر جهازك</h2>
+    <div class="ver" id="verBadge" hidden><span class="dot"></span><span id="verText"></span></div>
     <a class="btn" id="btnAndroid" href="https://github.com/fatmakhaled5445-glitch/controlme/releases/latest/download/controlme.apk">
       📱 تنزيل للأندرويد<small>controlme.apk — للموبايل والتابلت</small>
     </a>
@@ -99,6 +105,33 @@
     document.getElementById("btnWindows").classList.add("detected");
     note.textContent = "شكله ويندوز — زرار الويندوز هو المناسب لك.";
   }
+
+  // Show which version the buttons will download (latest GitHub Release).
+  (async () => {
+    const badge = document.getElementById("verBadge");
+    const text = document.getElementById("verText");
+    try {
+      const r = await fetch(
+        "https://api.github.com/repos/fatmakhaled5445-glitch/controlme/releases/latest",
+        { headers: { Accept: "application/vnd.github+json" } }
+      );
+      if (!r.ok) return; // no release yet / offline → just hide the badge
+      const rel = await r.json();
+      const ver = (rel.tag_name || "").trim();
+      if (!ver) return;
+      let line = "أحدث نسخة: " + ver;
+      if (rel.published_at) {
+        const d = new Date(rel.published_at);
+        if (!isNaN(d)) {
+          const date = new Intl.DateTimeFormat("ar-EG-u-nu-latn",
+            { year: "numeric", month: "long", day: "numeric" }).format(d);
+          line += " · صدرت " + date;
+        }
+      }
+      text.textContent = line;
+      badge.hidden = false;
+    } catch (_) { /* leave the badge hidden on any error */ }
+  })();
 </script>
 </body>
 </html>
