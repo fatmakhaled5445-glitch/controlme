@@ -39,14 +39,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 
 /**
- * «أدواتي» — the personal productivity suite (tasks, exercises, focus,
- * notes, sleep, planner) shown INSIDE the device app, so the phone's
- * owner has self-help tools against distraction without leaving here.
+ * «لوحتي» — the full console INSIDE the device app. It loads the same
+ * tested web dashboard in a WebView (JavaScript + DOM storage on, so
+ * sign-in and local state work), so after signing in with her own
+ * account the owner can link her devices, see each device's usage, and
+ * use the personal tools (tasks, exercises, focus, notes, sleep,
+ * planner) — all without leaving the app.
  *
- * It loads the same tested web suite the dashboard runs, in a WebView
- * (JavaScript + DOM storage on, so sign-in and local state work). This
- * is only the personal tools: it grants no device control, and the
- * blocking/limits service keeps running in the background regardless.
+ * The WebView only shows the web app; it adds no native device control
+ * of its own, and the on-device blocking/limits service keeps running
+ * in the background regardless.
  */
 class ToolsActivity : ComponentActivity() {
 
@@ -100,7 +102,7 @@ private fun ToolsScreen(onWebView: (WebView) -> Unit, onClose: () -> Unit) {
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("أدواتي", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text("لوحتي", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 TextButton(onClick = onClose) { Text("رجوع") }
             }
             if (loading && progress in 1..99) {
@@ -180,7 +182,7 @@ private fun ToolsError(onRetry: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            "مش قادرين نفتح أدواتك دلوقتي",
+            "مش قادرين نفتح اللوحة دلوقتي",
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center
         )

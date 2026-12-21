@@ -65,17 +65,18 @@ data class StatusColors(
     val muted: Color, val line: Color, val track: Color
 )
 
+// Matches the web dashboard's soft-lavender light / indigo-teal dark palette.
 private val LightStatus = StatusColors(
-    ok = Color(0xFF15803D), okBg = Color(0xFFDCFCE7),
-    warn = Color(0xFFB45309), warnBg = Color(0xFFFEF3C7),
-    bad = Color(0xFFB91C1C), badBg = Color(0xFFFEE2E2),
-    muted = Color(0xFF85818E), line = Color(0xFFECEAF1), track = Color(0xFFF3EDF7)
+    ok = Color(0xFF16A34A), okBg = Color(0xFFDCFCE7),
+    warn = Color(0xFFE08A1E), warnBg = Color(0xFFFDF0DA),
+    bad = Color(0xFFEF5DA8), badBg = Color(0xFFFCE4F0),
+    muted = Color(0xFF9196A8), line = Color(0xFFECEEF7), track = Color(0xFFEEF0F9)
 )
 private val DarkStatus = StatusColors(
-    ok = Color(0xFF4ADE80), okBg = Color(0xFF123A24),
-    warn = Color(0xFFFBBF24), warnBg = Color(0xFF3A2A06),
-    bad = Color(0xFFFB7185), badBg = Color(0xFF3F1620),
-    muted = Color(0xFF8E8899), line = Color(0xFF393342), track = Color(0xFF2B2536)
+    ok = Color(0xFF34E0B0), okBg = Color(0xFF0E3A30),
+    warn = Color(0xFFF5B84E), warnBg = Color(0xFF3A2E08),
+    bad = Color(0xFFFF5C9C), badBg = Color(0xFF3F1626),
+    muted = Color(0xFF8682B6), line = Color(0xFF2F2C64), track = Color(0xFF2A2756)
 )
 private val RedLightStatus = LightStatus.copy(
     muted = Color(0xFF8C6A6E), line = Color(0xFFF1DCDC), track = Color(0xFFFBE4E8)
@@ -97,12 +98,13 @@ val LocalStatus = staticCompositionLocalOf { LightStatus }
 val LocalInitialScroll = staticCompositionLocalOf { 0 }
 
 object Brand {
-    // Bright Fire x Dark Neon accents.
-    val Fire = Color(0xFFFF3D71)       // hot pink — primary (light)
-    val FireDeep = Color(0xFFB01245)   // deep pink — containers / text-on-tint
-    val FireNeon = Color(0xFFFF5C8A)   // lighter neon pink — primary (dark)
-    val Orange = Color(0xFFFF6B35)     // flame orange — secondary accent
-    val Purple = Color(0xFFA855F7)     // electric purple
+    // Matches the web dashboard palette.
+    val Periwinkle = Color(0xFF6475F5)  // indigo/periwinkle — primary (light)
+    val Teal = Color(0xFF22E0C6)        // teal — primary (dark)
+    val Purple = Color(0xFF8B7CF6)      // soft purple accent
+    val Orange = Color(0xFFFB8C6A)      // coral accent
+    // Kept for any older reference; no longer the primary.
+    val Fire = Color(0xFFFF3D71)
 }
 
 @Composable
@@ -136,23 +138,23 @@ fun AppTheme(
             surfaceVariant = Color(0xFFF7E8E8), onSurfaceVariant = Color(0xFF8C6A6E),
             outline = Color(0xFFF1DCDC)
         )
-        isDark -> darkColorScheme(  // DARK NEON
-            primary = Brand.FireNeon, onPrimary = Color(0xFF17151F),
-            primaryContainer = Color(0xFF8A1E45), onPrimaryContainer = Color(0xFFFFE3EC),
-            secondaryContainer = Color(0xFF332D3D), onSecondaryContainer = Color(0xFFFFE3EC),
-            background = Color(0xFF17151F), onBackground = Color(0xFFF5F2FA),
-            surface = Color(0xFF292431), onSurface = Color(0xFFF5F2FA),
-            surfaceVariant = Color(0xFF332D3D), onSurfaceVariant = Color(0xFF8E8899),
-            outline = Color(0xFF393342)
+        isDark -> darkColorScheme(  // INDIGO + TEAL (matches web dark)
+            primary = Brand.Teal, onPrimary = Color(0xFF09102E),
+            primaryContainer = Color(0xFF123F39), onPrimaryContainer = Color(0xFFBFF6EC),
+            secondaryContainer = Color(0xFF2E2B66), onSecondaryContainer = Color(0xFFE7E3FF),
+            background = Color(0xFF141230), onBackground = Color(0xFFF3F2FC),
+            surface = Color(0xFF232152), onSurface = Color(0xFFF3F2FC),
+            surfaceVariant = Color(0xFF2E2B66), onSurfaceVariant = Color(0xFF8682B6),
+            outline = Color(0xFF2F2C64)
         )
-        else -> lightColorScheme(  // BRIGHT FIRE
-            primary = Brand.Fire, onPrimary = Color.White,
-            primaryContainer = Color(0xFFFFE3EC), onPrimaryContainer = Brand.FireDeep,
-            secondaryContainer = Color(0xFFFFE8DE), onSecondaryContainer = Color(0xFFB0421C),
-            background = Color(0xFFFAF9FC), onBackground = Color(0xFF272331),
-            surface = Color.White, onSurface = Color(0xFF272331),
-            surfaceVariant = Color(0xFFF1EEF7), onSurfaceVariant = Color(0xFF85818E),
-            outline = Color(0xFFECEAF1)
+        else -> lightColorScheme(  // SOFT LAVENDER + PERIWINKLE (matches web light)
+            primary = Brand.Periwinkle, onPrimary = Color.White,
+            primaryContainer = Color(0xFFE7EAFE), onPrimaryContainer = Color(0xFF3B45C4),
+            secondaryContainer = Color(0xFFEEF0F9), onSecondaryContainer = Color(0xFF4A4F6A),
+            background = Color(0xFFF3F4FB), onBackground = Color(0xFF2A2E43),
+            surface = Color.White, onSurface = Color(0xFF2A2E43),
+            surfaceVariant = Color(0xFFEEF0F9), onSurfaceVariant = Color(0xFF9196A8),
+            outline = Color(0xFFECEEF7)
         )
     }
     val base = Typography()

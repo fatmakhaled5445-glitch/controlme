@@ -162,17 +162,19 @@ fun HomeScreen(
             if (ui.connected) Pill("متصل", Tone.Ok) else Pill("مش متصل", Tone.Bad)
         }
 
-        // Personal tools, the main self-help entry for the phone's owner.
+        // The full console inside the app: link devices, see each device's
+        // usage, plus the personal tools. Opens the web dashboard (sign in
+        // with your own account) in a WebView.
         AppCard(onClick = onOpenTools) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconBadge(Icons.Filled.Star, Tone.Brand, 40.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("أدواتي الشخصية", style = MaterialTheme.typography.titleMedium)
-                    Muted("مهامك، تمارينك، التركيز، الملاحظات والنوم — كلها جوه التطبيق.", size = 13)
+                    Text("لوحتي وأجهزتي", style = MaterialTheme.typography.titleMedium)
+                    Muted("اربطي أجهزتك، شوفي استخدام كل جهاز، ومهامك وتمارينك — كله جوه التطبيق.", size = 13)
                 }
             }
-            PrimaryButton("افتحي أدواتي", onClick = onOpenTools)
+            PrimaryButton("افتحي اللوحة", onClick = onOpenTools)
         }
 
         if (ui.sharingNow) {
