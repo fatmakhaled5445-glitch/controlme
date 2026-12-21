@@ -114,7 +114,8 @@ begin
     and used_at is null
     and expires_at > now()
   order by created_at desc
-  limit 1;
+  limit 1
+  for update;
   if not found then raise exception 'code invalid or expired'; end if;
 
   if exists (select 1 from devices d where d.id = v_inv.device_id and d.owner_id = v_user) then
