@@ -19,12 +19,9 @@ namespace ControlMe.Agent.Core;
 /// opens). Data is sampled every few seconds, kept per day in a small
 /// JSON file next to the agent, and uploaded to the same usage tables.
 ///
-/// It reads the foreground window's process name, a friendly label, and
-/// the window's title-bar text (e.g. "Facebook - Google Chrome"), so the
-/// analytics can show not just "Chrome" but roughly what was open in it.
-/// It never reads the page/document content itself — only the title the
-/// program already shows on its own title bar. The per-activity detail is
-/// kept on this computer for your own analytics and is not uploaded.
+/// It reads only the foreground window's process name and a friendly
+/// label (never window content), so it never sees what the user types or
+/// views — the same transparency promise as the phone.
 /// </summary>
 public sealed class UsageTracker : IDisposable
 {
@@ -91,7 +88,7 @@ public sealed class UsageTracker : IDisposable
         NativeMethods.GetWindowThreadProcessId(hwnd, out var pid);
         if (pid == 0) return;
 
-        string key, label, detail;
+        string key, label;
         try
         {
             using var p = Process.GetProcessById((int)pid);
@@ -101,7 +98,6 @@ public sealed class UsageTracker : IDisposable
             if (name.Equals("ControlMe.Agent", StringComparison.OrdinalIgnoreCase)) return;
             key = name.ToLowerInvariant() + ".exe";
             label = FriendlyLabel(p, name);
-            detail = CleanTitle(WindowTitle(hwnd));
         }
         catch { return; } // process vanished / access denied
 
@@ -120,17 +116,6 @@ public sealed class UsageTracker : IDisposable
             }
             app.Seconds += SampleSeconds;
             if (!string.IsNullOrEmpty(label)) app.Label = label;
-
-            // Per-activity detail from the window title (e.g. the open page
-            // in a browser). Skipped when it just repeats the app name.
-            if (!string.IsNullOrEmpty(detail) &&
-                !detail.Equals(label, StringComparison.OrdinalIgnoreCase))
-            {
-                app.Details[detail] = (app.Details.TryGetValue(detail, out var ds) ? ds : 0) + SampleSeconds;
-                // Keep the dictionary bounded: drop the smallest if it grows.
-                if (app.Details.Count > 60)
-                    app.Details.Remove(app.Details.OrderBy(kv => kv.Value).First().Key);
-            }
 
             // An "open" = the foreground app changed to this one.
             if (_lastKey != key)
@@ -151,40 +136,6 @@ public sealed class UsageTracker : IDisposable
         catch { /* access denied for some system/elevated processes */ }
         // Title-case the process name as a last resort ("chrome" → "Chrome").
         return fallback.Length > 0 ? char.ToUpperInvariant(fallback[0]) + fallback[1..] : fallback;
-    }
-
-    private static string WindowTitle(IntPtr hwnd)
-    {
-        try
-        {
-            var len = NativeMethods.GetWindowTextLength(hwnd);
-            if (len <= 0) return string.Empty;
-            var sb = new System.Text.StringBuilder(len + 1);
-            NativeMethods.GetWindowText(hwnd, sb, sb.Capacity);
-            return sb.ToString();
-        }
-        catch { return string.Empty; }
-    }
-
-    /// <summary>Turn a raw window title into a short activity label: strip the
-    /// trailing " - App" segment (so "Facebook - Google Chrome" → "Facebook")
-    /// and any leading "(3)" notification count, then cap the length.</summary>
-    private static string CleanTitle(string title)
-    {
-        if (string.IsNullOrWhiteSpace(title)) return string.Empty;
-        title = title.Trim();
-        foreach (var sep in new[] { " — ", " – ", " - " })
-        {
-            var idx = title.LastIndexOf(sep, StringComparison.Ordinal);
-            if (idx > 1)
-            {
-                var head = title[..idx].Trim();
-                if (head.Length >= 2) { title = head; break; }
-            }
-        }
-        title = System.Text.RegularExpressions.Regex.Replace(title, @"^\(\d+\)\s*", "").Trim();
-        if (title.Length > 60) title = title[..60].TrimEnd() + "…";
-        return title;
     }
 
     private static string Today() => DateTime.Now.ToString("yyyy-MM-dd");
@@ -212,19 +163,6 @@ public sealed class UsageTracker : IDisposable
             if (!_days.TryGetValue(day, out var d)) return Array.Empty<(string, string, long)>();
             return d.Apps.OrderByDescending(a => a.Value.Seconds).Take(take)
                 .Select(a => (a.Key, a.Value.Label, (long)a.Value.Seconds)).ToList();
-        }
-    }
-
-    /// <summary>Top activities (window titles) inside one app on a day,
-    /// biggest first — e.g. the pages opened in a browser.</summary>
-    public IReadOnlyList<(string Label, long Seconds)> TopDetails(string day, string appKey, int take)
-    {
-        lock (_lock)
-        {
-            if (!_days.TryGetValue(day, out var d) || !d.Apps.TryGetValue(appKey, out var a))
-                return Array.Empty<(string, long)>();
-            return a.Details.OrderByDescending(x => x.Value).Take(take)
-                .Select(x => (x.Key, (long)x.Value)).ToList();
         }
     }
 
@@ -402,7 +340,5 @@ public sealed class UsageTracker : IDisposable
     {
         public string Label { get; set; } = string.Empty;
         public double Seconds { get; set; }
-        // Per-activity seconds from the window title (local only, not uploaded).
-        public Dictionary<string, double> Details { get; set; } = new();
     }
 }
