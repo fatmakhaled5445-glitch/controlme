@@ -351,18 +351,10 @@ internal static class NativeMethods
     public static extern bool LockWorkStation();
 
     // Foreground-window sampling for usage tracking (reads the process
-    // behind the active window and the window's title bar text — e.g.
-    // "Facebook - Google Chrome" — so usage can show what you were doing,
-    // never the page/document content itself).
+    // behind the active window, never its content).
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
 
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
-
-    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
-    public static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int count);
-
-    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
-    public static extern int GetWindowTextLength(IntPtr hWnd);
 }
