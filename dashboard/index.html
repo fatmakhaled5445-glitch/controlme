@@ -6,7 +6,7 @@
 <title>محاميحو للإنتاجية — مساحة التركيز والإنتاجية</title>
 <meta name="description" content="محاميحو للإنتاجية: قلّل التشتت وزوّد إنتاجيتك — جلسات تركيز، حدود وقت للتطبيقات، وتقارير استخدام لكل أجهزتك.">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#1e1b4b">
+<meta name="theme-color" content="#141230">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18,18 +18,18 @@
   --font:"IBM Plex Sans Arabic",system-ui,"Segoe UI",Tahoma,sans-serif;
   --r-sm:8px;--r:12px;--r-lg:16px;--r-xl:20px;--r-2xl:26px;
   --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s8:32px;
-  /* Vibrant accent palette (shared across all themes) */
-  --c-pink:#FF3D71;--c-orange:#FF6B35;--c-purple:#A855F7;--c-blue:#00C2FF;--c-lime:#B7F34A;
+  /* Vibrant accent palette (teal + magenta + indigo — matches the dark neon look) */
+  --c-pink:#FF49C3;--c-orange:#F59120;--c-purple:#9D5CFF;--c-blue:#22E0C6;--c-lime:#5EEAD4;
   /* Signature gradients — used sparingly on emphasis, buttons, selected cards */
-  --grad-pink-orange:linear-gradient(135deg,#FF3D71 0%,#FF6B35 100%);
-  --grad-purple-pink:linear-gradient(135deg,#A855F7 0%,#FF3D71 100%);
-  --grad-blue-purple:linear-gradient(135deg,#00C2FF 0%,#A855F7 100%);
-  --grad-orange-pink:linear-gradient(135deg,#FF6B35 0%,#FF3D71 100%);
-  --grad-hero:linear-gradient(135deg,#A855F7 0%,#FF3D71 48%,#FF6B35 100%);
-  --brand-1:#FF6B35;--brand-2:#FF3D71;
-  --art-grad:linear-gradient(160deg,#A855F7,#FF3D71 55%,#FF6B35);
+  --grad-pink-orange:linear-gradient(135deg,#FF49C3 0%,#9D5CFF 100%);
+  --grad-purple-pink:linear-gradient(135deg,#9D5CFF 0%,#FF49C3 100%);
+  --grad-blue-purple:linear-gradient(135deg,#22E0C6 0%,#9D5CFF 100%);
+  --grad-orange-pink:linear-gradient(135deg,#22E0C6 0%,#FF49C3 100%);
+  --grad-hero:linear-gradient(135deg,#6D5CFF 0%,#C64DDC 52%,#22E0C6 100%);
+  --brand-1:#9D5CFF;--brand-2:#22E0C6;
+  --art-grad:linear-gradient(160deg,#6D5CFF,#C64DDC 52%,#22E0C6);
   --art-grad-h:var(--grad-hero);
-  --art-glow:rgba(255,61,113,.34);--art-sub:#ffe3ec;--art-on:#B01245;
+  --art-glow:rgba(124,92,255,.34);--art-sub:#e7e3ff;--art-on:#0C7A6B;
 }
 html[data-theme="red-light"],html[data-theme="red-dark"]{
   --brand-1:#F0254F;--brand-2:#FF5A5F;
@@ -39,24 +39,32 @@ html[data-theme="red-light"],html[data-theme="red-dark"]{
 }
 /* ---- DARK NEON (default dark) ---- */
 html[data-theme="dark"]{
-  --bg:#17151F;--bg-2:#211D2B;--surface:#292431;--surface-2:#211D2B;--surface-3:#332D3D;
-  --line:#393342;--line-2:#4A4356;--text:#F5F2FA;--text-2:#C4BED0;--muted:#8E8899;
-  --primary:#FF5C8A;--primary-strong:#FF3D71;--on-primary:#17151F;--primary-soft:rgba(255,92,138,.16);
-  --ok:#4ADE80;--ok-soft:rgba(74,222,128,.14);--warn:#FBBF24;--warn-soft:rgba(251,191,36,.14);
-  --bad:#FB7185;--bad-soft:rgba(251,113,133,.15);--input:#1B1824;
-  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 10px 30px rgba(0,0,0,.35);
+  --bg:#141230;--bg-2:#1B1942;--surface:#232152;--surface-2:#1B1942;--surface-3:#2E2B66;
+  --line:#2F2C64;--line-2:#3E3A82;--text:#F3F2FC;--text-2:#C0BDE8;--muted:#8682B6;
+  --primary:#22E0C6;--primary-strong:#13CBB0;--on-primary:#09102E;--primary-soft:rgba(34,224,198,.16);
+  --ok:#34E0B0;--ok-soft:rgba(52,224,176,.14);--warn:#FBBF24;--warn-soft:rgba(251,191,36,.14);
+  --bad:#FF5C9C;--bad-soft:rgba(255,92,156,.16);--input:#171539;
+  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 14px 36px rgba(5,2,25,.5);
   color-scheme:dark;
 }
 /* ---- BRIGHT FIRE (default light) ---- */
 html[data-theme="light"]{
-  --bg:#FAF9FC;--bg-2:#F3F1F8;--surface:#FFFFFF;--surface-2:#FAF9FC;--surface-3:#F1EEF7;
-  --line:#ECEAF1;--line-2:#DED9E8;--text:#272331;--text-2:#5C5767;--muted:#85818E;
-  --primary:#FF3D71;--primary-strong:#F5245E;--on-primary:#FFFFFF;--primary-soft:rgba(255,61,113,.10);
+  --bg:#EBEEF3;--bg-2:#15314F;--surface:#FFFFFF;--surface-2:#F4F6FA;--surface-3:#EBEEF4;
+  --line:#E5E9F0;--line-2:#D4DAE4;--text:#1B2A3F;--text-2:#51607A;--muted:#8793A6;
+  --primary:#EF8A17;--primary-strong:#D9780C;--on-primary:#FFFFFF;--primary-soft:rgba(239,138,23,.12);
   --ok:#16A34A;--ok-soft:rgba(22,163,74,.1);--warn:#D97706;--warn-soft:rgba(217,119,6,.12);
   --bad:#E11D48;--bad-soft:rgba(225,29,72,.08);--input:#FFFFFF;
-  --shadow:0 1px 2px rgba(39,35,49,.05),0 8px 24px rgba(168,85,247,.07);
+  --shadow:0 1px 2px rgba(20,40,70,.05),0 8px 24px rgba(30,58,95,.08);
+  /* navy + orange charts and hero, to match the light reference */
+  --brand-1:#EF8A17;--brand-2:#1E3A5F;
+  --grad-hero:linear-gradient(135deg,#15314F 0%,#2C5A8A 55%,#EF8A17 100%);
+  --art-grad:linear-gradient(160deg,#15314F,#2C5A8A 55%,#EF8A17);
+  --art-grad-h:var(--grad-hero);--art-glow:rgba(30,58,95,.2);--art-sub:#e9eef5;--art-on:#143152;
   color-scheme:light;
 }
+/* Light theme: the sidebar is deep navy with light text (reference look). */
+html[data-theme="light"] .sidebar{background:var(--bg-2);border-inline-end-color:#0E2740;color:var(--text);
+  --text:#EEF3F9;--text-2:#C2CCDA;--muted:#93A2B7;--surface-2:rgba(255,255,255,.08);--surface-3:rgba(255,255,255,.12)}
 /* ---- RED ON WHITE ---- */
 html[data-theme="red-light"]{
   --bg:#FDF7F7;--bg-2:#F8ECEC;--surface:#FFFFFF;--surface-2:#FDF5F5;--surface-3:#F7E8E8;
