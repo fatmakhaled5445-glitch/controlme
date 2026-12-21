@@ -44,6 +44,11 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
+    <!-- Hosts the web productivity suite (tasks, exercises, focus…) inside
+         the app, the same way the mobile app does. Needs the Evergreen
+         WebView2 runtime, which ships with Windows 10/11; «أدواتي» falls
+         back to opening the browser if it is missing. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2792.45" />
   </ItemGroup>
 
   <ItemGroup Condition="Exists('Resources\app.ico')">

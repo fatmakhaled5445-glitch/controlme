@@ -102,6 +102,7 @@ public partial class MainWindow : Window
     private static readonly Dictionary<string, (string Title, string Sub)> PageMeta = new()
     {
         ["home"]     = ("نظرة عامة", "حالة الجهاز وملخّص اليوم"),
+        ["tools"]    = ("أدواتي", "مهامك وتمارينك والتركيز — جوه التطبيق"),
         ["usage"]    = ("التحليلات", "وقت الكمبيوتر والبرامج بالتفصيل"),
         ["apps"]     = ("البرامج", "البرامج المثبتة وحالتها"),
         ["focus"]    = ("التركيز", "جلسات التركيز والحظر المفعّل"),
@@ -117,6 +118,7 @@ public partial class MainWindow : Window
         var rb = (RadioButton)sender;
         var page =
             rb == NavHome ? "home" :
+            rb == NavTools ? "tools" :
             rb == NavUsage ? "usage" :
             rb == NavApps ? "apps" :
             rb == NavFocus ? "focus" :
@@ -130,6 +132,7 @@ public partial class MainWindow : Window
     {
         _currentPage = page;
         PageHome.Visibility = Visibility.Collapsed;
+        PageTools.Visibility = Visibility.Collapsed;
         PageUsage.Visibility = Visibility.Collapsed;
         PageApps.Visibility = Visibility.Collapsed;
         PageFocus.Visibility = Visibility.Collapsed;
@@ -141,6 +144,7 @@ public partial class MainWindow : Window
         var view = page switch
         {
             "home" => (FrameworkElement)PageHome,
+            "tools" => PageTools,
             "usage" => PageUsage,
             "apps" => PageApps,
             "focus" => PageFocus,
@@ -161,6 +165,7 @@ public partial class MainWindow : Window
         switch (page)
         {
             case "home": RenderHome(); break;
+            case "tools": EnsureToolsLoaded(); break;
             case "usage": RenderUsage(); break;
             case "apps": RebuildAppsView(); break;
             case "focus": RenderFocus(); break;
@@ -171,6 +176,45 @@ public partial class MainWindow : Window
         // Gentle fade-in.
         view.BeginAnimation(OpacityProperty,
             new DoubleAnimation(0, 1, new Duration(TimeSpan.FromMilliseconds(170))));
+    }
+
+    // =====================================================================
+    // «أدواتي» — the web productivity suite, hosted in a WebView2, the same
+    // way the mobile app does. Loaded on first open; if the WebView2 runtime
+    // is missing we offer the browser instead (never pretend it loaded).
+    // =====================================================================
+
+    private const string ToolsUrl = "https://controlme-dashboard.vercel.app/";
+    private bool _toolsLoaded;
+
+    private async void EnsureToolsLoaded()
+    {
+        if (_toolsLoaded) return;
+        _toolsLoaded = true;
+        try
+        {
+            await ToolsWeb.EnsureCoreWebView2Async();
+            ToolsWeb.Source = new Uri(ToolsUrl);
+            ToolsFallback.Visibility = Visibility.Collapsed;
+            ToolsWeb.Visibility = Visibility.Visible;
+        }
+        catch
+        {
+            // Runtime missing or failed to start — let her use the browser.
+            _toolsLoaded = false;
+            ToolsWeb.Visibility = Visibility.Collapsed;
+            ToolsFallback.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void OpenToolsInBrowser_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo(ToolsUrl) { UseShellExecute = true });
+        }
+        catch { /* nothing more we can do from here */ }
     }
 
     // =====================================================================

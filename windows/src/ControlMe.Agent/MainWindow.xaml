@@ -1,6 +1,7 @@
 <Window x:Class="ControlMe.Agent.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="محاميحو للإنتاجية" Width="1080" Height="740"
         Icon="pack://application:,,,/Resources/app.ico"
         MinWidth="900" MinHeight="600"
@@ -110,6 +111,7 @@
           <!-- nav -->
           <StackPanel Margin="0,10,0,0">
             <RadioButton x:Name="NavHome"     Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE80F;" Content="نظرة عامة" IsChecked="True" Checked="Nav_Checked"/>
+            <RadioButton x:Name="NavTools"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE734;" Content="أدواتي" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavUsage"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE9D9;" Content="التحليلات" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavApps"     Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE71D;" Content="البرامج" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavFocus"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE916;" Content="التركيز" Checked="Nav_Checked"/>
@@ -149,6 +151,21 @@
 
         <!-- pages -->
         <Grid Grid.Row="1">
+
+          <!-- ================= TOOLS (web productivity suite, same as mobile) ================= -->
+          <Grid x:Name="PageTools" Visibility="Collapsed">
+            <wv2:WebView2 x:Name="ToolsWeb"/>
+            <StackPanel x:Name="ToolsFallback" Visibility="Collapsed"
+                        VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="430" Margin="24">
+              <TextBlock Text="مش قادرين نفتح أدواتك هنا" FontSize="17" FontWeight="Bold"
+                         Foreground="{DynamicResource TextBrush}" TextAlignment="Center"/>
+              <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" TextAlignment="Center"
+                         Foreground="{DynamicResource MutedBrush}"
+                         Text="الأدوات دي محتاجة مكوّن WebView2 من مايكروسوفت (موجود على أغلب أجهزة ويندوز). لو مش ظاهر، افتحي أدواتك من المتصفح لحد ما يتثبّت."/>
+              <Button Content="افتحي في المتصفح" Click="OpenToolsInBrowser_Click"
+                      HorizontalAlignment="Center" Margin="0,14,0,0"/>
+            </StackPanel>
+          </Grid>
 
           <!-- ===================== HOME ===================== -->
           <ScrollViewer x:Name="PageHome" VerticalScrollBarVisibility="Auto" Padding="26,6,26,20">
