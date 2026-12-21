@@ -643,6 +643,9 @@ class MainActivity : ComponentActivity() {
                             onContinueSetup = { tab = 2; permFlow = true; permStep = null },
                             onOpenUsage = { tab = 1 },
                             onOpenLog = { tab = 3; showLog = true },
+                            onOpenTools = {
+                                startActivity(Intent(this@MainActivity, com.controlme.agent.ui.ToolsActivity::class.java))
+                            },
                             onUpdate = {
                                 startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
                                     "https://github.com/fatmakhaled5445-glitch/controlme/releases/latest/download/controlme.apk")))

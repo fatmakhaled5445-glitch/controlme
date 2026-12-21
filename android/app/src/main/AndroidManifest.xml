@@ -48,6 +48,13 @@
             android:launchMode="singleTop"
             android:theme="@android:style/Theme.Material.NoActionBar" />
 
+        <!-- «أدواتي»: the personal productivity suite inside the app (WebView). -->
+        <activity
+            android:name=".ui.ToolsActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
         <service
             android:name=".service.CommandService"
             android:exported="false"
