@@ -345,8 +345,12 @@ public partial class MainWindow : Window
         UsageTopPanel.Children.Clear();
         var top = u.TopApps(today, 8);
         var topMax = top.Count > 0 ? Math.Max(1, top.Max(a => a.Seconds)) : 1;
-        foreach (var (_, label, seconds) in top)
+        foreach (var (key, label, seconds) in top)
+        {
             UsageTopPanel.Children.Add(AppBarRow(label, seconds, topMax, "GradPurpleBlue"));
+            foreach (var (dLabel, dSec) in u.TopDetails(today, key, 3))
+                UsageTopPanel.Children.Add(DetailLine(dLabel, dSec));
+        }
 
         var anyData = total > 0 || week.Any(d => d.Seconds > 0);
         UsageEmpty.Visibility = anyData ? Visibility.Collapsed : Visibility.Visible;
@@ -439,6 +443,27 @@ public partial class MainWindow : Window
         holder.Children.Remove(track);
         holder.Children.Add(grid);
         return holder;
+    }
+
+    /// <summary>A small indented sub-line under an app bar, showing one
+    /// activity (window title) and its time — e.g. "فيسبوك — ٥ د".</summary>
+    private static FrameworkElement DetailLine(string label, long seconds)
+    {
+        var dp = new DockPanel { Margin = new Thickness(18, 0, 0, 7) };
+        var dur = new TextBlock
+        {
+            Text = FmtDur(seconds), Foreground = Brush("MutedBrush"),
+            FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
+        };
+        DockPanel.SetDock(dur, Dock.Left);
+        dp.Children.Add(dur);
+        dp.Children.Add(new TextBlock
+        {
+            Text = "• " + label, Foreground = Brush("MutedBrush"), FontSize = 11,
+            TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        return dp;
     }
 
     private static Grid ColumnBar(string label, long value, long max, bool highlight,

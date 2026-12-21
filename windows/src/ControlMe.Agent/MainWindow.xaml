@@ -390,7 +390,7 @@
                   <TextBlock Style="{DynamicResource SectionHead}" Text="أكتر البرامج"/>
                   <StackPanel x:Name="UsageTopPanel" Margin="0,10,0,0"/>
                   <TextBlock Style="{DynamicResource Caption}" Margin="0,8,0,0"
-                             Text="بنقيس وقت كل برنامج شغّال قدامك — أرقام بس، من غير ما نشوف أي محتوى."/>
+                             Text="بنقيس وقت كل برنامج، ومعاه عنوان النافذة المفتوحة (زي اسم الصفحة في المتصفح) عشان نعرفك بتعملي إيه بالظبط — من غير ما نقرأ محتوى الصفحة نفسها. التفاصيل دي بتفضل على الكمبيوتر بس."/>
                 </StackPanel>
               </Border>
             </StackPanel>
