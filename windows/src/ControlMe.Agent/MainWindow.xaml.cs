@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -682,6 +683,94 @@ public partial class MainWindow : Window
     }
 
     // =====================================================================
+    // Custom title bar (WindowStyle=None + WindowChrome). The window buttons
+    // live on the right and the logo/name on the left. Close still hides to
+    // the tray (same as before), so the agent keeps running.
+    // =====================================================================
+
+    private void Min_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void MaxRestore_Click(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void TitleClose_Click(object sender, RoutedEventArgs e) => Close();
+
+    protected override void OnStateChanged(EventArgs e)
+    {
+        base.OnStateChanged(e);
+        if (MaxBtn is not null)
+        {
+            MaxBtn.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
+            MaxBtn.ToolTip = WindowState == WindowState.Maximized ? "استعادة" : "تكبير";
+        }
+    }
+
+    // Without the OS frame, a maximized borderless window would cover the
+    // taskbar. Constrain the maximized size to the monitor work area.
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        System.Windows.Interop.HwndSource.FromHwnd(handle)?.AddHook(WindowProc);
+    }
+
+    private static IntPtr WindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == 0x0024) // WM_GETMINMAXINFO
+        {
+            WmGetMinMaxInfo(hwnd, lParam);
+            handled = true;
+        }
+        return IntPtr.Zero;
+    }
+
+    private static void WmGetMinMaxInfo(IntPtr hwnd, IntPtr lParam)
+    {
+        var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+        const int MONITOR_DEFAULTTONEAREST = 0x00000002;
+        var monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if (monitor != IntPtr.Zero)
+        {
+            var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (GetMonitorInfo(monitor, ref info))
+            {
+                var work = info.rcWork;
+                var mon = info.rcMonitor;
+                mmi.ptMaxPosition.X = Math.Abs(work.left - mon.left);
+                mmi.ptMaxPosition.Y = Math.Abs(work.top - mon.top);
+                mmi.ptMaxSize.X = Math.Abs(work.right - work.left);
+                mmi.ptMaxSize.Y = Math.Abs(work.bottom - work.top);
+            }
+        }
+        Marshal.StructureToPtr(mmi, lParam, true);
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr handle, int flags);
+    [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINTSTRUCT { public int X; public int Y; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECTSTRUCT { public int left; public int top; public int right; public int bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MINMAXINFO
+    {
+        public POINTSTRUCT ptReserved;
+        public POINTSTRUCT ptMaxSize;
+        public POINTSTRUCT ptMaxPosition;
+        public POINTSTRUCT ptMinTrackSize;
+        public POINTSTRUCT ptMaxTrackSize;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO
+    {
+        public int cbSize;
+        public RECTSTRUCT rcMonitor;
+        public RECTSTRUCT rcWork;
+        public int dwFlags;
+    }
+
+    // =====================================================================
     // Pairing
     // =====================================================================
 
@@ -802,19 +891,6 @@ public partial class MainWindow : Window
 
     private void SetStatus(AgentStatus status)
     {
-        StatusText.Text = status switch
-        {
-            AgentStatus.Connected => "متصل",
-            AgentStatus.Offline => "غير متصل",
-            AgentStatus.AuthRejected => "الربط مرفوض — أعيدي الربط",
-            AgentStatus.Error => "خطأ — شوفي التفاصيل",
-            _ => "جارٍ البدء…",
-        };
-        StatusDot.Fill = status == AgentStatus.Connected ? Brush("SuccessBrush")
-            : status is AgentStatus.Error or AgentStatus.AuthRejected ? Brush("DangerBrush")
-            : Brush("WarnBrush");
-        LastSeenText.Text = $"آخر مزامنة: {DateTime.Now:HH:mm:ss}";
-
         var connected = status == AgentStatus.Connected;
         ConnTitle.Text = connected ? "كل حاجة شغّالة"
             : status == AgentStatus.AuthRejected ? "الربط اترفض من الخادم"

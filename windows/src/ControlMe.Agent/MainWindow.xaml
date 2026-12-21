@@ -2,7 +2,9 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="محاميحو للإنتاجية" Width="1080" Height="740"
+        WindowStyle="None" ResizeMode="CanResize"
         Icon="pack://application:,,,/Resources/app.ico"
         MinWidth="900" MinHeight="600"
         FlowDirection="RightToLeft"
@@ -10,7 +12,92 @@
         Background="{DynamicResource SurfaceBrush}"
         TextOptions.TextFormattingMode="Ideal">
 
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="6"
+                        CornerRadius="0" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+  </shell:WindowChrome.WindowChrome>
+
+  <Window.Resources>
+    <Style x:Key="CaptionBtn" TargetType="Button">
+      <Setter Property="Width" Value="46"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+      <Setter Property="FontFamily" Value="{DynamicResource IconFont}"/>
+      <Setter Property="FontSize" Value="10"/>
+      <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bg" Background="{TemplateBinding Background}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bg" Property="Background" Value="{DynamicResource SurfaceMutedBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="CaptionCloseBtn" TargetType="Button">
+      <Setter Property="Width" Value="46"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+      <Setter Property="FontFamily" Value="{DynamicResource IconFont}"/>
+      <Setter Property="FontSize" Value="10"/>
+      <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bg" Background="{TemplateBinding Background}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bg" Property="Background" Value="#E53E5A"/>
+                <Setter Property="Foreground" Value="White"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
   <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <!-- ================================================================
+         CUSTOM TITLE BAR — laid out LeftToRight so the logo + name sit on
+         the left and the window buttons (minimize / maximize / close) sit
+         on the right, regardless of the app's RTL content.
+         ================================================================ -->
+    <Grid Grid.Row="0" x:Name="TitleBar" Height="40" FlowDirection="LeftToRight"
+          Background="{DynamicResource SidebarBrush}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+        <Image Source="pack://application:,,,/Resources/app.ico" Width="18" Height="18"/>
+        <TextBlock Text="محاميحو للإنتاجية" Margin="8,0,0,0" VerticalAlignment="Center"
+                   FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+      </StackPanel>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button x:Name="MinBtn" Style="{StaticResource CaptionBtn}" Content="&#xE921;" Click="Min_Click" ToolTip="تصغير"/>
+        <Button x:Name="MaxBtn" Style="{StaticResource CaptionBtn}" Content="&#xE922;" Click="MaxRestore_Click" ToolTip="تكبير"/>
+        <Button x:Name="CloseBtn" Style="{StaticResource CaptionCloseBtn}" Content="&#xE8BB;" Click="TitleClose_Click" ToolTip="إغلاق (يفضل شغّال في الخلفية)"/>
+      </StackPanel>
+    </Grid>
+
+    <!-- content -->
+    <Grid Grid.Row="1">
     <!-- ================================================================
          LINK VIEW — shown until the device is paired.
          ================================================================ -->
@@ -92,13 +179,6 @@
                 <TextBlock Text="للإنتاجية" FontSize="11.5" Foreground="{DynamicResource MutedBrush}"/>
               </StackPanel>
             </StackPanel>
-            <Border Background="{DynamicResource SurfaceMutedBrush}" CornerRadius="10" Padding="10,7" Margin="0,16,0,2">
-              <StackPanel Orientation="Horizontal">
-                <Ellipse x:Name="StatusDot" Width="9" Height="9" Fill="{DynamicResource WarnBrush}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="StatusText" Text="جارٍ البدء…" Margin="8,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center"/>
-              </StackPanel>
-            </Border>
-            <TextBlock x:Name="LastSeenText" Style="{DynamicResource Caption}" FontSize="11" Margin="2,4,0,0"/>
           </StackPanel>
 
           <!-- footer (version) -->
@@ -239,7 +319,6 @@
                              Text="الجهاز مربوط باللوحة والأوامر بتوصل تلقائيًا. قفل النافذة بيخفيها في شريط المهام والوكيل يفضل شغّال."/>
                   <TextBlock x:Name="LastCmdText" Style="{DynamicResource Caption}" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0"/>
                   <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                    <Button Content="مزامنة دلوقتي" Click="SyncNow_Click"/>
                     <Button Content="تحديث البرامج" Click="RefreshApps_Click" Style="{DynamicResource GhostButton}"/>
                   </StackPanel>
                 </StackPanel>
@@ -591,6 +670,7 @@
           </ScrollViewer>
         </Grid>
       </Grid>
+    </Grid>
     </Grid>
   </Grid>
 </Window>
