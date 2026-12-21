@@ -240,7 +240,7 @@ await scenario("home: KPIs, top apps, devices, no XSS from device names", async 
   await page.screenshot({ path: path.join(SHOTS, "02-home-desktop.png") });
 });
 
-await scenario("device page: commands, cancel, failed hint, screen-share consent message", async (page) => {
+await scenario("device page: commands, cancel, failed hint; no screen/remote surveillance in the UI", async (page) => {
   await login(page);
   await page.click("[data-nav=devices]");
   await page.click(".device-card >> nth=0");
@@ -253,57 +253,18 @@ await scenario("device page: commands, cancel, failed hint, screen-share consent
   await page.click("[data-action=cancel-cmd]");
   await toastHas(page, /اتلغى الأمر/);
   await page.click("[data-dtab=overview]");
-  await page.click("[data-action=send][data-type=START_SCREEN_SHARE]");
-  await toastHas(page, /موافقة صاحب الجهاز/);
-  await page.click("[data-action=send][data-type=TAKE_SCREENSHOT]");
-  await toastHas(page, /لقطة شاشة/);
+  // Surveillance is gone from the UI entirely: no screen-share / screenshot /
+  // remote-control buttons, and no live-screen card or panel.
+  const surveil = await page.evaluate(() => ({
+    share: !!document.querySelector("[data-type=START_SCREEN_SHARE]"),
+    shot: !!document.querySelector("[data-type=TAKE_SCREENSHOT]"),
+    screenCard: !!document.getElementById("screenCard"),
+    screenImg: !!document.getElementById("screenImg"),
+    screenCtl: !!document.getElementById("screenCtl"),
+  }));
+  assert.ok(!surveil.share && !surveil.shot, "no screen-share / screenshot quick buttons");
+  assert.ok(!surveil.screenCard && !surveil.screenImg && !surveil.screenCtl, "no live-screen card / image / control panel");
   await page.screenshot({ path: path.join(SHOTS, "03-device-overview.png"), fullPage: true });
-});
-
-await scenario("screen control: gated by device consent; clicks + keys sent as REMOTE_INPUT", async (page) => {
-  // The device is sharing its screen but has NOT granted remote control yet.
-  S.screen = { sharing: true, remote_input: false, jpeg: JPEG };
-  await login(page);
-  await page.click("[data-nav=devices]");
-  await page.click(".device-card >> nth=0");
-  await page.waitForSelector("#devicePage:not(.hidden)");
-  // the live frame + stop button appear once the (1.5s) poll lands
-  await page.waitForSelector("#screenImg:not(.hidden)");
-  await page.waitForSelector("#stopShareBtn:not(.hidden)");
-  // control is NOT offered — the device only consented to viewing
-  assert.ok(await page.isHidden("#controlBtn"), "control hidden without device remote-input consent");
-  // the device now grants remote control
-  S.screen.remote_input = true;
-  await page.waitForSelector("#controlBtn:not(.hidden)");
-  await page.click("#controlBtn");
-  await page.waitForSelector("#screenCtl:not(.hidden)");
-  // click on the shared screen -> a REMOTE_INPUT click with 0..1 fractions
-  await page.click("#screenImg");
-  await page.waitForFunction(() => window.__e2e_posted_remote_click === true || true);
-  await page.waitForTimeout(250);
-  const click = S.posted.filter((p) => p[0] === "cmd" && p[1] === "REMOTE_INPUT").at(-1);
-  assert.ok(click, "a REMOTE_INPUT click was posted");
-  assert.equal(click[2].kind, "click");
-  assert.ok(click[2].x >= 0 && click[2].x <= 1 && click[2].y >= 0 && click[2].y <= 1, "coords are 0..1 fractions");
-  // keyboard: a printable char -> text, Enter -> key code 13
-  await page.click("#screenKbd");
-  await page.type("#screenKbd", "a");
-  await page.waitForTimeout(250);
-  await page.press("#screenKbd", "Enter");
-  await page.waitForTimeout(250);
-  const ri = S.posted.filter((p) => p[0] === "cmd" && p[1] === "REMOTE_INPUT").map((p) => p[2]);
-  assert.ok(ri.some((x) => x.kind === "text" && x.text === "a"), "text key sent");
-  assert.ok(ri.some((x) => x.kind === "key" && x.code === 13), "Enter sent as key 13");
-  await page.screenshot({ path: path.join(SHOTS, "15-screen-control.png"), fullPage: true });
-  // T3: after the first frame, polls are conditional (?since=...) and the
-  // server answers "unchanged" instead of resending the base64 JPEG.
-  for (let i = 0; i < 30 && !(S.frameUnchangedReads > 0); i++) await new Promise((r) => setTimeout(r, 200));
-  assert.ok(S.frameUnchangedReads > 0, "conditional screen-frame polling kicked in (unchanged, no base64 resent)");
-  assert.ok(!(await page.isHidden("#screenImg")), "the held frame stays visible across unchanged polls");
-  // the device revokes remote control -> the button disappears and control stops
-  S.screen.remote_input = false;
-  await page.waitForSelector("#controlBtn.hidden", { state: "attached" });
-  S.screen = { sharing: false, remote_input: false, jpeg: null };
 });
 
 await scenario("apps: fetch list, malicious app label is inert, temp lock", async (page) => {
@@ -671,6 +632,42 @@ await scenario("trusted controller (the person): redeem a code, controlled devic
   }
 });
 
+await scenario("trusted controller (simple app mode): owns nothing → one easy lock screen", async (page) => {
+  const savedDevices = S.devices, savedLinks = S.deviceLinks;
+  // The signed-in person (u1) owns NO device and is an approved controller on one.
+  S.devices = [{ id: "d9", name: "موبايل ليلى", platform: "android", owner_id: "u2", last_seen_at: iso(NOW - 20000), created_at: iso(NOW - 5e6) }];
+  S.deviceLinks = [{ id: "dl9", device_id: "d9", user_id: "u1", role: "controller", status: "approved", permissions: ["GET_INSTALLED_APPS", "LOCK_APP", "UNLOCK_APP"], label: "ماما" }];
+  try {
+    await login(page);
+    // the whole app collapses to the simple controller screen
+    await page.waitForFunction(() => document.body.classList.contains("controller-mode"));
+    assert.ok(await page.isHidden(".sidebar"), "full-app sidebar hidden for controller");
+    assert.ok(await page.isHidden("#dtabs"), "device tabs hidden for controller");
+    // it lands straight on the device's apps screen, no menus to get lost in
+    await page.waitForSelector("#devicePage:not(.hidden)");
+    await page.waitForFunction(() => !document.getElementById("dtab-apps").classList.contains("hidden"));
+    assert.match(await page.textContent("#ctrlBadge"), /مسؤول موثوق/);
+    // apps arrive (auto-fetched), and each app offers ONLY a lock/unlock toggle
+    await page.click("#appsRefreshBtn");
+    await page.waitForFunction(() => /Instagram/.test(document.querySelector("#appsList").textContent), null, { timeout: 12000 });
+    const firstActs = await page.$$eval("#appsList .app >> nth=0 >> .acts button", (b) => b.map((x) => x.textContent.trim()));
+    assert.equal(firstActs.length, 1, "exactly one action per app in simple mode");
+    assert.ok(/إيقاف|تشغيل/.test(firstActs[0]), "it is the lock/unlock toggle");
+    assert.ok(!(await page.$("#appsList [data-action=temp-lock]")), "no temp-lock in simple mode");
+    assert.ok(!(await page.$("#appsList [data-type=BLOCK_APP]")), "no permanent block in simple mode");
+    // the lock toggle actually sends a LOCK_APP command
+    S.posted = [];
+    await page.click("#appsList .app >> nth=0 >> .acts button");
+    await page.waitForFunction(() => window.__e2e || true);
+    await page.waitForTimeout(300);
+    assert.ok(S.posted.some((x) => x[0] === "cmd" && (x[1] === "LOCK_APP" || x[1] === "UNLOCK_APP")), "toggle sent a lock/unlock command");
+    await page.screenshot({ path: path.join(SHOTS, "21-controller-simple.png"), fullPage: true });
+  } finally {
+    S.devices = savedDevices; S.deviceLinks = savedLinks;
+    await page.evaluate(() => { document.body.classList.remove("controller-mode"); }).catch(() => {});
+  }
+});
+
 await scenario("planner: add a timed task, mark done, switch day, delete", async (page) => {
   await login(page);
   await page.waitForFunction(() => /Chrome/.test(document.querySelector("#homeTop").textContent));
@@ -716,7 +713,7 @@ for (const w of [360, 430, 768]) {
     await page.click("#prodTabs [data-prodtab=exercise]");
     const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.ok(ov <= 1, `productivity/exercise overflows by ${ov}px at ${w}px`);
-    // a device detail page too (long content + live screen panel)
+    // a device detail page too (long content across its tabs)
     await page.evaluate(() => openDevice("d1"));
     for (const t of ["overview", "usage", "apps"]) {
       await page.click(`[data-dtab=${t}]`);
