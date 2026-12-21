@@ -171,7 +171,9 @@ public sealed class AgentService : IDisposable
             else
             {
                 _authRejectStreak = 0;
-                delaySeconds = _config.PollIntervalSeconds;
+                // While the screen is shared, poll fast so REMOTE_INPUT
+                // lands in ~1s instead of waiting out the normal cycle.
+                delaySeconds = _executor.IsScreenSharing ? 1 : _config.PollIntervalSeconds;
             }
             try { await Task.Delay(TimeSpan.FromSeconds(delaySeconds), ct); }
             catch (TaskCanceledException) { break; }
@@ -264,6 +266,7 @@ public sealed class AgentService : IDisposable
         // never fails the cycle.
         var today = _usage.TodayPayload();
         if (today is not null) await _supabase.UploadUsageAsync(today, ct);
+        _usage.Flush(); // persist locally each cycle: a kill must not roll back today's numbers
         foreach (var day in _usage.PendingFinalPayloads())
         {
             if (await _supabase.UploadUsageAsync(day, ct) &&
