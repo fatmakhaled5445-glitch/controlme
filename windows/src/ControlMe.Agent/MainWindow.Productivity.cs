@@ -15,7 +15,9 @@ namespace ControlMe.Agent;
 /// </summary>
 public partial class MainWindow
 {
-    private string? _editingNoteId; // notes: which note the top form is editing
+    private string? _editingNoteId;          // notes: which note the top form is editing
+    private DateTime _planDay = DateTime.Today;  // جدولي: selected day
+    private DateTime _sleepDay = DateTime.Today;  // النوم: selected day
 
     // ---- small UI builders -------------------------------------------------
 
@@ -417,20 +419,198 @@ public partial class MainWindow
         return PCard(body);
     }
 
-    // ---- جدولي / النوم : coming in the next update -------------------------
+    // ---- جدولي : plan_blocks for one day ----------------------------------
 
-    private void RenderPlanTab() => RenderComingSoon(PlanPanel, RenderPlanTab,
-        "جدولي", "تنظيم يومك بالساعات — جايّ في التحديث الجاي القريب، وهيتربط بنفس جدولك اللي على اللوحة.");
-
-    private void RenderSleepTab() => RenderComingSoon(SleepPanel, RenderSleepTab,
-        "النوم", "ساعات نومك وجودته — جايّ في التحديث الجاي القريب، وهيتربط بنفس بيانات النوم اللي على اللوحة.");
-
-    private void RenderComingSoon(StackPanel host, Action reRender, string title, string note)
+    private async void RenderPlanTab()
     {
+        var host = PlanPanel;
         host.Children.Clear();
         if (!EnsureConfigured(host)) return;
-        if (!_account.IsSignedIn) { RenderSignIn(host, reRender); return; }
-        host.Children.Add(AccountHeader(reRender));
-        host.Children.Add(PCard(Stack(PHead(title + " 🔜"), PMuted(note))));
+        if (!_account.IsSignedIn) { RenderSignIn(host, RenderPlanTab); return; }
+
+        host.Children.Add(AccountHeader(RenderPlanTab));
+        host.Children.Add(DayPickerCard("اليوم", _planDay, d => { _planDay = d; RenderPlanTab(); }));
+
+        var loading = Loading();
+        host.Children.Add(loading);
+        var blocks = await _account.ListPlanAsync(_planDay.ToString("yyyy-MM-dd"));
+        host.Children.Remove(loading);
+
+        if (blocks is null)
+        {
+            host.Children.Add(RetryCard("مش قادرين نحمّل جدول اليوم. جرّبي تاني.", RenderPlanTab));
+            return;
+        }
+
+        // Add-block form
+        var startBox = new TextBox { Text = "", Width = 72, MinHeight = 32, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
+        var endBox = new TextBox { Text = "", Width = 72, MinHeight = 32, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
+        var titleBox = Field();
+        var err = new TextBlock { Foreground = Brush("DangerBrush"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
+        var add = new Button { Content = "إضافة", Margin = new Thickness(0, 18, 0, 0) };
+        add.Click += async (_, __) =>
+        {
+            err.Visibility = Visibility.Collapsed;
+            var t = titleBox.Text?.Trim() ?? "";
+            if (t.Length == 0) { err.Text = "اكتبي عنوان للمهمة."; err.Visibility = Visibility.Visible; return; }
+            if (!TryTime(startBox.Text, out var s) || !TryTime(endBox.Text, out var e))
+            { err.Text = "اكتبي الوقت بالشكل ده: 14:30"; err.Visibility = Visibility.Visible; return; }
+            add.IsEnabled = false;
+            await _account.AddPlanAsync(_planDay.ToString("yyyy-MM-dd"), s, e, t);
+            RenderPlanTab();
+        };
+
+        var form = new StackPanel();
+        form.Children.Add(PHead("ضيفي فترة في اليوم"));
+        var wrap = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+        wrap.Children.Add(WrapCell("من", startBox, 72));
+        wrap.Children.Add(WrapCell("لـ", endBox, 72));
+        wrap.Children.Add(WrapCell("المهمة", titleBox, 170));
+        wrap.Children.Add(add);
+        form.Children.Add(wrap);
+        form.Children.Add(err);
+        host.Children.Add(PCard(form));
+
+        if (blocks.Count == 0)
+        {
+            host.Children.Add(PCard(PMuted("مافيش فترات في اليوم ده لسه. ضيفي أول فترة فوق.")));
+            return;
+        }
+        foreach (var b in blocks)
+            host.Children.Add(PlanRowUi(b));
     }
+
+    private Border PlanRowUi(AccountClient.PlanRow b)
+    {
+        var dp = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+
+        var del = Ghost("حذف");
+        del.Click += async (_, __) => { await _account.DeletePlanAsync(b.Id); RenderPlanTab(); };
+        DockPanel.SetDock(del, Dock.Left);
+        dp.Children.Add(del);
+
+        var time = new TextBlock
+        {
+            Text = Hm(b.Start) + " – " + Hm(b.End), VerticalAlignment = VerticalAlignment.Center,
+            FontWeight = FontWeights.Bold, Foreground = Brush("AccentBrush"), Margin = new Thickness(0, 0, 10, 0),
+        };
+        DockPanel.SetDock(time, Dock.Left);
+        dp.Children.Add(time);
+
+        var cb = new CheckBox
+        {
+            IsChecked = b.Done, Content = b.Title, VerticalAlignment = VerticalAlignment.Center, Foreground = Brush("TextBrush"),
+        };
+        cb.Click += async (_, __) => { await _account.SetPlanDoneAsync(b.Id, cb.IsChecked == true); RenderPlanTab(); };
+        dp.Children.Add(cb);
+
+        return new Border
+        {
+            Background = Brush("SurfaceMutedBrush"), CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 0, 6), Child = dp,
+        };
+    }
+
+    // ---- النوم : sleep_logs for one day -----------------------------------
+
+    private async void RenderSleepTab()
+    {
+        var host = SleepPanel;
+        host.Children.Clear();
+        if (!EnsureConfigured(host)) return;
+        if (!_account.IsSignedIn) { RenderSignIn(host, RenderSleepTab); return; }
+
+        host.Children.Add(AccountHeader(RenderSleepTab));
+        host.Children.Add(DayPickerCard("ليلة", _sleepDay, d => { _sleepDay = d; RenderSleepTab(); }));
+
+        var loading = Loading();
+        host.Children.Add(loading);
+        var sleep = await _account.GetSleepAsync(_sleepDay.ToString("yyyy-MM-dd"));
+        host.Children.Remove(loading);
+
+        if (sleep is null)
+        {
+            host.Children.Add(RetryCard("مش قادرين نحمّل بيانات النوم. جرّبي تاني.", RenderSleepTab));
+            return;
+        }
+
+        var hoursBox = new TextBox { Text = (sleep.Minutes / 60).ToString(), Width = 64, MinHeight = 32, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
+        var minsBox = new TextBox { Text = (sleep.Minutes % 60).ToString(), Width = 64, MinHeight = 32, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
+
+        var quality = new ComboBox { Width = 92, MinHeight = 32 };
+        quality.Items.Add(new ComboBoxItem { Content = "—", Tag = "" });
+        for (int i = 1; i <= 5; i++)
+            quality.Items.Add(new ComboBoxItem { Content = i + " ★", Tag = i.ToString() });
+        quality.SelectedIndex = sleep.Quality is >= 1 and <= 5 ? sleep.Quality.Value : 0;
+
+        var noteBox = new TextBox
+        {
+            Text = sleep.Note, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 60,
+            Margin = new Thickness(0, 8, 0, 0), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        };
+
+        var saved = new TextBlock { Foreground = Brush("SuccessBrush"), Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
+        var save = new Button { Content = "حفظ", Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+        save.Click += async (_, __) =>
+        {
+            int.TryParse(hoursBox.Text?.Trim(), out var h);
+            int.TryParse(minsBox.Text?.Trim(), out var m);
+            var total = Math.Clamp(h * 60 + m, 0, 1440);
+            var qTag = (quality.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+            int? q = int.TryParse(qTag, out var qi) ? qi : null;
+            save.IsEnabled = false; save.Content = "بنحفظ…";
+            var ok = await _account.SaveSleepAsync(_sleepDay.ToString("yyyy-MM-dd"), total, q, noteBox.Text ?? "");
+            save.IsEnabled = true; save.Content = "حفظ";
+            if (ok) { saved.Text = "اتحفظ ✓"; saved.Foreground = Brush("SuccessBrush"); saved.Visibility = Visibility.Visible; }
+            else { saved.Text = "تعذّر الحفظ، جرّبي تاني."; saved.Foreground = Brush("DangerBrush"); saved.Visibility = Visibility.Visible; }
+        };
+
+        var body = new StackPanel();
+        body.Children.Add(PHead("نومك في الليلة دي"));
+        var row = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+        row.Children.Add(WrapCell("ساعات", hoursBox, 64));
+        row.Children.Add(WrapCell("دقايق", minsBox, 64));
+        row.Children.Add(WrapCell("الجودة", quality, 92));
+        body.Children.Add(row);
+        body.Children.Add(new TextBlock { Text = "ملاحظة", Margin = new Thickness(0, 10, 0, 4), Foreground = Brush("MutedBrush"), FontSize = 12 });
+        body.Children.Add(noteBox);
+        body.Children.Add(save);
+        body.Children.Add(saved);
+        host.Children.Add(PCard(body));
+    }
+
+    // ---- shared helpers for plan/sleep ------------------------------------
+
+    private Border DayPickerCard(string label, DateTime value, Action<DateTime> onChange)
+    {
+        var dp = new DockPanel();
+        var picker = new DatePicker { SelectedDate = value, Width = 160 };
+        picker.SelectedDateChanged += (_, __) => { if (picker.SelectedDate is DateTime d) onChange(d.Date); };
+        DockPanel.SetDock(picker, Dock.Left);
+        dp.Children.Add(picker);
+        dp.Children.Add(new TextBlock
+        {
+            Text = label, VerticalAlignment = VerticalAlignment.Center, Foreground = Brush("MutedBrush"),
+            FontSize = 12.5, Margin = new Thickness(0, 0, 10, 0),
+        });
+        return new Border
+        {
+            Background = Brush("SurfaceMutedBrush"), CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 0, 12), Child = dp,
+        };
+    }
+
+    /// Parse "HH:mm" (or "H:mm") into a "HH:mm" string; false if invalid.
+    private static bool TryTime(string? text, out string value)
+    {
+        value = "";
+        var t = text?.Trim() ?? "";
+        if (!TimeSpan.TryParse(t, out var ts) || ts < TimeSpan.Zero || ts >= TimeSpan.FromDays(1)) return false;
+        value = $"{ts.Hours:D2}:{ts.Minutes:D2}";
+        return true;
+    }
+
+    /// Trim a "HH:mm:ss" time from the server to "HH:mm" for display.
+    private static string Hm(string t)
+        => t.Length >= 5 ? t.Substring(0, 5) : t;
 }
