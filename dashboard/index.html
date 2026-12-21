@@ -133,6 +133,19 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;back
   .mobnav .navbadge{position:absolute;top:4px;inset-inline-end:calc(50% - 20px);margin:0;min-width:16px;height:16px;border-radius:8px;font-size:10px}
   h2{font-size:20px}
 }
+/* «المزيد» bottom sheet: the secondary pages, one tap away. */
+#moreSheet{display:none}
+#moreSheet.open{display:block;position:fixed;inset:0;z-index:40}
+#moreSheet .scrim{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+#moreSheet .sheet{position:absolute;inset-inline:0;bottom:0;background:var(--surface);border-top-left-radius:20px;border-top-right-radius:20px;padding:var(--s3) var(--s4) calc(var(--s5) + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.25);animation:sheetUp .18s ease}
+@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+#moreSheet .grab{width:40px;height:4px;border-radius:2px;background:var(--line-2);margin:4px auto var(--s3)}
+#moreSheet h3{font-size:15px;margin:0 0 var(--s3)}
+#moreSheetList{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s3)}
+#moreSheetList button{all:unset;cursor:pointer;position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:var(--s4) var(--s2);border:1px solid var(--line);border-radius:var(--r);color:var(--text);font-size:12.5px;font-weight:500;text-align:center}
+#moreSheetList button.active{border-color:var(--primary);color:var(--primary);background:var(--primary-soft)}
+#moreSheetList svg{width:24px;height:24px}
+#moreSheetList .navbadge{position:absolute;top:8px;inset-inline-end:8px;margin:0;min-width:16px;height:16px;border-radius:8px;font-size:10px}
 
 /* ================= Components ================= */
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--s5);box-shadow:var(--shadow)}
@@ -878,6 +891,14 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
     </main>
   </div>
   <nav class="mobnav" id="mobNav" aria-label="القائمة"></nav>
+  <div id="moreSheet" aria-hidden="true">
+    <div class="scrim" data-moreclose></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="المزيد">
+      <div class="grab"></div>
+      <h3>المزيد</h3>
+      <div id="moreSheetList"></div>
+    </div>
+  </div>
 </div>
 
 <div id="toasts" aria-live="polite" role="status"></div>
@@ -930,6 +951,7 @@ const I = {
   info:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>',
   warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
   plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>',
+  more:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>',
   chart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="6" rx="1"/><rect x="12" y="7" width="3" height="10" rx="1"/><rect x="17" y="13" width="3" height="4" rx="1"/></svg>',
   tasks:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l2 2 3-3"/><path d="M4 13l2 2 3-3"/><path d="M4 20l2 2 3-3"/><path d="M12 6h8M12 13h8M12 20h8"/></svg>',
   dumbbell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.5 6.5l11 11"/><path d="M4 9l-1.5 1.5a2 2 0 0 0 0 2.8L4 15"/><path d="M9 4 7.5 5.5a2 2 0 0 0 0 2.8L9 10"/><path d="M15 14l1.5 1.5a2 2 0 0 0 2.8 0L20 15"/><path d="M14 19l1.5 1.5a2 2 0 0 0 2.8 0L20 20"/></svg>',
@@ -1129,12 +1151,34 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && se
 
 // ---------------- navigation ----------------
 const PAGES = [["home","نظرة عامة",I.home],["devices","الأجهزة",I.devices],["usage","التحليلات",I.chart],["productivity","الإنتاجية",I.tasks],["notes","الأفكار",I.notes],["plan","جدولي",I.clock],["sleep","النوم",I.sleep],["activity","سجل النشاط",I.activity],["notifications","الإشعارات",I.bell],["settings","الإعدادات",I.settings]];
-const navHTML = PAGES.map(([k,l,ic]) => `<button type="button" data-nav="${k}">${ic}<span>${l}</span>${k === "notifications" ? `<span class="navbadge hidden" id="notifBadge" aria-hidden="true"></span>` : ""}</button>`).join("");
-$("sideNav").innerHTML = navHTML; $("mobNav").innerHTML = navHTML;
+// On mobile the bottom bar shows only the four main pages; the rest live
+// behind a «المزيد» button that opens a bottom sheet — so the bar never crowds.
+const MOB_PRIMARY = ["home","devices","usage","productivity"];
+const MOB_MORE = PAGES.filter(p => !MOB_PRIMARY.includes(p[0])).map(p => p[0]);
+const notifBadge = (k) => k === "notifications" ? `<span class="navbadge js-notifbadge hidden" aria-hidden="true"></span>` : "";
+// Desktop sidebar: every page.
+$("sideNav").innerHTML = PAGES.map(([k,l,ic]) => `<button type="button" data-nav="${k}">${ic}<span>${l}</span>${notifBadge(k)}</button>`).join("");
+// Mobile bar: the four primary pages + a «المزيد» button (carries the unread badge).
+$("mobNav").innerHTML = PAGES.filter(p => MOB_PRIMARY.includes(p[0])).map(([k,l,ic]) => `<button type="button" data-nav="${k}">${ic}<span>${l}</span></button>`).join("")
+  + `<button type="button" id="moreBtn" data-moreopen aria-haspopup="dialog">${I.more}<span>المزيد</span><span class="navbadge js-notifbadge hidden" aria-hidden="true"></span></button>`;
+// The sheet holds the secondary pages (own attribute, so [data-nav] stays unique to the sidebar).
+$("moreSheetList").innerHTML = PAGES.filter(p => MOB_MORE.includes(p[0]))
+  .map(([k,l,ic]) => `<button type="button" data-moreitem="${k}">${ic}<span>${l}</span>${notifBadge(k)}</button>`).join("");
+function openMore(){ $("moreSheet").classList.add("open"); $("moreSheet").setAttribute("aria-hidden","false"); }
+function closeMore(){ $("moreSheet").classList.remove("open"); $("moreSheet").setAttribute("aria-hidden","true"); }
 document.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => showPage(b.dataset.nav));
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-moreopen]")) { openMore(); return; }
+  const item = e.target.closest("[data-moreitem]");
+  if (item) { showPage(item.dataset.moreitem); closeMore(); return; }
+  if (e.target.closest("[data-moreclose]")) closeMore();
+});
 function showPage(p){
   currentPage = p; currentDeviceId = null;
   document.querySelectorAll("[data-nav]").forEach(b => { const on = b.dataset.nav === p; b.classList.toggle("active", on); on ? b.setAttribute("aria-current","page") : b.removeAttribute("aria-current"); });
+  // On mobile, light up «المزيد» when the current page lives inside the sheet.
+  { const mb = $("moreBtn"); if (mb) mb.classList.toggle("active", MOB_MORE.includes(p)); }
+  document.querySelectorAll("[data-moreitem]").forEach(b => b.classList.toggle("active", b.dataset.moreitem === p));
   document.querySelectorAll("[data-page]").forEach(s => s.classList.toggle("hidden", s.id !== "page-" + p));
   $("devicePage").classList.add("hidden");
   window.scrollTo({top:0});
@@ -1387,8 +1431,8 @@ async function fetchNotifItems(force){
   return out;
 }
 function setNotifBadge(n){
-  // the badge lives in both the sidebar and the mobile nav — update both.
-  document.querySelectorAll("#notifBadge").forEach(b => {
+  // the badge lives in the sidebar, the mobile «المزيد» button and the sheet — update all.
+  document.querySelectorAll(".js-notifbadge").forEach(b => {
     if (n > 0){ b.textContent = n > 99 ? "99+" : String(n); b.classList.remove("hidden"); }
     else b.classList.add("hidden");
   });

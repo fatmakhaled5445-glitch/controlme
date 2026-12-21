@@ -470,8 +470,8 @@ await scenario("pairing modal: code filter, wrong code, keyboard Escape", async 
 await scenario("notifications: feed aggregates pairings + offline device, mark all read clears badge", async (page) => {
   await login(page);
   // badge counts unread events across devices (device_paired + offline d2 = 2)
-  await page.waitForFunction(() => document.querySelector("#notifBadge")?.textContent === "2"
-    && !document.querySelector("#notifBadge").classList.contains("hidden"));
+  await page.waitForFunction(() => document.querySelector(".js-notifbadge")?.textContent === "2"
+    && !document.querySelector(".js-notifbadge").classList.contains("hidden"));
   await page.click("[data-nav=notifications]");
   await page.waitForSelector("#page-notifications:not(.hidden)");
   await page.waitForFunction(() => document.querySelectorAll("#notifList .li").length >= 2);
@@ -482,7 +482,7 @@ await scenario("notifications: feed aggregates pairings + offline device, mark a
   assert.ok(await page.evaluate(() => document.querySelectorAll("#notifList .notif-unread").length >= 2));
   // mark all read hides the badge and clears the dots
   await page.click("#notifReadAll");
-  await page.waitForFunction(() => document.querySelector("#notifBadge").classList.contains("hidden"));
+  await page.waitForFunction(() => [...document.querySelectorAll(".js-notifbadge")].every((b) => b.classList.contains("hidden")));
   await page.waitForFunction(() => document.querySelectorAll("#notifList .notif-dot").length === 0);
 });
 
@@ -522,9 +522,24 @@ await scenario("mobile layout: bottom nav, no horizontal overflow", async (page)
   await login(page);
   await page.waitForFunction(() => /Chrome/.test(document.querySelector("#homeTop").textContent));
   assert.ok(await page.isVisible("#mobNav")); assert.ok(!(await page.isVisible(".sidebar")));
+  // the bottom bar is trimmed to the 4 main pages + a «المزيد» button (not all 10)
+  const navKeys = await page.$$eval("#mobNav [data-nav]", (b) => b.map((x) => x.dataset.nav));
+  assert.deepEqual(navKeys, ["home", "devices", "usage", "productivity"], "only the four primary tabs sit in the bar");
+  assert.ok(await page.isVisible("#moreBtn"), "«المزيد» button present");
   // the bottom nav is really tappable
   await page.tap("#mobNav [data-nav=devices]");
   await page.waitForSelector("#page-devices:not(.hidden)");
+  // «المزيد» opens a sheet with the secondary pages, and tapping one navigates + closes it
+  assert.ok(!(await page.isVisible("#moreSheet")), "sheet closed by default");
+  await page.tap("#moreBtn");
+  await page.waitForSelector("#moreSheet.open");
+  const moreKeys = await page.$$eval("#moreSheetList [data-moreitem]", (b) => b.map((x) => x.dataset.moreitem));
+  assert.deepEqual(moreKeys, ["notes", "plan", "sleep", "activity", "notifications", "settings"], "the rest live in «المزيد»");
+  await page.screenshot({ path: path.join(SHOTS, "22-more-sheet.png"), fullPage: true });
+  await page.tap("#moreSheetList [data-moreitem=sleep]");
+  await page.waitForSelector("#page-sleep:not(.hidden)");
+  await page.waitForFunction(() => !document.querySelector("#moreSheet").classList.contains("open"));
+  assert.ok(await page.$eval("#moreBtn", (e) => e.classList.contains("active")), "«المزيد» is lit while on a sheet page");
   const pages = ["home", "devices", "usage", "productivity", "activity", "notifications", "settings"];
   for (const p of pages) {
     await page.evaluate((x) => showPage(x), p);
