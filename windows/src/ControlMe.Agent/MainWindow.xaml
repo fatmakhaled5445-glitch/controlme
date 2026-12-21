@@ -64,6 +64,35 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <!-- Underline sub-tab for the Settings sections -->
+    <Style x:Key="SubTab" TargetType="RadioButton">
+      <Setter Property="Margin" Value="0,0,20,0"/>
+      <Setter Property="Padding" Value="2,10"/>
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="b" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
+                    BorderThickness="0,0,0,2" BorderBrush="Transparent">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </Window.Resources>
 
   <Grid>
@@ -196,11 +225,7 @@
             <RadioButton x:Name="NavPlan"     Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE787;" Content="جدولي" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavSleep"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE708;" Content="النوم" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavUsage"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE9D9;" Content="التحليلات" Checked="Nav_Checked"/>
-            <RadioButton x:Name="NavApps"     Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE71D;" Content="البرامج" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavFocus"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE916;" Content="التركيز" Checked="Nav_Checked"/>
-            <RadioButton x:Name="NavActivity" Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE81C;" Content="سجل النشاط" Checked="Nav_Checked"/>
-            <RadioButton x:Name="NavDiag"     Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE839;" Content="اتصال وتشخيص" Checked="Nav_Checked"/>
-            <RadioButton x:Name="NavPerms"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE72E;" Content="الأذونات" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavSettings" Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE713;" Content="الإعدادات" Checked="Nav_Checked"/>
           </StackPanel>
         </DockPanel>
@@ -209,6 +234,7 @@
       <!-- ===== Content ===== -->
       <Grid Grid.Column="1">
         <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
@@ -232,8 +258,20 @@
           </StackPanel>
         </Grid>
 
+        <!-- settings sub-tabs (shown only inside الإعدادات) -->
+        <Border x:Name="SettingsTabBar" Grid.Row="1" Visibility="Collapsed"
+                Margin="26,2,26,0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+          <StackPanel Orientation="Horizontal">
+            <RadioButton x:Name="SubGeneral"  Style="{DynamicResource SubTab}" GroupName="snav" Content="عام" IsChecked="True" Checked="SettingsSub_Checked"/>
+            <RadioButton x:Name="SubApps"     Style="{DynamicResource SubTab}" GroupName="snav" Content="البرامج" Checked="SettingsSub_Checked"/>
+            <RadioButton x:Name="SubActivity" Style="{DynamicResource SubTab}" GroupName="snav" Content="سجل النشاط" Checked="SettingsSub_Checked"/>
+            <RadioButton x:Name="SubDiag"     Style="{DynamicResource SubTab}" GroupName="snav" Content="اتصال وتشخيص" Checked="SettingsSub_Checked"/>
+            <RadioButton x:Name="SubPerms"    Style="{DynamicResource SubTab}" GroupName="snav" Content="الأذونات" Checked="SettingsSub_Checked"/>
+          </StackPanel>
+        </Border>
+
         <!-- pages -->
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="2">
 
           <!-- ================= TOOLS (web productivity suite, same as mobile) ================= -->
           <Grid x:Name="PageTools" Visibility="Collapsed">

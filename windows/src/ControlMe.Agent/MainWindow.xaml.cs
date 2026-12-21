@@ -127,17 +127,16 @@ public partial class MainWindow : Window
             rb == NavPlan ? "plan" :
             rb == NavSleep ? "sleep" :
             rb == NavUsage ? "usage" :
-            rb == NavApps ? "apps" :
-            rb == NavFocus ? "focus" :
-            rb == NavActivity ? "activity" :
-            rb == NavDiag ? "diag" :
-            rb == NavPerms ? "perms" : "settings";
+            rb == NavFocus ? "focus" : "settings";
         ShowPage(page);
     }
 
-    private void ShowPage(string page)
+    // The current Settings sub-section (البرامج / سجل النشاط / اتصال وتشخيص /
+    // الأذونات moved in here as sub-tabs; "sgeneral" is the main settings).
+    private string _settingsSub = "sgeneral";
+
+    private void HideAllPages()
     {
-        _currentPage = page;
         PageHome.Visibility = Visibility.Collapsed;
         PageTools.Visibility = Visibility.Collapsed;
         PageUsage.Visibility = Visibility.Collapsed;
@@ -147,18 +146,39 @@ public partial class MainWindow : Window
         PageDiag.Visibility = Visibility.Collapsed;
         PagePerms.Visibility = Visibility.Collapsed;
         PageSettings.Visibility = Visibility.Collapsed;
+    }
+
+    private static void Animate(FrameworkElement view) =>
+        view.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0, 1, new Duration(TimeSpan.FromMilliseconds(170))));
+
+    private void ShowPage(string page)
+    {
+        _currentPage = page;
+        HideAllPages();
+
+        if (page == "settings")
+        {
+            SettingsTabBar.Visibility = Visibility.Visible;
+            if (PageMeta.TryGetValue("settings", out var sm))
+            {
+                PageTitleText.Text = sm.Title;
+                PageSubText.Text = sm.Sub;
+            }
+            SubGeneral.IsChecked = true;      // land on the main settings tab
+            ShowSettingsSub("sgeneral");       // ensure content shows even if already checked
+            return;
+        }
+
+        SettingsTabBar.Visibility = Visibility.Collapsed;
 
         var view = page switch
         {
             "home" => (FrameworkElement)PageHome,
             "productivity" or "notes" or "plan" or "sleep" => PageTools,
             "usage" => PageUsage,
-            "apps" => PageApps,
             "focus" => PageFocus,
-            "activity" => PageActivity,
-            "diag" => PageDiag,
-            "perms" => PagePerms,
-            _ => PageSettings,
+            _ => PageHome,
         };
         view.Visibility = Visibility.Visible;
 
@@ -168,21 +188,55 @@ public partial class MainWindow : Window
             PageSubText.Text = meta.Sub;
         }
 
-        // Fill the page we are opening.
         switch (page)
         {
             case "home": RenderHome(); break;
             case "productivity": case "notes": case "plan": case "sleep": ShowToolsPage(page); break;
             case "usage": RenderUsage(); break;
-            case "apps": RebuildAppsView(); break;
             case "focus": RenderFocus(); break;
+        }
+
+        Animate(view);
+    }
+
+    private void SettingsSub_Checked(object sender, RoutedEventArgs e)
+    {
+        if (!_navReady) return;
+        var rb = (RadioButton)sender;
+        var sub = rb == SubApps ? "apps"
+            : rb == SubActivity ? "activity"
+            : rb == SubDiag ? "diag"
+            : rb == SubPerms ? "perms" : "sgeneral";
+        ShowSettingsSub(sub);
+    }
+
+    private void ShowSettingsSub(string sub)
+    {
+        _settingsSub = sub;
+        PageSettings.Visibility = Visibility.Collapsed;
+        PageApps.Visibility = Visibility.Collapsed;
+        PageActivity.Visibility = Visibility.Collapsed;
+        PageDiag.Visibility = Visibility.Collapsed;
+        PagePerms.Visibility = Visibility.Collapsed;
+
+        FrameworkElement view = sub switch
+        {
+            "apps" => PageApps,
+            "activity" => PageActivity,
+            "diag" => PageDiag,
+            "perms" => PagePerms,
+            _ => PageSettings,
+        };
+        view.Visibility = Visibility.Visible;
+
+        switch (sub)
+        {
+            case "apps": RebuildAppsView(); break;
             case "diag": RenderDiag(); break;
             case "perms": RefreshPermsUI(); break;
         }
 
-        // Gentle fade-in.
-        view.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, new Duration(TimeSpan.FromMilliseconds(170))));
+        Animate(view);
     }
 
     // =====================================================================
@@ -272,8 +326,10 @@ public partial class MainWindow : Window
             case "home": RenderHome(); break;
             case "usage": RenderUsage(); break;
             case "focus": RenderFocus(); break;
-            case "diag": RenderDiag(); break;
-            case "perms": RefreshPermsUI(); break;
+            case "settings":
+                if (_settingsSub == "diag") RenderDiag();
+                else if (_settingsSub == "perms") RefreshPermsUI();
+                break;
         }
     }
 
