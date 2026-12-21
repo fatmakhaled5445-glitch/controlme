@@ -47,24 +47,21 @@ html[data-theme="dark"]{
   --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 14px 36px rgba(5,2,25,.5);
   color-scheme:dark;
 }
-/* ---- BRIGHT FIRE (default light) ---- */
+/* ---- SOFT LIGHT (default light) — airy lavender-grey, white cards, periwinkle accent ---- */
 html[data-theme="light"]{
-  --bg:#EBEEF3;--bg-2:#15314F;--surface:#FFFFFF;--surface-2:#F4F6FA;--surface-3:#EBEEF4;
-  --line:#E5E9F0;--line-2:#D4DAE4;--text:#1B2A3F;--text-2:#51607A;--muted:#8793A6;
-  --primary:#EF8A17;--primary-strong:#D9780C;--on-primary:#FFFFFF;--primary-soft:rgba(239,138,23,.12);
-  --ok:#16A34A;--ok-soft:rgba(22,163,74,.1);--warn:#D97706;--warn-soft:rgba(217,119,6,.12);
-  --bad:#E11D48;--bad-soft:rgba(225,29,72,.08);--input:#FFFFFF;
-  --shadow:0 1px 2px rgba(20,40,70,.05),0 8px 24px rgba(30,58,95,.08);
-  /* navy + orange charts and hero, to match the light reference */
-  --brand-1:#EF8A17;--brand-2:#1E3A5F;
-  --grad-hero:linear-gradient(135deg,#15314F 0%,#2C5A8A 55%,#EF8A17 100%);
-  --art-grad:linear-gradient(160deg,#15314F,#2C5A8A 55%,#EF8A17);
-  --art-grad-h:var(--grad-hero);--art-glow:rgba(30,58,95,.2);--art-sub:#e9eef5;--art-on:#143152;
+  --bg:#F3F4FB;--bg-2:#FBFBFE;--surface:#FFFFFF;--surface-2:#F6F7FC;--surface-3:#EEF0F9;
+  --line:#ECEEF7;--line-2:#DEE1EF;--text:#2A2E43;--text-2:#5B6176;--muted:#9196A8;
+  --primary:#6475F5;--primary-strong:#5260E0;--on-primary:#FFFFFF;--primary-soft:rgba(100,117,245,.12);
+  --ok:#16A34A;--ok-soft:rgba(22,163,74,.1);--warn:#E08A1E;--warn-soft:rgba(224,138,30,.12);
+  --bad:#EF5DA8;--bad-soft:rgba(239,93,168,.1);--input:#FFFFFF;
+  --shadow:0 1px 2px rgba(40,46,80,.04),0 10px 28px rgba(100,117,245,.08);
+  /* soft blue→purple→coral gradients for hero and emphasis cards */
+  --brand-1:#8B7CF6;--brand-2:#6475F5;
+  --grad-hero:linear-gradient(135deg,#6366F1 0%,#8B5CF6 52%,#FB8C6A 100%);
+  --art-grad:linear-gradient(160deg,#6366F1,#8B5CF6 52%,#FB8C6A);
+  --art-grad-h:var(--grad-hero);--art-glow:rgba(124,92,246,.22);--art-sub:#eef0ff;--art-on:#4A3FB0;
   color-scheme:light;
 }
-/* Light theme: the sidebar is deep navy with light text (reference look). */
-html[data-theme="light"] .sidebar{background:var(--bg-2);border-inline-end-color:#0E2740;color:var(--text);
-  --text:#EEF3F9;--text-2:#C2CCDA;--muted:#93A2B7;--surface-2:rgba(255,255,255,.08);--surface-3:rgba(255,255,255,.12)}
 /* ---- RED ON WHITE ---- */
 html[data-theme="red-light"]{
   --bg:#FDF7F7;--bg-2:#F8ECEC;--surface:#FFFFFF;--surface-2:#FDF5F5;--surface-3:#F7E8E8;
