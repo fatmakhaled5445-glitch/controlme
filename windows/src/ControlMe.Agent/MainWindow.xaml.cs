@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     private readonly SupabaseClient _supabase;
     private readonly AgentConfig _config;
     private readonly AgentLogger _logger;
+    private readonly AccountClient _account;
 
     private readonly List<InstalledAppView> _appsAll = new();
     private readonly ObservableCollection<InstalledAppView> _appsView = new();
@@ -54,6 +55,7 @@ public partial class MainWindow : Window
         _supabase = supabase;
         _config = config;
         _logger = logger;
+        _account = new AccountClient(config, logger);
 
         AppsList.ItemsSource = _appsView;
 
@@ -138,7 +140,10 @@ public partial class MainWindow : Window
     private void HideAllPages()
     {
         PageHome.Visibility = Visibility.Collapsed;
-        PageTools.Visibility = Visibility.Collapsed;
+        PageProductivity.Visibility = Visibility.Collapsed;
+        PageNotes.Visibility = Visibility.Collapsed;
+        PagePlan.Visibility = Visibility.Collapsed;
+        PageSleep.Visibility = Visibility.Collapsed;
         PageUsage.Visibility = Visibility.Collapsed;
         PageApps.Visibility = Visibility.Collapsed;
         PageFocus.Visibility = Visibility.Collapsed;
@@ -175,7 +180,10 @@ public partial class MainWindow : Window
         var view = page switch
         {
             "home" => (FrameworkElement)PageHome,
-            "productivity" or "notes" or "plan" or "sleep" => PageTools,
+            "productivity" => PageProductivity,
+            "notes" => PageNotes,
+            "plan" => PagePlan,
+            "sleep" => PageSleep,
             "usage" => PageUsage,
             "focus" => PageFocus,
             _ => PageHome,
@@ -191,7 +199,10 @@ public partial class MainWindow : Window
         switch (page)
         {
             case "home": RenderHome(); break;
-            case "productivity": case "notes": case "plan": case "sleep": ShowToolsPage(page); break;
+            case "productivity": RenderProductivityTab(); break;
+            case "notes": RenderNotesTab(); break;
+            case "plan": RenderPlanTab(); break;
+            case "sleep": RenderSleepTab(); break;
             case "usage": RenderUsage(); break;
             case "focus": RenderFocus(); break;
         }
@@ -239,80 +250,8 @@ public partial class MainWindow : Window
         Animate(view);
     }
 
-    // =====================================================================
-    // Productivity sections (الإنتاجية / الأفكار / جدولي / النوم) — each its
-    // own native tab, all served by ONE shared WebView2 that hosts the same
-    // tested web suite. We hide the web app's own sidebar/nav so the native
-    // tabs drive it, and switch section by calling its showPage(). The
-    // WebView2 runtime ships with Windows 10/11; if it is missing we offer
-    // the browser instead (never pretend it loaded).
-    // =====================================================================
-
-    private const string ToolsUrl = "https://controlme-dashboard.vercel.app/";
-    private bool _toolsInit;
-    private string _pendingToolsPage = "productivity";
-
-    private async void ShowToolsPage(string webPage)
-    {
-        _pendingToolsPage = webPage;
-
-        if (!_toolsInit)
-        {
-            _toolsInit = true;
-            try
-            {
-                await ToolsWeb.EnsureCoreWebView2Async();
-                ToolsWeb.CoreWebView2.NavigationCompleted += async (_, __) =>
-                {
-                    await HideWebChromeAsync();
-                    await GotoToolsSectionAsync(_pendingToolsPage);
-                };
-                ToolsFallback.Visibility = Visibility.Collapsed;
-                ToolsWeb.Visibility = Visibility.Visible;
-                ToolsWeb.Source = new Uri(ToolsUrl);
-            }
-            catch
-            {
-                // Runtime missing or failed to start — let her use the browser.
-                _toolsInit = false;
-                ToolsWeb.Visibility = Visibility.Collapsed;
-                ToolsFallback.Visibility = Visibility.Visible;
-            }
-            return;
-        }
-
-        // Already loaded — just switch the section.
-        await GotoToolsSectionAsync(webPage);
-    }
-
-    /// Hide the web app's own sidebar, bottom-nav and topbar so the native
-    /// tabs are the only navigation; the content area then fills the pane.
-    private async Task HideWebChromeAsync()
-    {
-        const string css = ".sidebar,.mobnav,.topbar{display:none!important}";
-        var js =
-            "(function(){var s=document.getElementById('cm-native');" +
-            "if(!s){s=document.createElement('style');s.id='cm-native';document.head.appendChild(s);}" +
-            "s.textContent=" + System.Text.Json.JsonSerializer.Serialize(css) + ";})();";
-        try { await ToolsWeb.CoreWebView2.ExecuteScriptAsync(js); } catch { }
-    }
-
-    /// Ask the web app to open a section (no-op before sign-in, which is fine).
-    private async Task GotoToolsSectionAsync(string webPage)
-    {
-        var js = "window.showPage && showPage(" + System.Text.Json.JsonSerializer.Serialize(webPage) + ");";
-        try { await ToolsWeb.CoreWebView2.ExecuteScriptAsync(js); } catch { }
-    }
-
-    private void OpenToolsInBrowser_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            System.Diagnostics.Process.Start(
-                new System.Diagnostics.ProcessStartInfo(ToolsUrl) { UseShellExecute = true });
-        }
-        catch { /* nothing more we can do from here */ }
-    }
+    // Productivity tabs (الإنتاجية / الأفكار / جدولي / النوم) are built
+    // natively and wired to the signed-in account — see MainWindow.Productivity.cs.
 
     // =====================================================================
     // Live rendering (timer + status changes)

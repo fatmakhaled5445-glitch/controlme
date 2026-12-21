@@ -273,20 +273,19 @@
         <!-- pages -->
         <Grid Grid.Row="2">
 
-          <!-- ================= TOOLS (web productivity suite, same as mobile) ================= -->
-          <Grid x:Name="PageTools" Visibility="Collapsed">
-            <wv2:WebView2 x:Name="ToolsWeb"/>
-            <StackPanel x:Name="ToolsFallback" Visibility="Collapsed"
-                        VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="430" Margin="24">
-              <TextBlock Text="مش قادرين نفتح أدواتك هنا" FontSize="17" FontWeight="Bold"
-                         Foreground="{DynamicResource TextBrush}" TextAlignment="Center"/>
-              <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" TextAlignment="Center"
-                         Foreground="{DynamicResource MutedBrush}"
-                         Text="الأدوات دي محتاجة مكوّن WebView2 من مايكروسوفت (موجود على أغلب أجهزة ويندوز). لو مش ظاهر، افتحي أدواتك من المتصفح لحد ما يتثبّت."/>
-              <Button Content="افتحي في المتصفح" Click="OpenToolsInBrowser_Click"
-                      HorizontalAlignment="Center" Margin="0,14,0,0"/>
-            </StackPanel>
-          </Grid>
+          <!-- ===== Productivity tabs (native, signed-in account) ===== -->
+          <ScrollViewer x:Name="PageProductivity" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="26,6,26,20">
+            <StackPanel x:Name="ProductivityPanel"/>
+          </ScrollViewer>
+          <ScrollViewer x:Name="PageNotes" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="26,6,26,20">
+            <StackPanel x:Name="NotesPanel"/>
+          </ScrollViewer>
+          <ScrollViewer x:Name="PagePlan" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="26,6,26,20">
+            <StackPanel x:Name="PlanPanel"/>
+          </ScrollViewer>
+          <ScrollViewer x:Name="PageSleep" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="26,6,26,20">
+            <StackPanel x:Name="SleepPanel"/>
+          </ScrollViewer>
 
           <!-- ===================== HOME ===================== -->
           <ScrollViewer x:Name="PageHome" VerticalScrollBarVisibility="Auto" Padding="26,6,26,20">
@@ -681,10 +680,7 @@
                 <StackPanel>
                   <TextBlock Style="{DynamicResource SectionHead}" Text="الحساب"/>
                   <TextBlock Style="{DynamicResource Caption}" Margin="0,4,0,0"
-                             Text="الجهاز ده مربوط بتوكن جهاز، مش بحساب. تسجيل الدخول بحساب (للمهام والإنتاجية الشخصية) متاح في تطبيق الأندرويد، ومنفصل تمامًا عن التحكم في الجهاز."/>
-                  <Border Background="{DynamicResource SurfaceMutedBrush}" CornerRadius="9" Padding="10,6" Margin="0,10,0,0" HorizontalAlignment="Left">
-                    <TextBlock Style="{DynamicResource Caption}" Text="غير متاح على نسخة الكمبيوتر" Foreground="{DynamicResource MutedBrush}"/>
-                  </Border>
+                             Text="التحكم في الجهاز مربوط بتوكن جهاز (مش بحساب). أمّا حسابك الشخصي للمهام والعادات والأفكار والجدول والنوم، فبتسجّلي دخوله من تابات الإنتاجية/الأفكار/جدولي/النوم في الشريط الجانبي — ومنفصل تمامًا عن التحكم في الجهاز."/>
                 </StackPanel>
               </Border>
 
