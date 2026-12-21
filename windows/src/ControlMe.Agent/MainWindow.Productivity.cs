@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using ControlMe.Agent.Core;
 
 namespace ControlMe.Agent;
 
