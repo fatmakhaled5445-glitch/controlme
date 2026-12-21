@@ -111,7 +111,10 @@
           <!-- nav -->
           <StackPanel Margin="0,10,0,0">
             <RadioButton x:Name="NavHome"     Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE80F;" Content="نظرة عامة" IsChecked="True" Checked="Nav_Checked"/>
-            <RadioButton x:Name="NavTools"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE734;" Content="أدواتي" Checked="Nav_Checked"/>
+            <RadioButton x:Name="NavProductivity" Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE8FD;" Content="الإنتاجية" Checked="Nav_Checked"/>
+            <RadioButton x:Name="NavNotes"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xEA80;" Content="الأفكار" Checked="Nav_Checked"/>
+            <RadioButton x:Name="NavPlan"     Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE787;" Content="جدولي" Checked="Nav_Checked"/>
+            <RadioButton x:Name="NavSleep"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE708;" Content="النوم" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavUsage"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE9D9;" Content="التحليلات" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavApps"     Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE71D;" Content="البرامج" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavFocus"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE916;" Content="التركيز" Checked="Nav_Checked"/>

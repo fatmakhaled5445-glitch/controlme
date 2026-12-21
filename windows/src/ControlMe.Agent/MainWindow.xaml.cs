@@ -102,7 +102,10 @@ public partial class MainWindow : Window
     private static readonly Dictionary<string, (string Title, string Sub)> PageMeta = new()
     {
         ["home"]     = ("نظرة عامة", "حالة الجهاز وملخّص اليوم"),
-        ["tools"]    = ("أدواتي", "مهامك وتمارينك والتركيز — جوه التطبيق"),
+        ["productivity"] = ("الإنتاجية", "مهامك وعاداتك وتمارينك"),
+        ["notes"]    = ("الأفكار", "أفكارك وملاحظاتك السريعة"),
+        ["plan"]     = ("جدولي", "خطة يومك ومواعيدك"),
+        ["sleep"]    = ("النوم", "مواعيد نومك وروتين قبل النوم"),
         ["usage"]    = ("التحليلات", "وقت الكمبيوتر والبرامج بالتفصيل"),
         ["apps"]     = ("البرامج", "البرامج المثبتة وحالتها"),
         ["focus"]    = ("التركيز", "جلسات التركيز والحظر المفعّل"),
@@ -118,7 +121,10 @@ public partial class MainWindow : Window
         var rb = (RadioButton)sender;
         var page =
             rb == NavHome ? "home" :
-            rb == NavTools ? "tools" :
+            rb == NavProductivity ? "productivity" :
+            rb == NavNotes ? "notes" :
+            rb == NavPlan ? "plan" :
+            rb == NavSleep ? "sleep" :
             rb == NavUsage ? "usage" :
             rb == NavApps ? "apps" :
             rb == NavFocus ? "focus" :
@@ -144,7 +150,7 @@ public partial class MainWindow : Window
         var view = page switch
         {
             "home" => (FrameworkElement)PageHome,
-            "tools" => PageTools,
+            "productivity" or "notes" or "plan" or "sleep" => PageTools,
             "usage" => PageUsage,
             "apps" => PageApps,
             "focus" => PageFocus,
@@ -165,7 +171,7 @@ public partial class MainWindow : Window
         switch (page)
         {
             case "home": RenderHome(); break;
-            case "tools": EnsureToolsLoaded(); break;
+            case "productivity": case "notes": case "plan": case "sleep": ShowToolsPage(page); break;
             case "usage": RenderUsage(); break;
             case "apps": RebuildAppsView(); break;
             case "focus": RenderFocus(); break;
@@ -179,32 +185,68 @@ public partial class MainWindow : Window
     }
 
     // =====================================================================
-    // «أدواتي» — the web productivity suite, hosted in a WebView2, the same
-    // way the mobile app does. Loaded on first open; if the WebView2 runtime
-    // is missing we offer the browser instead (never pretend it loaded).
+    // Productivity sections (الإنتاجية / الأفكار / جدولي / النوم) — each its
+    // own native tab, all served by ONE shared WebView2 that hosts the same
+    // tested web suite. We hide the web app's own sidebar/nav so the native
+    // tabs drive it, and switch section by calling its showPage(). The
+    // WebView2 runtime ships with Windows 10/11; if it is missing we offer
+    // the browser instead (never pretend it loaded).
     // =====================================================================
 
     private const string ToolsUrl = "https://controlme-dashboard.vercel.app/";
-    private bool _toolsLoaded;
+    private bool _toolsInit;
+    private string _pendingToolsPage = "productivity";
 
-    private async void EnsureToolsLoaded()
+    private async void ShowToolsPage(string webPage)
     {
-        if (_toolsLoaded) return;
-        _toolsLoaded = true;
-        try
+        _pendingToolsPage = webPage;
+
+        if (!_toolsInit)
         {
-            await ToolsWeb.EnsureCoreWebView2Async();
-            ToolsWeb.Source = new Uri(ToolsUrl);
-            ToolsFallback.Visibility = Visibility.Collapsed;
-            ToolsWeb.Visibility = Visibility.Visible;
+            _toolsInit = true;
+            try
+            {
+                await ToolsWeb.EnsureCoreWebView2Async();
+                ToolsWeb.CoreWebView2.NavigationCompleted += async (_, __) =>
+                {
+                    await HideWebChromeAsync();
+                    await GotoToolsSectionAsync(_pendingToolsPage);
+                };
+                ToolsFallback.Visibility = Visibility.Collapsed;
+                ToolsWeb.Visibility = Visibility.Visible;
+                ToolsWeb.Source = new Uri(ToolsUrl);
+            }
+            catch
+            {
+                // Runtime missing or failed to start — let her use the browser.
+                _toolsInit = false;
+                ToolsWeb.Visibility = Visibility.Collapsed;
+                ToolsFallback.Visibility = Visibility.Visible;
+            }
+            return;
         }
-        catch
-        {
-            // Runtime missing or failed to start — let her use the browser.
-            _toolsLoaded = false;
-            ToolsWeb.Visibility = Visibility.Collapsed;
-            ToolsFallback.Visibility = Visibility.Visible;
-        }
+
+        // Already loaded — just switch the section.
+        await GotoToolsSectionAsync(webPage);
+    }
+
+    /// Hide the web app's own sidebar, bottom-nav and topbar so the native
+    /// tabs are the only navigation; the content area then fills the pane.
+    private async Task HideWebChromeAsync()
+    {
+        const string css = ".sidebar,.mobnav,.topbar{display:none!important}";
+        var js =
+            "(function(){var s=document.getElementById('cm-native');" +
+            "if(!s){s=document.createElement('style');s.id='cm-native';document.head.appendChild(s);}" +
+            "s.textContent=" + System.Text.Json.JsonSerializer.Serialize(css) + ";})();";
+        try { await ToolsWeb.CoreWebView2.ExecuteScriptAsync(js); } catch { }
+    }
+
+    /// Ask the web app to open a section (no-op before sign-in, which is fine).
+    private async Task GotoToolsSectionAsync(string webPage)
+    {
+        var js = "window.showPage && showPage(" + System.Text.Json.JsonSerializer.Serialize(webPage) + ");";
+        try { await ToolsWeb.CoreWebView2.ExecuteScriptAsync(js); } catch { }
     }
 
     private void OpenToolsInBrowser_Click(object sender, RoutedEventArgs e)
