@@ -343,8 +343,6 @@ public partial class MainWindow : Window
         foreach (var (key, label, seconds) in top)
         {
             UsageTopPanel.Children.Add(AppBarRow(label, seconds, topMax, "GradPurpleBlue"));
-            foreach (var (dLabel, dSec) in u.TopDetails(today, key, 3))
-                UsageTopPanel.Children.Add(DetailLine(dLabel, dSec));
         }
 
         var anyData = total > 0 || week.Any(d => d.Seconds > 0);
