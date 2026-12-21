@@ -7,35 +7,35 @@
        ====================================================================== -->
 
   <!-- Surfaces -->
-  <Color x:Key="Bg">#17151F</Color>
-  <Color x:Key="Bg2">#1E1A29</Color>
-  <Color x:Key="Card">#292431</Color>
-  <Color x:Key="SurfaceMuted">#332C40</Color>
-  <Color x:Key="Sidebar">#211D2B</Color>
-  <Color x:Key="Line">#393342</Color>
+  <Color x:Key="Bg">#141230</Color>
+  <Color x:Key="Bg2">#1B1942</Color>
+  <Color x:Key="Card">#232152</Color>
+  <Color x:Key="SurfaceMuted">#2E2B66</Color>
+  <Color x:Key="Sidebar">#1B1942</Color>
+  <Color x:Key="Line">#2F2C64</Color>
 
   <!-- Text -->
-  <Color x:Key="TextPrimary">#F4F2F8</Color>
-  <Color x:Key="TextMuted">#A7A1B4</Color>
+  <Color x:Key="TextPrimary">#F3F2FC</Color>
+  <Color x:Key="TextMuted">#8682B6</Color>
 
-  <!-- Brand / accents -->
-  <Color x:Key="Accent">#FF4D7D</Color>
-  <Color x:Key="AccentSoft">#3A2130</Color>
-  <Color x:Key="Orange">#FF7A45</Color>
-  <Color x:Key="Purple">#B569F8</Color>
-  <Color x:Key="Blue">#2BD0FF</Color>
-  <Color x:Key="Lime">#C2F95E</Color>
+  <!-- Brand / accents (teal primary over indigo) -->
+  <Color x:Key="Accent">#22E0C6</Color>
+  <Color x:Key="AccentSoft">#123F39</Color>
+  <Color x:Key="Orange">#FB8C6A</Color>
+  <Color x:Key="Purple">#9D5CFF</Color>
+  <Color x:Key="Blue">#6D5CFF</Color>
+  <Color x:Key="Lime">#5EEAD4</Color>
 
   <!-- Status -->
-  <Color x:Key="Success">#34D399</Color>
-  <Color x:Key="SuccessSoft">#15321F</Color>
-  <Color x:Key="Warn">#FBBF24</Color>
-  <Color x:Key="WarnSoft">#3A2E12</Color>
-  <Color x:Key="Danger">#FB7185</Color>
-  <Color x:Key="DangerSoft">#3A1A22</Color>
+  <Color x:Key="Success">#34E0B0</Color>
+  <Color x:Key="SuccessSoft">#0E3A30</Color>
+  <Color x:Key="Warn">#F5B84E</Color>
+  <Color x:Key="WarnSoft">#3A2E08</Color>
+  <Color x:Key="Danger">#FF5C9C</Color>
+  <Color x:Key="DangerSoft">#3F1626</Color>
 
   <Color x:Key="Shadow">#55000000</Color>
-  <Color x:Key="OnAccent">#FFFFFF</Color>
+  <Color x:Key="OnAccent">#09102E</Color>
 
   <!-- ···· solid brushes ···· -->
   <SolidColorBrush x:Key="SurfaceBrush"      Color="{StaticResource Bg}" />
@@ -62,23 +62,23 @@
 
   <!-- ···· vibrant gradients ···· -->
   <LinearGradientBrush x:Key="GradPinkOrange" StartPoint="0,0" EndPoint="1,1">
-    <GradientStop Color="#FF3D71" Offset="0" />
-    <GradientStop Color="#FF6B35" Offset="1" />
+    <GradientStop Color="#FB8C6A" Offset="0" />
+    <GradientStop Color="#C64DDC" Offset="1" />
   </LinearGradientBrush>
   <LinearGradientBrush x:Key="GradPurpleBlue" StartPoint="0,0" EndPoint="1,1">
-    <GradientStop Color="#A855F7" Offset="0" />
-    <GradientStop Color="#00C2FF" Offset="1" />
+    <GradientStop Color="#6D5CFF" Offset="0" />
+    <GradientStop Color="#9D5CFF" Offset="1" />
   </LinearGradientBrush>
   <LinearGradientBrush x:Key="GradBlueLime" StartPoint="0,0" EndPoint="1,1">
-    <GradientStop Color="#00C2FF" Offset="0" />
-    <GradientStop Color="#36C07D" Offset="1" />
+    <GradientStop Color="#22E0C6" Offset="0" />
+    <GradientStop Color="#2FB8A6" Offset="1" />
   </LinearGradientBrush>
   <LinearGradientBrush x:Key="GradOrangePink" StartPoint="0,0" EndPoint="1,1">
-    <GradientStop Color="#FF6B35" Offset="0" />
-    <GradientStop Color="#A855F7" Offset="1" />
+    <GradientStop Color="#FB8C6A" Offset="0" />
+    <GradientStop Color="#9D5CFF" Offset="1" />
   </LinearGradientBrush>
   <LinearGradientBrush x:Key="BrandBarBrush" StartPoint="0,0" EndPoint="1,0">
-    <GradientStop Color="#FF3D71" Offset="0" />
-    <GradientStop Color="#A855F7" Offset="1" />
+    <GradientStop Color="#6D5CFF" Offset="0" />
+    <GradientStop Color="#22E0C6" Offset="1" />
   </LinearGradientBrush>
 </ResourceDictionary>

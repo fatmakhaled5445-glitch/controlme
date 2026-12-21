@@ -8,32 +8,32 @@
        ====================================================================== -->
 
   <!-- Surfaces -->
-  <Color x:Key="Bg">#FAF9FC</Color>
-  <Color x:Key="Bg2">#F3F1F9</Color>
+  <Color x:Key="Bg">#F3F4FB</Color>
+  <Color x:Key="Bg2">#FBFBFE</Color>
   <Color x:Key="Card">#FFFFFF</Color>
-  <Color x:Key="SurfaceMuted">#F1EEF7</Color>
+  <Color x:Key="SurfaceMuted">#EEF0F9</Color>
   <Color x:Key="Sidebar">#FFFFFF</Color>
-  <Color x:Key="Line">#ECEAF1</Color>
+  <Color x:Key="Line">#ECEEF7</Color>
 
   <!-- Text -->
-  <Color x:Key="TextPrimary">#272331</Color>
-  <Color x:Key="TextMuted">#85818E</Color>
+  <Color x:Key="TextPrimary">#2A2E43</Color>
+  <Color x:Key="TextMuted">#5B6176</Color>
 
-  <!-- Brand / accents (Bright Fire) -->
-  <Color x:Key="Accent">#FF3D71</Color>
-  <Color x:Key="AccentSoft">#FFE3EC</Color>
-  <Color x:Key="Orange">#FF6B35</Color>
-  <Color x:Key="Purple">#A855F7</Color>
-  <Color x:Key="Blue">#00C2FF</Color>
-  <Color x:Key="Lime">#B7F34A</Color>
+  <!-- Brand / accents (periwinkle) -->
+  <Color x:Key="Accent">#6475F5</Color>
+  <Color x:Key="AccentSoft">#E7EAFE</Color>
+  <Color x:Key="Orange">#FB8C6A</Color>
+  <Color x:Key="Purple">#8B7CF6</Color>
+  <Color x:Key="Blue">#6366F1</Color>
+  <Color x:Key="Lime">#22C3A6</Color>
 
   <!-- Status -->
   <Color x:Key="Success">#16A34A</Color>
   <Color x:Key="SuccessSoft">#DCFCE7</Color>
-  <Color x:Key="Warn">#D97706</Color>
-  <Color x:Key="WarnSoft">#FEF3C7</Color>
-  <Color x:Key="Danger">#E11D48</Color>
-  <Color x:Key="DangerSoft">#FFE4E6</Color>
+  <Color x:Key="Warn">#E08A1E</Color>
+  <Color x:Key="WarnSoft">#FDF0DA</Color>
+  <Color x:Key="Danger">#EF5DA8</Color>
+  <Color x:Key="DangerSoft">#FCE4F0</Color>
 
   <Color x:Key="Shadow">#22000000</Color>
   <Color x:Key="OnAccent">#FFFFFF</Color>
@@ -63,23 +63,23 @@
 
   <!-- ···· vibrant gradients (KPI cards, hero) ···· -->
   <LinearGradientBrush x:Key="GradPinkOrange" StartPoint="0,0" EndPoint="1,1">
-    <GradientStop Color="#FF3D71" Offset="0" />
-    <GradientStop Color="#FF6B35" Offset="1" />
+    <GradientStop Color="#FB8C6A" Offset="0" />
+    <GradientStop Color="#C64DDC" Offset="1" />
   </LinearGradientBrush>
   <LinearGradientBrush x:Key="GradPurpleBlue" StartPoint="0,0" EndPoint="1,1">
-    <GradientStop Color="#A855F7" Offset="0" />
-    <GradientStop Color="#00C2FF" Offset="1" />
+    <GradientStop Color="#6366F1" Offset="0" />
+    <GradientStop Color="#8B5CF6" Offset="1" />
   </LinearGradientBrush>
   <LinearGradientBrush x:Key="GradBlueLime" StartPoint="0,0" EndPoint="1,1">
-    <GradientStop Color="#00C2FF" Offset="0" />
-    <GradientStop Color="#2FB170" Offset="1" />
+    <GradientStop Color="#22C3A6" Offset="0" />
+    <GradientStop Color="#16A34A" Offset="1" />
   </LinearGradientBrush>
   <LinearGradientBrush x:Key="GradOrangePink" StartPoint="0,0" EndPoint="1,1">
-    <GradientStop Color="#FF6B35" Offset="0" />
-    <GradientStop Color="#A855F7" Offset="1" />
+    <GradientStop Color="#FB8C6A" Offset="0" />
+    <GradientStop Color="#8B5CF6" Offset="1" />
   </LinearGradientBrush>
   <LinearGradientBrush x:Key="BrandBarBrush" StartPoint="0,0" EndPoint="1,0">
-    <GradientStop Color="#FF3D71" Offset="0" />
-    <GradientStop Color="#A855F7" Offset="1" />
+    <GradientStop Color="#6366F1" Offset="0" />
+    <GradientStop Color="#8B5CF6" Offset="1" />
   </LinearGradientBrush>
 </ResourceDictionary>
