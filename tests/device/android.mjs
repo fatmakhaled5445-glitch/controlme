@@ -7,7 +7,7 @@ const shot = (n) => { try { fs.writeFileSync(path.join(out, n + ".png"), execSyn
 const top = () => sh("dumpsys activity activities").split("\n").filter((l) => /ResumedActivity/.test(l)).join(" ");
 const connect = async (pick) => { const pid = sh(`pidof ${P}`).trim().split(" ")[0]; if (!pid) return null; adb("forward --remove-all"); adb(`forward tcp:9222 localabstract:webview_devtools_remote_${pid}`); return page(9222, pick); };
 const srv = spawn("node", ["--import", "./register.mjs", "../device/mock-server.mjs"], { cwd: path.join(here, "../engine"), stdio: "inherit" }); await wait(2500);
-adb("logcat -c"); adb("reverse tcp:8787 tcp:8787"); console.log(adb(`install -r -g ${process.argv[2]}`)); sh(`appops set ${P} GET_USAGE_STATS allow`); sh(`dumpsys deviceidle whitelist +${P}`); sh("settings put global window_animation_scale 0");
+adb("logcat -c"); adb("reverse tcp:8787 tcp:8787"); console.log(adb(`install -r -g ${process.argv[2]}`)); sh(`appops set ${P} GET_USAGE_STATS allow`); sh(`dumpsys deviceidle whitelist +${P}`); sh("settings put global window_animation_scale 0"); sh("settings put global hide_error_dialogs 1");
 sh(`am start -n ${P}/.MainActivity`);
 let p = await until("the app opens", () => connect("!!document.querySelector('[name=email]')"), 90000); await wait(1500); shot("a1-login");
 await p.ev(login); await until("signing in links the phone", async () => (await state()).devices?.length === 1 && (await state()).device_tokens?.length === 1); const dev = (await state()).devices[0]; console.log(JSON.stringify(dev));
