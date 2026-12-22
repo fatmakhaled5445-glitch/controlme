@@ -58,7 +58,7 @@ function freshState() {
       { packageName: "com.google.android.gm", label: "Gmail" }, { packageName: "com.evil", label: XSS }, { packageName: "com.whatsapp", label: "WhatsApp" },
     ],
     activity: [{ id: "a1", action: "command.success", device_id: "d1", details: { type: "PING" }, created_at: iso(NOW - 1e5) }, { id: "a2", action: "device_paired", device_id: "d2", details: {}, created_at: iso(NOW - 2e5) }],
-    tasks: [], exercises: [], exLogs: [], notes: [], sleeps: [], plans: [],
+    tasks: [], exercises: [], exLogs: [], notes: [], sleeps: [], plans: [], fit: {},
     screen: { sharing: false, remote_input: false, jpeg: null },
     posted: [], refreshFails: false, n: 0,
   };
@@ -136,6 +136,36 @@ function handle(method, url, body, auth) {
     if (method === "DELETE") { S.plans = S.plans.filter((x) => x.id !== eqv("id")); return [204, null]; }
     return [200, [...S.plans].filter((x) => !q.get("day") || x.day === eqv("day")).sort((a, b) => (a.start_at > b.start_at ? 1 : -1))];
   }
+  // Fitness & Nutrition: generic owner-scoped CRUD over the fit_* tables.
+  if (p.startsWith("/rest/v1/fit_")) {
+    const table = p.slice("/rest/v1/".length);
+    S.fit[table] ??= [];
+    const rows = S.fit[table];
+    if (method === "POST") {
+      const list = Array.isArray(body) ? body : [body];
+      const oc = q.get("on_conflict");
+      const out = list.map((bd) => {
+        if (oc) { const keys = oc.split(","); const ex = rows.find((r) => keys.every((k) => r[k] === bd[k])); if (ex) { Object.assign(ex, bd); return ex; } }
+        const row = { id: table + "_" + ++S.n, created_at: iso(Date.now()), ...bd }; rows.push(row); return row;
+      });
+      S.posted.push(["fit", table, list]);
+      return [201, out];
+    }
+    if (method === "PATCH") { const row = rows.find((r) => r.id === eqv("id")); if (row) Object.assign(row, body); return [200, row ? [row] : []]; }
+    if (method === "DELETE") { S.fit[table] = rows.filter((r) => r.id !== eqv("id")); return [204, null]; }
+    const res = rows.filter((r) => {
+      for (const [k, v] of q) {
+        if (["select", "order", "limit", "offset", "on_conflict"].includes(k)) continue;
+        if (v.startsWith("eq.")) { if (String(r[k] ?? "") !== v.slice(3)) return false; }
+        else if (v.startsWith("gte.")) { if (!(String(r[k] ?? "") >= v.slice(4))) return false; }
+        else if (v.startsWith("lte.")) { if (!(String(r[k] ?? "") <= v.slice(4))) return false; }
+      }
+      return true;
+    });
+    return [200, res];
+  }
+  if (p.startsWith("/storage/v1/object/sign/")) return [200, { signedURL: "/dummy" }];
+  if (p.startsWith("/storage/v1/object/")) return [200, { Key: "ok" }];
   if (p === "/rest/v1/activity_logs") return [200, S.activity.filter((a) => !q.get("device_id") || a.device_id === eqv("device_id"))];
   if (p === "/rest/v1/device_links") {
     if (method === "DELETE") { S.deviceLinks = S.deviceLinks.filter((l) => l.id !== eqv("id")); return [204, null]; }
@@ -534,13 +564,13 @@ await scenario("mobile layout: bottom nav, no horizontal overflow", async (page)
   await page.tap("#moreBtn");
   await page.waitForSelector("#moreSheet.open");
   const moreKeys = await page.$$eval("#moreSheetList [data-moreitem]", (b) => b.map((x) => x.dataset.moreitem));
-  assert.deepEqual(moreKeys, ["notes", "plan", "sleep", "activity", "notifications", "settings"], "the rest live in «المزيد»");
+  assert.deepEqual(moreKeys, ["fitness", "notes", "plan", "sleep", "activity", "notifications", "settings"], "the rest live in «المزيد»");
   await page.screenshot({ path: path.join(SHOTS, "22-more-sheet.png"), fullPage: true });
   await page.tap("#moreSheetList [data-moreitem=sleep]");
   await page.waitForSelector("#page-sleep:not(.hidden)");
   await page.waitForFunction(() => !document.querySelector("#moreSheet").classList.contains("open"));
   assert.ok(await page.$eval("#moreBtn", (e) => e.classList.contains("active")), "«المزيد» is lit while on a sheet page");
-  const pages = ["home", "devices", "usage", "productivity", "activity", "notifications", "settings"];
+  const pages = ["home", "devices", "usage", "productivity", "fitness", "activity", "notifications", "settings"];
   for (const p of pages) {
     await page.evaluate((x) => showPage(x), p);
     const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -718,7 +748,7 @@ for (const w of [360, 430, 768]) {
   await scenario(`responsive: no horizontal overflow at ${w}px across every page`, async (page) => {
     await login(page);
     await page.waitForFunction(() => /Chrome/.test(document.querySelector("#homeTop").textContent));
-    for (const p of ["home", "devices", "usage", "productivity", "notes", "plan", "sleep", "activity", "notifications", "settings"]) {
+    for (const p of ["home", "devices", "usage", "productivity", "fitness", "notes", "plan", "sleep", "activity", "notifications", "settings"]) {
       await page.evaluate((x) => showPage(x), p);
       const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       assert.ok(ov <= 1, `${p} overflows by ${ov}px at ${w}px`);
@@ -737,6 +767,73 @@ for (const w of [360, 430, 768]) {
     }
   }, { viewport: { width: w, height: 860 }, ctx: { isMobile: w < 900, hasTouch: w < 900 } });
 }
+
+await scenario("fitness & nutrition: month, targets, water, food log, weight, workout plan, library, calendar", async (page) => {
+  await login(page);
+  await page.click("[data-nav=fitness]");
+  await page.waitForSelector("#page-fitness:not(.hidden)");
+  // empty state prompts to start (no active month / plans yet)
+  await page.waitForSelector("[data-fit=go-settings]");
+  // --- create an active month ---
+  await page.click("#fitTabs [data-fittab=fset]");
+  await page.waitForSelector("[data-fit=month-new]");
+  await page.click("[data-fit=month-new]");
+  await page.fill("#moName", "شهر التجربة"); await page.fill("#moGoal", "إنقاص وزن");
+  await page.click("#moSave");
+  await page.waitForFunction(() => /شهر التجربة/.test(document.querySelector("#fitSettings").textContent));
+  assert.match(await page.textContent("#fitSettings"), /شغّالة/);
+  // water goal
+  await page.fill("#setWater", "3000"); await page.click("[data-fit=set-save]");
+  await toastHas(page, /اتحفظت/);
+  // --- nutrition targets ---
+  await page.click("#fitTabs [data-fittab=nutrition]");
+  await page.click("[data-fit=ntab][data-t=plan]");
+  await page.waitForSelector("#npK");
+  await page.fill("#npK", "1800"); await page.fill("#npP", "120");
+  await page.click("#npSave"); await toastHas(page, /اتحفظت/);
+  // --- today: water + manual food log ---
+  await page.click("[data-fit=ntab][data-t=today]");
+  await page.waitForSelector("[data-fit=water-add]");
+  await page.click("[data-fit=water-add][data-ml='500']");
+  await page.waitForFunction(() => /مل/.test(document.querySelector("#fitNBody").textContent));
+  await page.click("[data-fit=food-log]");
+  await page.fill("#flName", "فراخ مشوية"); await page.fill("#flKcal", "300"); await page.fill("#flProt", "40");
+  await page.click("#flSave");
+  await page.waitForFunction(() => /فراخ مشوية/.test(document.querySelector("#fitNBody").textContent));
+  // --- weight from the dashboard quick action ---
+  await page.click("#fitTabs [data-fittab=dash]");
+  await page.waitForSelector("[data-fit=log-weight]");
+  await page.click("[data-fit=log-weight]");
+  await page.fill("#wtKg", "70"); await page.click("#wtSave");
+  await toastHas(page, /اتسجّل/);
+  await page.waitForFunction(() => /٧٠/.test(document.querySelector("#fitDash").textContent));
+  // --- workout plan + activate ---
+  await page.click("#fitTabs [data-fittab=workouts]");
+  await page.waitForSelector("[data-fit=wplan-new]");
+  await page.click("[data-fit=wplan-new]");
+  await page.fill("#wpName", "خطة ٣ أيام"); await page.click("#wpSave");
+  await page.waitForFunction(() => /خطة ٣ أيام/.test(document.querySelector("#fitWBody").textContent));
+  await page.click("[data-fit=wplan-activate]");
+  await page.waitForFunction(() => /شغّالة/.test(document.querySelector("#fitWBody").textContent));
+  // --- exercise library ---
+  await page.click("[data-fit=wtab][data-t=library]");
+  await page.waitForSelector("[data-fit=lib-new]");
+  await page.click("[data-fit=lib-new]");
+  await page.fill("#lbName", "سكوات"); await page.fill("#lbMuscle", "رجل"); await page.click("#lbSave");
+  await page.waitForFunction(() => /سكوات/.test(document.querySelector("#fitWBody").textContent));
+  // --- calendar renders a grid ---
+  await page.click("#fitTabs [data-fittab=calendar]");
+  await page.waitForFunction(() => document.querySelectorAll("#fitCalendar .fit-cal .cell").length > 20);
+  // --- progress tab loads (weight chart area present) ---
+  await page.click("#fitTabs [data-fittab=progress]");
+  await page.waitForFunction(() => /وزنك الحالي/.test(document.querySelector("#fitProgress").textContent));
+  await page.screenshot({ path: path.join(SHOTS, "23-fitness.png"), fullPage: true });
+  // real rows were persisted to the mock
+  assert.ok(S.fit.fit_months?.length === 1, "month stored");
+  assert.ok(S.fit.fit_food_logs?.length === 1, "food log stored");
+  assert.ok(S.fit.fit_weight_logs?.length === 1, "weight stored");
+  assert.ok(S.fit.fit_workout_plans?.length === 1, "plan stored");
+});
 
 await browser.close(); server.close();
 for (const r of results) console.log(r.join("  "));

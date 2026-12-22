@@ -212,6 +212,40 @@ html[data-theme="dark"] .btn-primary{background:var(--primary);color:var(--on-pr
 .seg button.active{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:600}
 html[data-theme="dark"] .seg button.active{background:var(--surface-3)}
 
+/* ---------------- fitness & nutrition ---------------- */
+.fit-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--s3)}
+.fit-ring{--p:0;width:120px;height:120px;border-radius:50%;flex:none;
+  background:radial-gradient(closest-side,var(--surface) 78%,transparent 79% 100%),
+  conic-gradient(var(--primary) calc(var(--p)*1%),var(--line-2) 0);display:grid;place-items:center}
+.fit-ring .rv{font-size:20px;font-weight:700}.fit-ring .rl{font-size:11px;color:var(--muted)}
+.macro{height:8px;border-radius:5px;background:var(--surface-2);overflow:hidden;margin-top:6px}
+.macro>i{display:block;height:100%;border-radius:5px}
+.fit-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--line);border-radius:999px;font-size:12.5px;cursor:pointer;color:var(--text-2);white-space:nowrap}
+.fit-chip.active{border-color:var(--primary);color:var(--primary);background:var(--primary-soft);font-weight:600}
+.fit-row{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+.fit-row:last-child{border-bottom:0}
+.fit-row .grow{flex:1;min-width:0}
+.fit-row .ttl{font-weight:600}.fit-row .sub{font-size:12px;color:var(--muted)}
+.fit-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.fit-cal .dow{font-size:11px;color:var(--muted);text-align:center;padding:4px 0}
+.fit-cal .cell{aspect-ratio:1;border:1px solid var(--line);border-radius:10px;padding:5px;cursor:pointer;display:flex;flex-direction:column;gap:3px;background:var(--surface)}
+.fit-cal .cell.empty{border:0;background:transparent;cursor:default}
+.fit-cal .cell.today{border-color:var(--primary)}
+.fit-cal .cell .dn{font-size:12px;font-weight:600}
+.fit-cal .dots{display:flex;gap:3px;flex-wrap:wrap;margin-top:auto}
+.fit-cal .dot{width:7px;height:7px;border-radius:50%}
+.dot-w{background:#22E0C6}.dot-f{background:#FF49C3}.dot-m{background:#9D5CFF}.dot-x{background:#FB8C6A}
+.fit-photo{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:var(--r);border:1px solid var(--line);background:var(--surface-2)}
+.fit-timer{font-size:40px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.fit-set{display:grid;grid-template-columns:28px 1fr 1fr 40px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.fit-set:last-child{border-bottom:0}
+.fit-set input{width:100%}
+.fit-status{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px}
+.fit-status.draft{background:var(--surface-2);color:var(--muted)}
+.fit-status.active{background:var(--primary-soft);color:var(--primary)}
+.fit-status.completed{background:rgba(34,224,198,.16);color:#13CBB0}
+.fit-status.archived{background:var(--surface-2);color:var(--text-2)}
+
 .kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--s4) var(--s5);box-shadow:var(--shadow)}
 .kpi .lbl{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
 .kpi .val{font-size:26px;font-weight:700;margin-top:4px;letter-spacing:-.02em}
@@ -329,6 +363,7 @@ html[data-theme="dark"] .seg button.active{background:var(--surface-3)}
 .app{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) 0;border-bottom:1px solid var(--line)}
 .app:last-child{border-bottom:0}
 .app .av{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;font-weight:700;color:#fff;flex:none;font-size:15px}
+.av img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
 .av-sm{width:24px;height:24px;border-radius:7px;display:inline-grid;place-items:center;color:#fff;font-size:11px;font-weight:700;flex:none}
 .app .nm{font-weight:600}
 .app .pk{font-size:11.5px;color:var(--muted);direction:ltr;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -600,6 +635,27 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
         </div>
       </section>
 
+      <!-- ===================== FITNESS & NUTRITION ===================== -->
+      <section id="page-fitness" data-page class="hidden">
+        <div class="page-head">
+          <div><h2>اللياقة والتغذية</h2><p class="muted">تمارينك وأكلك وتقدّمك — كله بإدارتك إنتي، شهر بشهر.</p></div>
+        </div>
+        <div class="seg fit-tabs" id="fitTabs" role="tablist" aria-label="اللياقة والتغذية" style="margin-bottom:var(--s4)">
+          <button type="button" data-fittab="dash" class="active" role="tab" aria-selected="true">الرئيسية</button>
+          <button type="button" data-fittab="workouts" role="tab" aria-selected="false">التمارين</button>
+          <button type="button" data-fittab="nutrition" role="tab" aria-selected="false">التغذية</button>
+          <button type="button" data-fittab="calendar" role="tab" aria-selected="false">التقويم</button>
+          <button type="button" data-fittab="progress" role="tab" aria-selected="false">التقدّم</button>
+          <button type="button" data-fittab="fset" role="tab" aria-selected="false">الإعدادات</button>
+        </div>
+        <div id="fitDash"       data-fitpanel="dash"      role="tabpanel"></div>
+        <div id="fitWorkouts"   data-fitpanel="workouts"  role="tabpanel" class="hidden"></div>
+        <div id="fitNutrition"  data-fitpanel="nutrition" role="tabpanel" class="hidden"></div>
+        <div id="fitCalendar"   data-fitpanel="calendar"  role="tabpanel" class="hidden"></div>
+        <div id="fitProgress"   data-fitpanel="progress"  role="tabpanel" class="hidden"></div>
+        <div id="fitSettings"   data-fitpanel="fset"      role="tabpanel" class="hidden"></div>
+      </section>
+
       <!-- Notes (thoughts) + voice dictation -->
       <section id="page-notes" data-page class="hidden">
         <div class="page-head">
@@ -783,22 +839,7 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
             <div class="quick" id="quickGrid"></div>
             <p class="muted small" id="lastCmd" style="margin-top:var(--s3)"></p>
           </div>
-          <div class="card" id="screenCard">
-            <div class="card-head"><div><h3>شاشة الجهاز</h3><p class="muted" id="screenHint">لقطة الشاشة والمشاركة محتاجين موافقة صاحب الجهاز من إعدادات التطبيق عنده.</p></div>
-              <div class="row" style="gap:6px">
-                <button class="btn btn-secondary btn-sm hidden" id="controlBtn" type="button" aria-pressed="false">تحكّم</button>
-                <button class="btn btn-secondary btn-sm hidden" id="stopShareBtn" type="button">إيقاف المشاركة</button>
-              </div></div>
-            <div id="screenStage" class="screen-stage">
-              <img id="screenImg" class="screen-img hidden" alt="شاشة الجهاز">
-            </div>
-            <div id="screenCtl" class="hidden" style="margin-top:var(--s3)">
-              <input class="input" id="screenKbd" placeholder="اكتب هنا عشان تبعت للجهاز (Enter / Backspace بيتبعتوا)" aria-label="لوحة مفاتيح الجهاز" autocomplete="off">
-              <p class="muted small" style="margin-top:4px">دوس على الشاشة عشان تضغط في نفس المكان. الصورة بتتحدث كل ثانية تقريبًا، فالتحكم فيه تأخير بسيط.</p>
-            </div>
-            <p class="muted small" id="screenTime"></p>
-          </div>
-                    <div class="card hidden" id="controllersCard">
+          <div class="card hidden" id="controllersCard">
             <div class="row between">
               <div><h3>المسؤولون الموثوقون</h3><p class="muted">أشخاص تثقي فيهم يقدروا يقفلوا/يفتحوا تطبيقاتك على الجهاز ده بس. كل أمر بيعملوه بيتسجّل في «الأوامر»، وتقدري تلغي أي حد في أي وقت.</p></div>
               <button class="btn btn-secondary" id="ctrlInviteBtn" type="button" data-action="ctrl-invite">دعوة مسؤول</button>
@@ -926,7 +967,7 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
 
 <script>
 "use strict";
-const APP_VERSION = "2.3.0";
+const APP_VERSION = "2.0.0";
 const SUPABASE_URL = "https://jjkuuxllwidurqenbnix.supabase.co";
 const ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impqa3V1eGxsd2lkdXJxZW5ibml4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NTYyOTUsImV4cCI6MjExMjMzMjI5NX0.J4asOyJfwLhvChoNTOd-rqkUxbGpaFJ0wSRq4o4h4EI";
 
@@ -1170,7 +1211,7 @@ function leaveApp(){
 document.addEventListener("visibilitychange", () => { if (!document.hidden && session) loadAll(); });
 
 // ---------------- navigation ----------------
-const PAGES = [["home","نظرة عامة",I.home],["devices","الأجهزة",I.devices],["usage","التحليلات",I.chart],["productivity","الإنتاجية",I.tasks],["notes","الأفكار",I.notes],["plan","جدولي",I.clock],["sleep","النوم",I.sleep],["activity","سجل النشاط",I.activity],["notifications","الإشعارات",I.bell],["settings","الإعدادات",I.settings]];
+const PAGES = [["home","نظرة عامة",I.home],["devices","الأجهزة",I.devices],["usage","التحليلات",I.chart],["productivity","الإنتاجية",I.tasks],["fitness","اللياقة والتغذية",I.dumbbell],["notes","الأفكار",I.notes],["plan","جدولي",I.clock],["sleep","النوم",I.sleep],["activity","سجل النشاط",I.activity],["notifications","الإشعارات",I.bell],["settings","الإعدادات",I.settings]];
 // On mobile the bottom bar shows only the four main pages; the rest live
 // behind a «المزيد» button that opens a bottom sheet — so the bar never crowds.
 const MOB_PRIMARY = ["home","devices","usage","productivity"];
@@ -1208,6 +1249,7 @@ function showPage(p){
   if (p === "home") loadHome();
   if (p === "usage") loadUsageHub();
   if (p === "productivity"){ loadTasks(); loadExercises(); }
+  if (p === "fitness") loadFitness();
   if (p === "notes") loadNotes();
   if (p === "plan") loadPlan();
   if (p === "sleep") loadSleep();
@@ -1282,11 +1324,23 @@ const dayStr = (offset=0) => { const d = new Date(); d.setHours(12,0,0,0); d.set
 const fmtDur = (sec) => { sec = Math.round(sec||0); const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60); return h ? `${nf.format(h)} س ${nf.format(m)} د` : `${nf.format(m)} د`; };
 const isOnline = (d) => !!d.last_seen_at && (Date.now() - new Date(d.last_seen_at).getTime()) < 120000;
 const appColor = (k) => { let h = 0; for (const c of String(k)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 55% 48%)`; };
-const appAvatar = (label, key) => `<div class="av" style="background:${appColor(key)}">${esc((label || key || "?").trim().charAt(0).toUpperCase())}</div>`;
+// Real app icons (uploaded by each device) keyed by app_key → data URL.
+// When we have one, show it; otherwise fall back to a coloured letter.
+let appIcons = {}, appIconsAt = 0;
+async function loadAppIcons(force = false){
+  if (!session) return;
+  if (!force && Date.now() - appIconsAt < 300000 && Object.keys(appIcons).length) return;
+  const r = await api(`/rest/v1/app_icons?select=app_key,png&limit=8000`);
+  if (r.ok){ const m = {}; (r.data || []).forEach(x => { if (x.png) m[x.app_key] = "data:image/png;base64," + x.png; }); appIcons = m; appIconsAt = Date.now(); }
+}
+const appAvatar = (label, key) => appIcons[key]
+  ? `<div class="av"><img src="${appIcons[key]}" alt="" loading="lazy" decoding="async"></div>`
+  : `<div class="av" style="background:${appColor(key)}">${esc((label || key || "?").trim().charAt(0).toUpperCase())}</div>`;
 
 // ---------------- data loading ----------------
 async function loadAll(){
   if (!session) return;
+  loadAppIcons();              // real app icons, app-wide (cached, fire-and-forget)
   await loadMyLinks();
   const r = await api("/rest/v1/devices?select=*&order=created_at.asc");
   if (r.ok){
@@ -1622,7 +1676,7 @@ function renderQuickGrid(d){
 function applyDeviceRole(d){
   if (!d) return;
   const owner = isDeviceOwner(d);
-  ["controllersCard","deleteCard","rulesCard","modesCard","screenCard"].forEach(id => { const el = $(id); if (el) el.classList.toggle("hidden", !owner); });
+  ["controllersCard","deleteCard","rulesCard","modesCard"].forEach(id => { const el = $(id); if (el) el.classList.toggle("hidden", !owner); });
   const badge = $("ctrlBadge");
   if (badge){
     if (owner){ badge.classList.add("hidden"); }
@@ -1863,100 +1917,6 @@ $("delDevBtn").onclick = () => {
 // design: this app never sees a device's screen or sends it input — it
 // only shows usage and locks/unlocks apps, all with the owner's consent.
 function pollScreenFrame(){ /* no-op: screen sharing removed */ }
-
-// ---------------- screen viewer + remote control ----------------
-let screenSharing = false, screenCanControl = false, controlOn = false, screenInputBusy = false;
-let lastFrameDevice = null, lastFrameAt = null;
-async function pollScreenFrame(){
-  if (!currentDeviceId || !session || currentDTab !== "overview" || document.hidden) return;
-  // T3: tell the server which frame we already hold; if it hasn't changed
-  // it answers `unchanged` and skips re-sending the (large) base64 JPEG.
-  const since = (lastFrameDevice === currentDeviceId && lastFrameAt) ? `&since=${enc(lastFrameAt)}` : "";
-  const r = await api(`/functions/v1/command-engine/device/screen-frame?device_id=${enc(currentDeviceId)}${since}`);
-  if (!r.ok) return;
-  const d = r.data || {};
-  screenSharing = !!d.sharing;
-  screenCanControl = !!d.remote_input;
-  if (d.unchanged){
-    // same frame we already show — nothing to redraw, just refresh status below.
-  } else if (d.jpeg_base64){
-    lastFrameDevice = currentDeviceId; lastFrameAt = d.updated_at || null;
-    $("screenImg").src = "data:image/jpeg;base64," + d.jpeg_base64;
-    $("screenImg").classList.remove("hidden");
-    $("screenTime").textContent = "آخر تحديث: " + fmtTime(d.updated_at);
-    $("screenHint").textContent = d.sharing ? "المشاركة شغالة — الصورة بتتحدث كل ثانية تقريبًا." : "دي آخر لقطة وصلت من الجهاز.";
-  } else { lastFrameDevice = currentDeviceId; lastFrameAt = null; $("screenImg").classList.add("hidden"); $("screenTime").textContent = ""; }
-  $("stopShareBtn").classList.toggle("hidden", !d.sharing);
-  // Control is offered only when the device granted remote control for the
-  // live session; if it goes away, controlling turns off.
-  $("controlBtn").classList.toggle("hidden", !(d.sharing && d.remote_input));
-  if (!(d.sharing && d.remote_input) && controlOn) setControl(false);
-}
-setInterval(pollScreenFrame, 1500);
-$("stopShareBtn").onclick = () => sendCommand("STOP_SCREEN_SHARE", {});
-
-function setControl(on){
-  controlOn = on && screenSharing && screenCanControl;
-  $("controlBtn").setAttribute("aria-pressed", controlOn ? "true" : "false");
-  $("controlBtn").classList.toggle("btn-primary", controlOn);
-  $("controlBtn").classList.toggle("btn-secondary", !controlOn);
-  $("controlBtn").textContent = controlOn ? "إيقاف التحكّم" : "تحكّم";
-  $("screenCtl").classList.toggle("hidden", !controlOn);
-  $("screenImg").classList.toggle("controlling", controlOn);
-  if (controlOn){ toast("التحكّم شغّال — دوس على الشاشة.", "ok"); $("screenKbd").focus(); }
-}
-$("controlBtn").onclick = () => setControl(!controlOn);
-
-// click on the shared image -> REMOTE_INPUT click at that fraction
-async function sendRemoteInput(payload){
-  if (!currentDeviceId || screenInputBusy) return;
-  screenInputBusy = true;
-  try {
-    const r = await api("/functions/v1/command-engine/commands", {method:"POST", body:{device_id: currentDeviceId, type:"REMOTE_INPUT", payload}});
-    if (!r.ok){
-      if (r.status === 409){ toast("التحكّم مش مسموح دلوقتي من الجهاز.", "bad"); setControl(false); }
-      else toast("تعذّر إرسال التحكّم.", "bad");
-    }
-  } finally { screenInputBusy = false; }
-}
-function imgFraction(e){
-  const img = $("screenImg"), rect = img.getBoundingClientRect();
-  if (!rect.width || !rect.height) return null;
-  const x = (e.clientX - rect.left) / rect.width, y = (e.clientY - rect.top) / rect.height;
-  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
-  return {x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y))};
-}
-$("screenImg").addEventListener("click", (e) => {
-  if (!controlOn) return;
-  const f = imgFraction(e); if (!f) return;
-  sendRemoteInput({kind:"click", x:f.x, y:f.y, button:0});
-});
-$("screenImg").addEventListener("contextmenu", (e) => {
-  if (!controlOn) return;
-  e.preventDefault();
-  const f = imgFraction(e); if (!f) return;
-  sendRemoteInput({kind:"click", x:f.x, y:f.y, button:1});
-});
-$("screenImg").addEventListener("wheel", (e) => {
-  if (!controlOn) return;
-  e.preventDefault();
-  const f = imgFraction(e); if (!f) return;
-  sendRemoteInput({kind:"scroll", x:f.x, y:f.y, dy: e.deltaY > 0 ? 3 : -3});
-}, {passive:false});
-// Windows virtual-key codes for the few non-text keys we forward.
-const VK = {Enter:13, Backspace:8, Tab:9, Escape:27, Delete:46, ArrowLeft:37, ArrowUp:38, ArrowRight:39, ArrowDown:40, Home:36, End:35};
-$("screenKbd").addEventListener("keydown", (e) => {
-  if (!controlOn) return;
-  if (VK[e.key] !== undefined){
-    e.preventDefault();
-    sendRemoteInput({kind:"key", code:VK[e.key], ctrl:e.ctrlKey, alt:e.altKey, shift:e.shiftKey, meta:e.metaKey});
-    $("screenKbd").value = "";
-  } else if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey){
-    e.preventDefault();
-    sendRemoteInput({kind:"text", text:e.key});
-    $("screenKbd").value = "";
-  }
-});
 
 // ---------------- apps ----------------
 function normalizeApps(result){
@@ -2323,6 +2283,7 @@ async function loadUsage(force = true){
   if (!currentDeviceId) return;
   if (!force && Date.now() - usageLoadedAt < 55000) return;
   usageLoadedAt = Date.now();
+  await loadAppIcons();
   const since = dayStr(-59), id = enc(currentDeviceId);
   const [r, l, st] = await Promise.all([
     api(`/rest/v1/usage_daily?select=day,app_key,app_label,seconds,updated_at&device_id=eq.${id}&day=gte.${since}&limit=20000`),
@@ -2512,6 +2473,7 @@ async function loadUsageHub(force = true){
   if (!devices.length){ renderUsageHub(); return; }
   if (!force && Date.now() - uhLoadedAt < 30000 && uhData.rows.length){ renderUsageHub(); return; }
   uhLoadedAt = Date.now();
+  await loadAppIcons();
   const since = dayStr(-29);
   const [r, st] = await Promise.all([
     api(`/rest/v1/usage_daily?select=device_id,day,app_key,app_label,seconds&day=gte.${since}&limit=20000`),
@@ -3116,6 +3078,789 @@ try{
     refreshSession().then(ok => { if (ok){ enterApp(); checkFailedCommands(); } else { clearSession(); } });
   }
 }catch{ clearSession(); }
+// =====================================================================
+// FITNESS & NUTRITION MODULE
+// A self-contained, owner-scoped extension. All data lives in the fit_*
+// tables (RLS owner-only) and the private fit-photos bucket. Reuses the
+// app's api()/modal/toast helpers. Shown in the dashboard and — because
+// the phone & Windows apps embed this same page — inside both apps too.
+// =====================================================================
+const MEALCATS = [["breakfast","فطار"],["snack_am","سناك الصبح"],["lunch","غدا"],["snack_pm","سناك العصر"],["dinner","عشا"],["custom","وجبة تانية"]];
+const mealCatName = (k) => (MEALCATS.find(c => c[0] === k) || [,"وجبة"])[1];
+const WD = ["الأحد","الإتنين","التلات","الأربع","الخميس","الجمعة","السبت"];
+const fitNum = (v) => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+const fitInt = (n) => nf.format(Math.round(n || 0));
+const fitOwner = () => session?.user?.id;
+
+// ---- REST helpers (owner is always the signed-in user) ----
+async function fitGet(table, qs = ""){ const r = await api(`/rest/v1/${table}?${qs}`); return r.ok && Array.isArray(r.data) ? r.data : []; }
+async function fitRow(table, qs = ""){ const a = await fitGet(table, qs); return a[0] || null; }
+async function fitInsert(table, body){ const r = await api(`/rest/v1/${table}`, {method:"POST", body:{owner_id: fitOwner(), ...body}, prefer:"return=representation"}); return r.ok ? (Array.isArray(r.data) ? r.data[0] : r.data) : null; }
+async function fitPatch(table, id, body){ const r = await api(`/rest/v1/${table}?id=eq.${enc(id)}`, {method:"PATCH", body, prefer:"return=representation"}); return r.ok; }
+async function fitUpsert(table, body, onConflict){ const r = await api(`/rest/v1/${table}?on_conflict=${onConflict}`, {method:"POST", body:{owner_id: fitOwner(), ...body}, prefer:"resolution=merge-duplicates,return=representation"}); return r.ok ? (Array.isArray(r.data) ? r.data[0] : r.data) : null; }
+async function fitDel(table, id){ const r = await api(`/rest/v1/${table}?id=eq.${enc(id)}`, {method:"DELETE", prefer:"return=minimal"}); return r.ok; }
+
+// ---- shared state ----
+const fitS = { settings:null, months:[], activeMonth:null, wplan:null, nplan:null, lib:[], foods:[] };
+let fitTab = "dash";
+
+async function loadFitSettings(){
+  if (fitS.settings) return fitS.settings;
+  let s = await fitRow("fit_settings", `owner_id=eq.${enc(fitOwner())}&select=*`);
+  if (!s) s = await fitUpsert("fit_settings", {}, "owner_id") || {water_goal_ml:2000, units:"metric", week_start:6};
+  fitS.settings = s; return s;
+}
+async function loadFitBase(){
+  await loadFitSettings();
+  fitS.months = await fitGet("fit_months", `select=*&order=start_date.desc`);
+  fitS.activeMonth = fitS.months.find(m => m.status === "active") || null;
+  fitS.wplan = await fitRow("fit_workout_plans", `status=eq.active&select=*&order=created_at.desc&limit=1`);
+  fitS.nplan = await fitRow("fit_nutrition_plans", `status=eq.active&select=*&order=created_at.desc&limit=1`);
+}
+
+function setFitTab(tab){
+  fitTab = tab;
+  document.querySelectorAll("#fitTabs [data-fittab]").forEach(b => { const on = b.dataset.fittab === tab; b.classList.toggle("active", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
+  document.querySelectorAll("[data-fitpanel]").forEach(p => p.classList.toggle("hidden", p.dataset.fitpanel !== tab));
+  const r = { dash: renderFitDash, workouts: renderFitWorkouts, nutrition: renderFitNutrition, calendar: renderFitCalendar, progress: renderFitProgress, fset: renderFitSettings }[tab];
+  if (r) r();
+}
+let fitBooted = false;
+async function loadFitness(){
+  if (!fitBooted){
+    document.querySelectorAll("#fitTabs [data-fittab]").forEach(b => b.onclick = () => setFitTab(b.dataset.fittab));
+    $("page-fitness").addEventListener("click", onFitClick);
+    fitBooted = true;
+  }
+  for (const id of ["fitDash","fitWorkouts","fitNutrition","fitCalendar","fitProgress","fitSettings"]) setHTML(id, `<div class="card"><div class="skel"></div></div>`);
+  await loadFitBase();
+  setFitTab(fitTab);
+}
+
+// ---------------- DASHBOARD ----------------
+async function renderFitDash(){
+  const today = dayStr(0);
+  const [wl, foods, water, sess, dayMeasure] = await Promise.all([
+    fitGet("fit_weight_logs", `select=weight_kg,day&order=day.desc&limit=1`),
+    fitGet("fit_food_logs", `day=eq.${today}&select=kcal,protein_g,carbs_g,fat_g`),
+    fitGet("fit_water_logs", `day=eq.${today}&select=ml`),
+    fitGet("fit_workout_sessions", `day=eq.${today}&select=id,finished_at`),
+    fitGet("fit_weight_logs", `select=weight_kg&order=day.asc`),
+  ]);
+  const kcal = foods.reduce((s,r)=>s+fitNum(r.kcal),0), prot = foods.reduce((s,r)=>s+fitNum(r.protein_g),0);
+  const carb = foods.reduce((s,r)=>s+fitNum(r.carbs_g),0), fat = foods.reduce((s,r)=>s+fitNum(r.fat_g),0);
+  const ml = water.reduce((s,r)=>s+(r.ml||0),0);
+  const goalMl = fitS.settings?.water_goal_ml || 2000;
+  const kcalTarget = fitNum(fitS.nplan?.kcal_target);
+  const h = new Date().getHours();
+  const greet = h < 12 ? "صباح الخير" : h < 18 ? "نهارك سعيد" : "مساء الخير";
+  const todayWorkout = fitS.wplan ? await fitDayForWeekday(fitS.wplan.id, new Date().getDay()) : null;
+  const dateStr = new Date().toLocaleDateString("ar-EG", {weekday:"long", day:"numeric", month:"long"});
+  const ringP = kcalTarget > 0 ? Math.min(100, kcal/kcalTarget*100) : 0;
+  const macroBar = (v, c) => `<div class="macro"><i style="width:${Math.min(100,v)}%;background:${c}"></i></div>`;
+  setHTML("fitDash", `
+    <div class="card" style="background:var(--art-grad-h);border:0;color:#fff">
+      <div style="font-size:13px;opacity:.9">${greet} 👋 · ${esc(dateStr)}</div>
+      <div style="font-size:20px;font-weight:800;margin-top:4px">${fitS.activeMonth ? esc(fitS.activeMonth.label) : "مفيش خطة شهر شغّالة"}</div>
+      <div style="font-size:13px;opacity:.95;margin-top:2px">${esc(fitS.activeMonth?.goal || fitS.wplan?.goal || "حدّدي هدفك من تاب الإعدادات")}</div>
+    </div>
+    ${(!fitS.activeMonth && !fitS.wplan && !fitS.nplan) ? `<div class="card" style="margin-top:var(--s4)"><p class="muted">لسه مبدأتيش. ابدئي بإنشاء <b>خطة الشهر</b> من تاب «الإعدادات»، وبعدها اعملي خطة تمارين وخطة تغذية.</p><div class="row" style="margin-top:var(--s3)"><button class="btn btn-primary btn-sm" data-fit="go-settings">ابدئي دلوقتي</button></div></div>` : ""}
+    <div class="grid grid-2" style="gap:var(--s3);margin-top:var(--s4)">
+      <div class="card">
+        <div class="card-head"><div><h3>أكل النهارده</h3><p class="muted small">${kcalTarget>0?`الهدف ${fitInt(kcalTarget)} سعرة`:"مفيش هدف محدد"}</p></div></div>
+        <div class="row" style="gap:var(--s4);align-items:center">
+          <div class="fit-ring" style="--p:${ringP}"><div style="text-align:center"><div class="rv">${fitInt(kcal)}</div><div class="rl">سعرة</div></div></div>
+          <div class="grow">
+            <div class="small">بروتين ${fitInt(prot)}جم ${fitS.nplan?.protein_g?`/ ${fitInt(fitS.nplan.protein_g)}`:""}</div>${macroBar(fitS.nplan?.protein_g?prot/fitNum(fitS.nplan.protein_g)*100:0,"#FF49C3")}
+            <div class="small" style="margin-top:8px">كارب ${fitInt(carb)}جم ${fitS.nplan?.carbs_g?`/ ${fitInt(fitS.nplan.carbs_g)}`:""}</div>${macroBar(fitS.nplan?.carbs_g?carb/fitNum(fitS.nplan.carbs_g)*100:0,"#6D5CFF")}
+            <div class="small" style="margin-top:8px">دهون ${fitInt(fat)}جم ${fitS.nplan?.fat_g?`/ ${fitInt(fitS.nplan.fat_g)}`:""}</div>${macroBar(fitS.nplan?.fat_g?fat/fitNum(fitS.nplan.fat_g)*100:0,"#FB8C6A")}
+            ${kcalTarget>0?`<div class="small muted" style="margin-top:8px">باقي ${fitInt(Math.max(0,kcalTarget-kcal))} سعرة</div>`:""}
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h3>تمرين النهارده</h3><p class="muted small">${WD[new Date().getDay()]}</p></div></div>
+        ${todayWorkout ? `<div class="fit-row"><div class="grow"><div class="ttl">${esc(todayWorkout.title || (todayWorkout.kind==="rest"?"يوم راحة":"تمرين"))}</div><div class="sub">${todayWorkout.kind==="rest"?"راحة":todayWorkout.kind==="recovery"?"استشفاء نشط":`${todayWorkout.exCount||0} تمرين`}</div></div>${sess.length?`<span class="fit-status completed">خلصتيه ✓</span>`:(todayWorkout.kind==="workout"?`<button class="btn btn-primary btn-sm" data-fit="start-day" data-day="${todayWorkout.id}">ابدئي</button>`:"")}</div>` : `<p class="muted small">مفيش تمرين متجدول النهارده. اعملي خطة تمارين من تاب «التمارين».</p>`}
+        <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:var(--s3)">
+          <button class="btn btn-secondary btn-sm" data-fit="log-water">💧 مياه</button>
+          <button class="btn btn-secondary btn-sm" data-fit="log-food-quick">🍽️ أكل</button>
+          <button class="btn btn-secondary btn-sm" data-fit="log-weight">⚖️ وزن</button>
+        </div>
+      </div>
+    </div>
+    <div class="grid grid-3" style="gap:var(--s3);margin-top:var(--s4)">
+      <div class="kpi"><div class="lbl">💧 مياه النهارده</div><div class="val">${fitInt(ml)}<span style="font-size:13px"> مل</span></div><div class="sub">الهدف ${fitInt(goalMl)} مل</div></div>
+      <div class="kpi"><div class="lbl">⚖️ وزنك الحالي</div><div class="val">${wl[0]?fitInt(wl[0].weight_kg):"—"}<span style="font-size:13px"> كجم</span></div><div class="sub">${wl[0]?("آخر تسجيل "+new Date(wl[0].day).toLocaleDateString("ar-EG",{day:"numeric",month:"short"})):"سجّلي وزنك"}</div></div>
+      <div class="kpi"><div class="lbl">🏋️ تمرين النهارده</div><div class="val">${sess.length?"تم ✓":"لسه"}</div><div class="sub">${sess.length?"أحسنتِ!":"يلّا نبدأ"}</div></div>
+    </div>`);
+}
+async function fitDayForWeekday(planId, jsWeekday){
+  const days = await fitGet("fit_workout_days", `plan_id=eq.${enc(planId)}&weekday=eq.${jsWeekday}&select=*&limit=1`);
+  const d = days[0]; if (!d) return null;
+  if (d.kind === "workout"){ const ex = await fitGet("fit_workout_exercises", `workout_day_id=eq.${enc(d.id)}&select=id`); d.exCount = ex.length; }
+  return d;
+}
+
+// ---------------- WORKOUTS ----------------
+let fitWTab = "plans";
+async function renderFitWorkouts(){
+  setHTML("fitWorkouts", `
+    <div class="seg" style="margin-bottom:var(--s4)" id="fitWSeg">
+      <button type="button" class="${fitWTab==='plans'?'active':''}" data-fit="wtab" data-t="plans">الخطط</button>
+      <button type="button" class="${fitWTab==='library'?'active':''}" data-fit="wtab" data-t="library">مكتبة التمارين</button>
+      <button type="button" class="${fitWTab==='history'?'active':''}" data-fit="wtab" data-t="history">السجل</button>
+    </div>
+    <div id="fitWBody"><div class="card"><div class="skel"></div></div></div>`);
+  if (fitWTab === "plans") return renderWPlans();
+  if (fitWTab === "library") return renderWLibrary();
+  return renderWHistory();
+}
+async function renderWPlans(){
+  const plans = await fitGet("fit_workout_plans", `select=*&order=created_at.desc`);
+  setHTML("fitWBody", `
+    <div class="card"><div class="row"><div class="grow"><h3 style="margin:0">خطط التمارين</h3><p class="muted small">اعملي خطة أسبوعية ونظّمي أيامها.</p></div><button class="btn btn-primary btn-sm" data-fit="wplan-new">${I.plus}خطة جديدة</button></div></div>
+    ${plans.length ? plans.map(p => `
+      <div class="card" style="margin-top:var(--s3)"><div class="row" style="align-items:flex-start">
+        <div class="grow"><div class="row" style="gap:8px"><b>${esc(p.name)}</b><span class="fit-status ${p.status}">${fitStatusName(p.status)}</span></div>
+          <div class="muted small" style="margin-top:3px">${esc(p.goal||"")}${p.level?" · "+esc(p.level):""}${p.days_per_week?` · ${p.days_per_week} أيام/أسبوع`:""}</div></div>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:var(--s3)">
+        <button class="btn btn-secondary btn-sm" data-fit="wplan-days" data-id="${p.id}">الجدول الأسبوعي</button>
+        <button class="btn btn-secondary btn-sm" data-fit="wplan-edit" data-id="${p.id}">تعديل</button>
+        <button class="btn btn-secondary btn-sm" data-fit="wplan-dup" data-id="${p.id}">نسخة</button>
+        ${p.status!=="active"?`<button class="btn btn-secondary btn-sm" data-fit="wplan-activate" data-id="${p.id}">تفعيل</button>`:""}
+        ${p.status!=="archived"?`<button class="btn btn-secondary btn-sm" data-fit="wplan-archive" data-id="${p.id}">أرشفة</button>`:""}
+        <button class="btn btn-danger btn-sm" data-fit="wplan-del" data-id="${p.id}" data-name="${esc(p.name)}">حذف</button>
+      </div></div>`).join("") : `<div class="card" style="margin-top:var(--s3)"><p class="muted">لسه مفيش خطط تمارين. اعملي أول خطة فوق.</p></div>`}`);
+}
+function fitStatusName(s){ return {draft:"مسودة",active:"شغّالة",completed:"مكتملة",archived:"أرشيف"}[s] || s; }
+
+function wplanModal(p){
+  openModal(`<h3>${p?"تعديل الخطة":"خطة تمارين جديدة"}</h3>
+    <form id="wpForm" style="margin-top:var(--s3)">
+      <label class="field"><span>اسم الخطة</span><input class="input" id="wpName" maxlength="80" value="${p?esc(p.name):""}" required></label>
+      <label class="field" style="margin-top:var(--s2)"><span>الهدف</span><input class="input" id="wpGoal" maxlength="80" value="${p?esc(p.goal||""):""}" placeholder="مثال: بناء عضل / إنقاص وزن"></label>
+      <div class="grid grid-2" style="gap:var(--s2);margin-top:var(--s2)">
+        <label class="field"><span>المستوى</span><select class="input" id="wpLevel"><option value="">—</option><option>مبتدئ</option><option>متوسط</option><option>متقدم</option></select></label>
+        <label class="field"><span>أيام في الأسبوع</span><input class="input" id="wpDays" type="number" min="1" max="7" value="${p?.days_per_week||3}"></label>
+      </div>
+      <label class="field" style="margin-top:var(--s2)"><span>ملاحظات</span><textarea class="input" id="wpNotes" rows="2" maxlength="500">${p?esc(p.notes||""):""}</textarea></label>
+      <div class="modal-actions"><button class="btn btn-primary" id="wpSave" type="submit">حفظ</button><button class="btn btn-secondary" type="button" data-fitclose>إلغاء</button></div>
+    </form>`);
+  if (p && p.level) $("wpLevel").value = p.level;
+  $("wpForm").onsubmit = (e) => { e.preventDefault(); withBusy($("wpSave"), async () => {
+    const body = { name: $("wpName").value.trim(), goal: $("wpGoal").value.trim()||null, level: $("wpLevel").value||null, days_per_week: Number($("wpDays").value)||null, notes: $("wpNotes").value.trim()||null };
+    if (!body.name) return;
+    const ok = p ? await fitPatch("fit_workout_plans", p.id, body) : !!await fitInsert("fit_workout_plans", {...body, status:"draft"});
+    if (ok){ toast("اتحفظت ✓","ok"); closeModal(); renderWPlans(); } else toast("تعذّر الحفظ","bad");
+  }); };
+}
+async function wplanDays(planId){
+  const [plan, days, lib] = await Promise.all([
+    fitRow("fit_workout_plans", `id=eq.${enc(planId)}&select=*`),
+    fitGet("fit_workout_days", `plan_id=eq.${enc(planId)}&select=*&order=weekday.asc`),
+    fitGet("fit_exercises", `select=id,name&order=name.asc`),
+  ]);
+  fitS.lib = lib;
+  const byDay = {}; days.forEach(d => byDay[d.weekday] = d);
+  const exByDay = {};
+  await Promise.all(days.filter(d=>d.kind==="workout").map(async d => { exByDay[d.id] = await fitGet("fit_workout_exercises", `workout_day_id=eq.${enc(d.id)}&select=*&order=sort.asc`); }));
+  const kinds = [["workout","تمرين"],["rest","راحة"],["recovery","استشفاء"],["custom","نشاط"]];
+  openModal(`<h3>الجدول الأسبوعي — ${esc(plan?.name||"")}</h3>
+    <div style="max-height:70vh;overflow:auto;margin-top:var(--s3)">
+    ${WD.map((name,wd) => { const d = byDay[wd]; const kind = d?.kind||"rest"; return `
+      <div class="card" style="margin-bottom:var(--s2);padding:var(--s3)">
+        <div class="row" style="align-items:center;gap:8px"><b style="min-width:52px">${name}</b>
+          <select class="input" data-fit="day-kind" data-wd="${wd}" data-id="${d?.id||""}" style="width:auto;flex:1">
+            ${kinds.map(k=>`<option value="${k[0]}" ${kind===k[0]?"selected":""}>${k[1]}</option>`).join("")}
+          </select>
+        </div>
+        ${kind==="workout" && d ? `<div style="margin-top:8px">
+          ${(exByDay[d.id]||[]).map(x=>`<div class="fit-row" style="padding:5px 0"><div class="grow"><div class="ttl" style="font-size:13.5px">${esc(x.name_cache)}</div><div class="sub">${x.sets||"-"}×${x.reps||"-"}${x.weight?` · ${fitInt(x.weight)}كجم`:""}${x.rest_sec?` · راحة ${x.rest_sec}ث`:""}</div></div><button class="btn btn-danger btn-sm" data-fit="dex-del" data-id="${x.id}" data-day="${d.id}">حذف</button></div>`).join("") || `<p class="muted small">مفيش تمارين في اليوم ده.</p>`}
+          <button class="btn btn-secondary btn-sm" style="margin-top:8px" data-fit="dex-add" data-day="${d.id}">${I.plus}ضيفي تمرين</button>
+        </div>` : ""}
+      </div>`; }).join("")}
+    </div>
+    <div class="modal-actions"><button class="btn btn-primary" type="button" data-fitclose>تمام</button></div>`);
+}
+function dexAddModal(dayId){
+  const lib = fitS.lib || [];
+  openModal(`<h3>ضيفي تمرين لليوم</h3>
+    <form id="dexForm" style="margin-top:var(--s3)">
+      <label class="field"><span>التمرين</span>
+        <select class="input" id="dexPick"><option value="">— اكتبي اسم جديد —</option>${lib.map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join("")}</select></label>
+      <input class="input" id="dexName" maxlength="80" placeholder="أو اكتبي اسم التمرين" style="margin-top:var(--s2)">
+      <div class="grid grid-3" style="gap:var(--s2);margin-top:var(--s2)">
+        <label class="field"><span>مجموعات</span><input class="input" id="dexSets" type="number" min="0" max="20" value="3"></label>
+        <label class="field"><span>عدّات</span><input class="input" id="dexReps" type="number" min="0" max="200" value="10"></label>
+        <label class="field"><span>وزن (كجم)</span><input class="input" id="dexWeight" type="number" min="0" step="0.5"></label>
+      </div>
+      <label class="field" style="margin-top:var(--s2)"><span>راحة (ثانية)</span><input class="input" id="dexRest" type="number" min="0" max="900" value="60"></label>
+      <div class="modal-actions"><button class="btn btn-primary" id="dexSave" type="submit">إضافة</button><button class="btn btn-secondary" type="button" data-fitclose>إلغاء</button></div>
+    </form>`);
+  $("dexPick").onchange = () => { if ($("dexPick").value) $("dexName").value = $("dexPick").value; };
+  $("dexForm").onsubmit = (e) => { e.preventDefault(); withBusy($("dexSave"), async () => {
+    const name = ($("dexName").value || $("dexPick").value).trim(); if (!name) return toast("اكتبي اسم التمرين","bad");
+    const ok = await fitInsert("fit_workout_exercises", { workout_day_id: dayId, name_cache: name, sets:Number($("dexSets").value)||null, reps:Number($("dexReps").value)||null, weight:fitNum($("dexWeight").value)||null, rest_sec:Number($("dexRest").value)||null, sort: Date.now()%100000 });
+    if (ok){ toast("اتضاف ✓","ok"); closeModal(); wplanDays(await currentPlanId(dayId)); } else toast("تعذّر","bad");
+  }); };
+}
+async function currentPlanId(dayId){ const d = await fitRow("fit_workout_days", `id=eq.${enc(dayId)}&select=plan_id`); return d?.plan_id; }
+
+async function renderWLibrary(){
+  const lib = await fitGet("fit_exercises", `select=*&order=name.asc`);
+  setHTML("fitWBody", `
+    <div class="card"><div class="row"><div class="grow"><h3 style="margin:0">مكتبة التمارين</h3><p class="muted small">تمارينك الخاصة — بتستخدميها في الخطط.</p></div><button class="btn btn-primary btn-sm" data-fit="lib-new">${I.plus}تمرين</button></div></div>
+    ${lib.length ? `<div class="card" style="margin-top:var(--s3)">${lib.map(x=>`<div class="fit-row"><div class="grow"><div class="ttl">${esc(x.name)}</div><div class="sub">${[x.muscle,x.equipment,x.difficulty].filter(Boolean).map(esc).join(" · ")||"—"}</div></div><button class="btn btn-secondary btn-sm" data-fit="lib-edit" data-id="${x.id}">تعديل</button><button class="btn btn-danger btn-sm" data-fit="lib-del" data-id="${x.id}" data-name="${esc(x.name)}">حذف</button></div>`).join("")}</div>` : `<div class="card" style="margin-top:var(--s3)"><p class="muted">لسه مفيش تمارين في المكتبة. ضيفي تمرينك الأول.</p></div>`}`);
+}
+function libModal(x){
+  openModal(`<h3>${x?"تعديل تمرين":"تمرين جديد"}</h3>
+    <form id="libForm" style="margin-top:var(--s3)">
+      <label class="field"><span>الاسم</span><input class="input" id="lbName" maxlength="80" value="${x?esc(x.name):""}" required></label>
+      <div class="grid grid-2" style="gap:var(--s2);margin-top:var(--s2)">
+        <label class="field"><span>العضلة</span><input class="input" id="lbMuscle" maxlength="40" value="${x?esc(x.muscle||""):""}" placeholder="صدر / ضهر …"></label>
+        <label class="field"><span>العدّة</span><input class="input" id="lbEquip" maxlength="40" value="${x?esc(x.equipment||""):""}" placeholder="دمبل / بار …"></label>
+      </div>
+      <div class="grid grid-2" style="gap:var(--s2);margin-top:var(--s2)">
+        <label class="field"><span>الصعوبة</span><select class="input" id="lbDiff"><option value="">—</option><option>سهل</option><option>متوسط</option><option>صعب</option></select></label>
+        <label class="field"><span>الفئة</span><input class="input" id="lbCat" maxlength="40" value="${x?esc(x.category||""):""}" placeholder="قوة / كارديو …"></label>
+      </div>
+      <label class="field" style="margin-top:var(--s2)"><span>طريقة الأداء</span><textarea class="input" id="lbInstr" rows="2" maxlength="800">${x?esc(x.instructions||""):""}</textarea></label>
+      <div class="modal-actions"><button class="btn btn-primary" id="lbSave" type="submit">حفظ</button><button class="btn btn-secondary" type="button" data-fitclose>إلغاء</button></div>
+    </form>`);
+  if (x?.difficulty) $("lbDiff").value = x.difficulty;
+  $("libForm").onsubmit = (e) => { e.preventDefault(); withBusy($("lbSave"), async () => {
+    const body = { name:$("lbName").value.trim(), muscle:$("lbMuscle").value.trim()||null, equipment:$("lbEquip").value.trim()||null, difficulty:$("lbDiff").value||null, category:$("lbCat").value.trim()||null, instructions:$("lbInstr").value.trim()||null };
+    if (!body.name) return;
+    const ok = x ? await fitPatch("fit_exercises", x.id, body) : !!await fitInsert("fit_exercises", body);
+    if (ok){ toast("اتحفظ ✓","ok"); closeModal(); renderWLibrary(); } else toast("تعذّر","bad");
+  }); };
+}
+async function renderWHistory(){
+  const sess = await fitGet("fit_workout_sessions", `select=*&order=day.desc&limit=60`);
+  setHTML("fitWBody", sess.length ? `<div class="card">${sess.map(s=>`<div class="fit-row"><div class="grow"><div class="ttl">${new Date(s.day).toLocaleDateString("ar-EG",{weekday:"long",day:"numeric",month:"long"})}</div><div class="sub">${s.duration_sec?`${Math.round(s.duration_sec/60)} دقيقة`:""}${s.notes?" · "+esc(s.notes):""}</div></div><button class="btn btn-secondary btn-sm" data-fit="sess-view" data-id="${s.id}">تفاصيل</button></div>`).join("")}</div>` : `<div class="card"><p class="muted">لسه مفيش تمارين متسجّلة. ابدئي تمرين من تاب «الرئيسية» أو من خطتك.</p></div>`);
+}
+async function startWorkout(dayId){
+  // Create a session from a planned day and open the tracker.
+  const day = await fitRow("fit_workout_days", `id=eq.${enc(dayId)}&select=*`);
+  const planned = await fitGet("fit_workout_exercises", `workout_day_id=eq.${enc(dayId)}&select=*&order=sort.asc`);
+  const sess = await fitInsert("fit_workout_sessions", { plan_id: day?.plan_id||null, workout_day_id: dayId, day: dayStr(0), started_at: new Date().toISOString() });
+  if (!sess) return toast("تعذّر بدء التمرين","bad");
+  // Pre-create planned sets (one row per set) so actuals never touch the plan.
+  const sets = [];
+  planned.forEach(ex => { const n = ex.sets||1; for (let i=0;i<n;i++) sets.push({ session_id: sess.id, exercise_name: ex.name_cache, set_index:i+1, planned_reps:ex.reps||null, planned_weight:ex.weight||null }); });
+  for (const s of sets) await fitInsert("fit_session_sets", s);
+  openTracker(sess.id);
+}
+async function openTracker(sessionId){
+  const sets = await fitGet("fit_session_sets", `session_id=eq.${enc(sessionId)}&select=*&order=set_index.asc`);
+  const groups = {}; sets.forEach(s => (groups[s.exercise_name] ??= []).push(s));
+  const started = fitTrackStart[sessionId] ||= Date.now();
+  openModal(`<h3>التمرين دلوقتي</h3>
+    <div class="row" style="align-items:center;margin-top:4px"><span class="fit-timer" id="trkClock">00:00</span><span class="grow"></span><span class="muted small" id="trkRest"></span></div>
+    <div style="max-height:60vh;overflow:auto;margin-top:var(--s3)">
+    ${Object.keys(groups).length ? Object.entries(groups).map(([name,arr])=>`<div class="card" style="padding:var(--s3);margin-bottom:var(--s2)"><b>${esc(name)}</b>
+      <div class="fit-set" style="color:var(--muted);font-size:11px"><span>#</span><span>عدّات</span><span>وزن</span><span>تم</span></div>
+      ${arr.map(s=>`<div class="fit-set"><span>${s.set_index}</span>
+        <input class="input" type="number" min="0" value="${s.actual_reps??s.planned_reps??""}" data-fit="set-reps" data-id="${s.id}">
+        <input class="input" type="number" min="0" step="0.5" value="${s.actual_weight??s.planned_weight??""}" data-fit="set-wt" data-id="${s.id}">
+        <input type="checkbox" ${s.done?"checked":""} data-fit="set-done" data-id="${s.id}" style="width:20px;height:20px"></div>`).join("")}
+      </div>`).join("") : `<p class="muted">مفيش تمارين في اليوم ده — ضيفي تمارين للخطة الأول.</p>`}
+    </div>
+    <div class="modal-actions"><button class="btn btn-primary" id="trkFinish" type="button">إنهاء وحفظ</button><button class="btn btn-secondary" type="button" data-fitclose>إقفال</button></div>`);
+  if (fitClockTimer) clearInterval(fitClockTimer);
+  const tick = () => { const s = Math.floor((Date.now()-started)/1000); $("trkClock") && ($("trkClock").textContent = `${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`); };
+  tick(); fitClockTimer = setInterval(tick, 1000);
+  $("trkFinish").onclick = () => withBusy($("trkFinish"), async () => {
+    await fitPatch("fit_workout_sessions", sessionId, { finished_at:new Date().toISOString(), duration_sec: Math.floor((Date.now()-started)/1000) });
+    clearInterval(fitClockTimer); delete fitTrackStart[sessionId];
+    toast("اتسجّل التمرين ✓","ok"); closeModal(); if (fitTab==="dash") renderFitDash(); else renderFitWorkouts();
+  });
+}
+const fitTrackStart = {}; let fitClockTimer = null, fitRestTimer = null;
+
+// ---------------- NUTRITION ----------------
+let fitNTab = "today";
+async function renderFitNutrition(){
+  setHTML("fitNutrition", `
+    <div class="seg" style="margin-bottom:var(--s4)">
+      <button type="button" class="${fitNTab==='today'?'active':''}" data-fit="ntab" data-t="today">النهارده</button>
+      <button type="button" class="${fitNTab==='foods'?'active':''}" data-fit="ntab" data-t="foods">مكتبة الأكل</button>
+      <button type="button" class="${fitNTab==='meals'?'active':''}" data-fit="ntab" data-t="meals">وجباتي</button>
+      <button type="button" class="${fitNTab==='plan'?'active':''}" data-fit="ntab" data-t="plan">الأهداف</button>
+    </div>
+    <div id="fitNBody"><div class="card"><div class="skel"></div></div></div>`);
+  if (fitNTab==="today") return renderNToday();
+  if (fitNTab==="foods") return renderNFoods();
+  if (fitNTab==="meals") return renderNMeals();
+  return renderNPlan();
+}
+async function renderNToday(){
+  const today = dayStr(0);
+  const [logs, water] = await Promise.all([
+    fitGet("fit_food_logs", `day=eq.${today}&select=*&order=logged_at.asc`),
+    fitGet("fit_water_logs", `day=eq.${today}&select=*&order=logged_at.asc`),
+  ]);
+  const tot = logs.reduce((a,r)=>({k:a.k+fitNum(r.kcal),p:a.p+fitNum(r.protein_g),c:a.c+fitNum(r.carbs_g),f:a.f+fitNum(r.fat_g)}),{k:0,p:0,c:0,f:0});
+  const ml = water.reduce((s,r)=>s+(r.ml||0),0), goalMl = fitS.settings?.water_goal_ml||2000;
+  const kcalT = fitNum(fitS.nplan?.kcal_target);
+  const byCat = {}; logs.forEach(l => (byCat[l.meal_category] ??= []).push(l));
+  setHTML("fitNBody", `
+    <div class="grid grid-3" style="gap:var(--s3)">
+      <div class="kpi"><div class="lbl">سعرات</div><div class="val">${fitInt(tot.k)}</div><div class="sub">${kcalT>0?`الهدف ${fitInt(kcalT)} · باقي ${fitInt(Math.max(0,kcalT-tot.k))}`:"مفيش هدف"}</div></div>
+      <div class="kpi"><div class="lbl">بروتين / كارب / دهون</div><div class="val" style="font-size:18px">${fitInt(tot.p)} / ${fitInt(tot.c)} / ${fitInt(tot.f)}</div><div class="sub">جرام</div></div>
+      <div class="kpi"><div class="lbl">💧 مياه</div><div class="val">${fitInt(ml)}<span style="font-size:13px"> مل</span></div><div class="sub">الهدف ${fitInt(goalMl)} مل</div></div>
+    </div>
+    <div class="card" style="margin-top:var(--s4)"><div class="row"><div class="grow"><h3 style="margin:0">💧 المياه</h3></div>
+      <button class="btn btn-secondary btn-sm" data-fit="water-add" data-ml="250">+250</button>
+      <button class="btn btn-secondary btn-sm" data-fit="water-add" data-ml="500">+500</button>
+      <button class="btn btn-secondary btn-sm" data-fit="water-custom">مقدار</button></div>
+      ${water.length?`<div style="margin-top:var(--s2)">${water.map(w=>`<div class="fit-row" style="padding:5px 0"><div class="grow small">${fitInt(w.ml)} مل · ${fmtTime(w.logged_at)}</div><button class="btn btn-danger btn-sm" data-fit="water-del" data-id="${w.id}">×</button></div>`).join("")}</div>`:""}
+    </div>
+    <div class="card" style="margin-top:var(--s4)"><div class="row"><div class="grow"><h3 style="margin:0">أكل النهارده</h3></div><button class="btn btn-primary btn-sm" data-fit="food-log">${I.plus}سجّلي أكل</button></div>
+      ${logs.length ? MEALCATS.filter(c=>byCat[c[0]]).map(c=>`<div style="margin-top:var(--s3)"><div class="muted small" style="font-weight:600">${c[1]}</div>${byCat[c[0]].map(l=>`<div class="fit-row" style="padding:5px 0"><div class="grow"><div class="ttl" style="font-size:13.5px">${esc(l.name)}</div><div class="sub">${fitInt(l.qty)} ${esc(l.unit)} · ${fitInt(l.kcal)} سعرة</div></div><button class="btn btn-danger btn-sm" data-fit="food-del" data-id="${l.id}">حذف</button></div>`).join("")}</div>`).join("") : `<p class="muted" style="margin-top:var(--s2)">لسه مسجّلتيش أكل النهارده.</p>`}
+    </div>`);
+}
+async function renderNFoods(){
+  const foods = await fitGet("fit_foods", `select=*&order=name.asc`);
+  fitS.foods = foods;
+  setHTML("fitNBody", `
+    <div class="card"><div class="row"><div class="grow"><h3 style="margin:0">مكتبة الأكل</h3><p class="muted small">القيم لكل حصة — بنحسب الكمية تلقائي.</p></div><button class="btn btn-primary btn-sm" data-fit="food-new">${I.plus}أكل</button></div>
+      <input class="input" id="foodSearch" placeholder="ابحثي…" style="margin-top:var(--s2)"></div>
+    <div class="card" style="margin-top:var(--s3)" id="foodListCard">${foods.length?foods.map(f=>foodRow(f)).join(""):`<p class="muted">لسه مفيش أكل. ضيفي أول صنف.</p>`}</div>`);
+  const sb = $("foodSearch"); if (sb) sb.oninput = () => { const q = sb.value.trim().toLowerCase(); setHTML("foodListCard", (foods.filter(f=>f.name.toLowerCase().includes(q)).map(f=>foodRow(f)).join("")) || `<p class="muted">مفيش نتيجة.</p>`); };
+}
+const foodRow = (f) => `<div class="fit-row"><div class="grow"><div class="ttl">${esc(f.name)}</div><div class="sub">${fitInt(f.serving_size)} ${esc(f.unit)} · ${fitInt(f.kcal)} سعرة · ب${fitInt(f.protein_g)}/ك${fitInt(f.carbs_g)}/د${fitInt(f.fat_g)}</div></div><button class="btn btn-secondary btn-sm" data-fit="food-edit" data-id="${f.id}">تعديل</button><button class="btn btn-danger btn-sm" data-fit="food-del2" data-id="${f.id}" data-name="${esc(f.name)}">حذف</button></div>`;
+function foodModal(f){
+  openModal(`<h3>${f?"تعديل صنف":"صنف أكل جديد"}</h3>
+    <form id="fdForm" style="margin-top:var(--s3)">
+      <label class="field"><span>الاسم</span><input class="input" id="fdName" maxlength="80" value="${f?esc(f.name):""}" required></label>
+      <div class="grid grid-2" style="gap:var(--s2);margin-top:var(--s2)">
+        <label class="field"><span>حجم الحصة</span><input class="input" id="fdServ" type="number" min="1" step="1" value="${f?.serving_size||100}"></label>
+        <label class="field"><span>الوحدة</span><select class="input" id="fdUnit"><option value="g">جرام</option><option value="ml">مل</option><option value="piece">قطعة</option><option value="cup">كوب</option></select></label>
+      </div>
+      <div class="grid grid-2" style="gap:var(--s2);margin-top:var(--s2)">
+        <label class="field"><span>سعرات</span><input class="input" id="fdKcal" type="number" min="0" step="0.1" value="${f?.kcal||0}"></label>
+        <label class="field"><span>بروتين (جم)</span><input class="input" id="fdProt" type="number" min="0" step="0.1" value="${f?.protein_g||0}"></label>
+        <label class="field"><span>كارب (جم)</span><input class="input" id="fdCarb" type="number" min="0" step="0.1" value="${f?.carbs_g||0}"></label>
+        <label class="field"><span>دهون (جم)</span><input class="input" id="fdFat" type="number" min="0" step="0.1" value="${f?.fat_g||0}"></label>
+      </div>
+      <div class="modal-actions"><button class="btn btn-primary" id="fdSave" type="submit">حفظ</button><button class="btn btn-secondary" type="button" data-fitclose>إلغاء</button></div>
+    </form>`);
+  if (f?.unit) $("fdUnit").value = f.unit;
+  $("fdForm").onsubmit = (e) => { e.preventDefault(); withBusy($("fdSave"), async () => {
+    const body = { name:$("fdName").value.trim(), serving_size:fitNum($("fdServ").value)||100, unit:$("fdUnit").value, kcal:fitNum($("fdKcal").value), protein_g:fitNum($("fdProt").value), carbs_g:fitNum($("fdCarb").value), fat_g:fitNum($("fdFat").value) };
+    if (!body.name) return;
+    const ok = f ? await fitPatch("fit_foods", f.id, body) : !!await fitInsert("fit_foods", body);
+    if (ok){ toast("اتحفظ ✓","ok"); closeModal(); renderNFoods(); } else toast("تعذّر","bad");
+  }); };
+}
+async function foodLogModal(){
+  if (!fitS.foods.length) fitS.foods = await fitGet("fit_foods", `select=*&order=name.asc`);
+  const foods = fitS.foods;
+  openModal(`<h3>سجّلي أكل</h3>
+    <form id="flForm" style="margin-top:var(--s3)">
+      <label class="field"><span>الوجبة</span><select class="input" id="flCat">${MEALCATS.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join("")}</select></label>
+      <label class="field" style="margin-top:var(--s2)"><span>من مكتبتك</span><select class="input" id="flFood"><option value="">— اكتبي يدوي —</option>${foods.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join("")}</select></label>
+      <div class="grid grid-2" style="gap:var(--s2);margin-top:var(--s2)">
+        <label class="field"><span>الكمية</span><input class="input" id="flQty" type="number" min="0" step="1" value="100"></label>
+        <label class="field"><span>الوحدة</span><input class="input" id="flUnit" value="g"></label>
+      </div>
+      <input class="input" id="flName" maxlength="80" placeholder="اسم الأكل (لو يدوي)" style="margin-top:var(--s2)">
+      <div class="grid grid-2" style="gap:var(--s2);margin-top:var(--s2)">
+        <label class="field"><span>سعرات</span><input class="input" id="flKcal" type="number" min="0" step="0.1" value="0"></label>
+        <label class="field"><span>بروتين</span><input class="input" id="flProt" type="number" min="0" step="0.1" value="0"></label>
+        <label class="field"><span>كارب</span><input class="input" id="flCarb" type="number" min="0" step="0.1" value="0"></label>
+        <label class="field"><span>دهون</span><input class="input" id="flFat" type="number" min="0" step="0.1" value="0"></label>
+      </div>
+      <p class="muted small" id="flHint" style="margin-top:6px"></p>
+      <div class="modal-actions"><button class="btn btn-primary" id="flSave" type="submit">سجّلي</button><button class="btn btn-secondary" type="button" data-fitclose>إلغاء</button></div>
+    </form>`);
+  const recalc = () => {
+    const f = foods.find(x => x.id === $("flFood").value); if (!f) return;
+    const ratio = fitNum($("flQty").value) / (f.serving_size || 100);
+    $("flName").value = f.name; $("flUnit").value = f.unit;
+    $("flKcal").value = +(f.kcal*ratio).toFixed(1); $("flProt").value = +(f.protein_g*ratio).toFixed(1);
+    $("flCarb").value = +(f.carbs_g*ratio).toFixed(1); $("flFat").value = +(f.fat_g*ratio).toFixed(1);
+    $("flHint").textContent = `محسوبة تلقائي من ${fitInt(f.serving_size)} ${f.unit} = ${fitInt(f.kcal)} سعرة`;
+  };
+  $("flFood").onchange = recalc; $("flQty").oninput = () => { if ($("flFood").value) recalc(); };
+  $("flForm").onsubmit = (e) => { e.preventDefault(); withBusy($("flSave"), async () => {
+    const name = $("flName").value.trim(); if (!name) return toast("اكتبي اسم الأكل","bad");
+    const ok = await fitInsert("fit_food_logs", { day:dayStr(0), meal_category:$("flCat").value, food_id:$("flFood").value||null, name, qty:fitNum($("flQty").value)||1, unit:$("flUnit").value||"g", kcal:fitNum($("flKcal").value), protein_g:fitNum($("flProt").value), carbs_g:fitNum($("flCarb").value), fat_g:fitNum($("flFat").value) });
+    if (ok){ toast("اتسجّل ✓","ok"); closeModal(); fitTab==="dash"?renderFitDash():renderNToday(); } else toast("تعذّر","bad");
+  }); };
+}
+async function renderNMeals(){
+  const meals = await fitGet("fit_meals", `select=*&order=created_at.desc`);
+  const items = {};
+  await Promise.all(meals.map(async m => { items[m.id] = await fitGet("fit_meal_items", `meal_id=eq.${enc(m.id)}&select=*&order=sort.asc`); }));
+  setHTML("fitNBody", `
+    <div class="card"><div class="row"><div class="grow"><h3 style="margin:0">وجباتي الجاهزة</h3><p class="muted small">ركّبي وجبة من أصناف، والسعرات بتتحسب لوحدها.</p></div><button class="btn btn-primary btn-sm" data-fit="meal-new">${I.plus}وجبة</button></div></div>
+    ${meals.length?meals.map(m=>{ const it = items[m.id]||[]; const k = it.reduce((s,x)=>s+fitNum(x.kcal),0); return `<div class="card" style="margin-top:var(--s3)"><div class="row"><div class="grow"><b>${esc(m.name)}</b> <span class="muted small">· ${mealCatName(m.category)} · ${fitInt(k)} سعرة</span></div><button class="btn btn-secondary btn-sm" data-fit="meal-items" data-id="${m.id}" data-name="${esc(m.name)}">الأصناف</button><button class="btn btn-danger btn-sm" data-fit="meal-del" data-id="${m.id}" data-name="${esc(m.name)}">حذف</button></div>${it.length?`<div class="muted small" style="margin-top:6px">${it.map(x=>esc(x.name_cache)+" ("+fitInt(x.qty)+")").join("، ")}</div>`:""}</div>`;}).join(""):`<div class="card" style="margin-top:var(--s3)"><p class="muted">لسه مفيش وجبات.</p></div>`}`);
+}
+function mealModal(){
+  openModal(`<h3>وجبة جديدة</h3><form id="mlForm" style="margin-top:var(--s3)">
+    <label class="field"><span>اسم الوجبة</span><input class="input" id="mlName" maxlength="80" required></label>
+    <label class="field" style="margin-top:var(--s2)"><span>النوع</span><select class="input" id="mlCat">${MEALCATS.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join("")}</select></label>
+    <div class="modal-actions"><button class="btn btn-primary" id="mlSave" type="submit">حفظ</button><button class="btn btn-secondary" type="button" data-fitclose>إلغاء</button></div></form>`);
+  $("mlForm").onsubmit = (e)=>{ e.preventDefault(); withBusy($("mlSave"), async ()=>{ const name=$("mlName").value.trim(); if(!name)return; const ok=await fitInsert("fit_meals",{name,category:$("mlCat").value}); if(ok){toast("اتحفظت ✓","ok");closeModal();renderNMeals();}else toast("تعذّر","bad"); }); };
+}
+async function mealItemsModal(mealId, mealName){
+  if (!fitS.foods.length) fitS.foods = await fitGet("fit_foods", `select=*&order=name.asc`);
+  const items = await fitGet("fit_meal_items", `meal_id=eq.${enc(mealId)}&select=*&order=sort.asc`);
+  const tot = items.reduce((a,x)=>({k:a.k+fitNum(x.kcal),p:a.p+fitNum(x.protein_g),c:a.c+fitNum(x.carbs_g),f:a.f+fitNum(x.fat_g)}),{k:0,p:0,c:0,f:0});
+  openModal(`<h3>${esc(mealName)}</h3>
+    <div class="muted small">الإجمالي: ${fitInt(tot.k)} سعرة · ب${fitInt(tot.p)}/ك${fitInt(tot.c)}/د${fitInt(tot.f)}</div>
+    <div style="max-height:40vh;overflow:auto;margin-top:var(--s2)">${items.map(x=>`<div class="fit-row" style="padding:5px 0"><div class="grow"><div class="ttl" style="font-size:13.5px">${esc(x.name_cache)}</div><div class="sub">${fitInt(x.qty)} ${esc(x.unit)} · ${fitInt(x.kcal)} سعرة</div></div><button class="btn btn-danger btn-sm" data-fit="mi-del" data-id="${x.id}" data-meal="${mealId}" data-name="${esc(mealName)}">×</button></div>`).join("")||`<p class="muted small">مفيش أصناف.</p>`}</div>
+    <form id="miForm" style="margin-top:var(--s2)">
+      <label class="field"><span>ضيفي صنف</span><select class="input" id="miFood"><option value="">اختاري…</option>${fitS.foods.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join("")}</select></label>
+      <label class="field" style="margin-top:var(--s2)"><span>الكمية</span><input class="input" id="miQty" type="number" min="0" value="100"></label>
+      <div class="modal-actions"><button class="btn btn-primary" id="miSave" type="submit">إضافة</button><button class="btn btn-secondary" type="button" data-fitclose>تمام</button></div>
+    </form>`);
+  $("miForm").onsubmit = (e)=>{ e.preventDefault(); withBusy($("miSave"), async ()=>{
+    const f = fitS.foods.find(x=>x.id===$("miFood").value); if(!f) return toast("اختاري صنف","bad");
+    const ratio = fitNum($("miQty").value)/(f.serving_size||100);
+    const ok = await fitInsert("fit_meal_items", { meal_id:mealId, food_id:f.id, name_cache:f.name, qty:fitNum($("miQty").value)||1, unit:f.unit, kcal:+(f.kcal*ratio).toFixed(1), protein_g:+(f.protein_g*ratio).toFixed(1), carbs_g:+(f.carbs_g*ratio).toFixed(1), fat_g:+(f.fat_g*ratio).toFixed(1), sort:Date.now()%100000 });
+    if(ok){ toast("اتضاف ✓","ok"); mealItemsModal(mealId, mealName); } else toast("تعذّر","bad");
+  }); };
+}
+async function renderNPlan(){
+  const p = fitS.nplan;
+  setHTML("fitNBody", `<div class="card"><div class="card-head"><div><h3>أهداف التغذية</h3><p class="muted small">الأهداف دي بتعدّليها إنتي — مش نصيحة طبية.</p></div></div>
+    <form id="npForm">
+      <label class="field"><span>اسم الخطة</span><input class="input" id="npName" maxlength="80" value="${p?esc(p.name):"خطة التغذية"}"></label>
+      <div class="grid grid-2" style="gap:var(--s2);margin-top:var(--s2)">
+        <label class="field"><span>سعرات يومية</span><input class="input" id="npK" type="number" min="0" value="${p?.kcal_target||""}"></label>
+        <label class="field"><span>بروتين (جم)</span><input class="input" id="npP" type="number" min="0" value="${p?.protein_g||""}"></label>
+        <label class="field"><span>كارب (جم)</span><input class="input" id="npC" type="number" min="0" value="${p?.carbs_g||""}"></label>
+        <label class="field"><span>دهون (جم)</span><input class="input" id="npF" type="number" min="0" value="${p?.fat_g||""}"></label>
+      </div>
+      <div class="row" style="margin-top:var(--s3)"><span class="grow"></span><button class="btn btn-primary" id="npSave" type="submit">حفظ الأهداف</button></div>
+    </form></div>`);
+  $("npForm").onsubmit = (e)=>{ e.preventDefault(); withBusy($("npSave"), async ()=>{
+    const body = { name:$("npName").value.trim()||"خطة التغذية", kcal_target:fitNum($("npK").value)||null, protein_g:fitNum($("npP").value)||null, carbs_g:fitNum($("npC").value)||null, fat_g:fitNum($("npF").value)||null, status:"active" };
+    const ok = p ? await fitPatch("fit_nutrition_plans", p.id, body) : !!(fitS.nplan = await fitInsert("fit_nutrition_plans", body));
+    if (ok){ toast("اتحفظت ✓","ok"); if(p) Object.assign(fitS.nplan||{},body); await loadFitBase(); } else toast("تعذّر","bad");
+  }); };
+}
+
+// ---------------- CALENDAR ----------------
+let fitCalMonth = null; // Date (first of month)
+async function renderFitCalendar(){
+  const base = fitCalMonth || (fitCalMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const y = base.getFullYear(), m = base.getMonth();
+  const first = new Date(y, m, 1), days = new Date(y, m+1, 0).getDate();
+  const from = `${y}-${String(m+1).padStart(2,"0")}-01`, to = `${y}-${String(m+1).padStart(2,"0")}-${String(days).padStart(2,"0")}`;
+  const [sess, food, water, weight] = await Promise.all([
+    fitGet("fit_workout_sessions", `day=gte.${from}&day=lte.${to}&select=day,finished_at`),
+    fitGet("fit_food_logs", `day=gte.${from}&day=lte.${to}&select=day`),
+    fitGet("fit_water_logs", `day=gte.${from}&day=lte.${to}&select=day`),
+    fitGet("fit_weight_logs", `day=gte.${from}&day=lte.${to}&select=day`),
+  ]);
+  const has = (arr) => { const s = new Set(); arr.forEach(r=>s.add(r.day)); return s; };
+  const sW = has(sess), sF = has(food), sMl = has(water), sWt = has(weight);
+  const today = dayStr(0);
+  const lead = first.getDay();
+  let cells = "";
+  for (let i=0;i<lead;i++) cells += `<div class="cell empty"></div>`;
+  for (let d=1; d<=days; d++){ const ds = `${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+    cells += `<div class="cell ${ds===today?"today":""}" data-fit="cal-day" data-day="${ds}"><div class="dn">${d}</div><div class="dots">${sW.has(ds)?'<span class="dot dot-w"></span>':""}${sF.has(ds)?'<span class="dot dot-f"></span>':""}${sMl.has(ds)?'<span class="dot dot-m"></span>':""}${sWt.has(ds)?'<span class="dot dot-x"></span>':""}</div></div>`; }
+  setHTML("fitCalendar", `
+    <div class="card"><div class="row" style="align-items:center">
+      <button class="btn btn-secondary btn-sm" data-fit="cal-prev">←</button>
+      <b class="grow" style="text-align:center">${base.toLocaleDateString("ar-EG",{month:"long",year:"numeric"})}</b>
+      <button class="btn btn-secondary btn-sm" data-fit="cal-next">→</button></div>
+      <div class="fit-cal" style="margin-top:var(--s3)">${WD.map(w=>`<div class="dow">${w.slice(0,3)}</div>`).join("")}${cells}</div>
+      <div class="row small muted" style="gap:var(--s3);margin-top:var(--s3);flex-wrap:wrap"><span><span class="dot dot-w"></span> تمرين</span><span><span class="dot dot-f"></span> أكل</span><span><span class="dot dot-m"></span> مياه</span><span><span class="dot dot-x"></span> وزن</span></div>
+    </div>`);
+}
+async function calDayModal(ds){
+  const [sess, food, water, weight] = await Promise.all([
+    fitGet("fit_workout_sessions", `day=eq.${ds}&select=duration_sec,notes`),
+    fitGet("fit_food_logs", `day=eq.${ds}&select=name,kcal,meal_category`),
+    fitGet("fit_water_logs", `day=eq.${ds}&select=ml`),
+    fitGet("fit_weight_logs", `day=eq.${ds}&select=weight_kg`),
+  ]);
+  const kcal = food.reduce((s,r)=>s+fitNum(r.kcal),0), ml = water.reduce((s,r)=>s+(r.ml||0),0);
+  openModal(`<h3>${new Date(ds).toLocaleDateString("ar-EG",{weekday:"long",day:"numeric",month:"long"})}</h3>
+    <div style="margin-top:var(--s2)">
+      <div class="fit-row"><div class="grow">🏋️ تمرين</div><b>${sess.length?(sess[0].duration_sec?Math.round(sess[0].duration_sec/60)+" دقيقة":"تم"):"—"}</b></div>
+      <div class="fit-row"><div class="grow">🍽️ سعرات</div><b>${food.length?fitInt(kcal)+" سعرة":"—"}</b></div>
+      <div class="fit-row"><div class="grow">💧 مياه</div><b>${ml?fitInt(ml)+" مل":"—"}</b></div>
+      <div class="fit-row"><div class="grow">⚖️ وزن</div><b>${weight.length?fitInt(weight[0].weight_kg)+" كجم":"—"}</b></div>
+    </div>
+    <div class="modal-actions"><button class="btn btn-secondary" type="button" data-fitclose>تمام</button></div>`);
+}
+
+// ---------------- PROGRESS & ANALYTICS ----------------
+async function renderFitProgress(){
+  const [weights, measures, photos, sess, food, water] = await Promise.all([
+    fitGet("fit_weight_logs", `select=*&order=day.asc`),
+    fitGet("fit_body_measurements", `select=*&order=day.desc&limit=12`),
+    fitGet("fit_progress_photos", `select=*&order=day.desc&limit=24`),
+    fitGet("fit_workout_sessions", `select=day,duration_sec&order=day.desc&limit=120`),
+    fitGet("fit_food_logs", `select=day,kcal,protein_g&order=day.desc&limit=2000`),
+    fitGet("fit_water_logs", `select=day,ml&order=day.desc&limit=2000`),
+  ]);
+  const cur = weights.at(-1), first = weights[0];
+  const change = cur && first ? (cur.weight_kg - first.weight_kg) : 0;
+  // workout analytics (last 30 days)
+  const since = dayStr(-29);
+  const recent = sess.filter(s=>s.day>=since);
+  const totalMin = recent.reduce((s,r)=>s+(r.duration_sec||0),0)/60;
+  const foodDays = new Set(food.filter(f=>f.day>=since).map(f=>f.day)).size;
+  const avgKcal = (()=>{ const byd={}; food.filter(f=>f.day>=since).forEach(f=>byd[f.day]=(byd[f.day]||0)+fitNum(f.kcal)); const v=Object.values(byd); return v.length?v.reduce((a,b)=>a+b,0)/v.length:0; })();
+  setHTML("fitProgress", `
+    <div class="grid grid-3" style="gap:var(--s3)">
+      <div class="kpi"><div class="lbl">⚖️ وزنك الحالي</div><div class="val">${cur?fitInt(cur.weight_kg):"—"}<span style="font-size:13px"> كجم</span></div><div class="sub">${first&&cur?`${change>=0?"+":""}${change.toFixed(1)} من البداية`:"سجّلي وزنك"}</div></div>
+      <div class="kpi"><div class="lbl">🏋️ تمارين ٣٠ يوم</div><div class="val">${fitInt(recent.length)}</div><div class="sub">${fitInt(totalMin)} دقيقة إجمالي</div></div>
+      <div class="kpi"><div class="lbl">🍽️ متوسط السعرات</div><div class="val">${fitInt(avgKcal)}</div><div class="sub">${foodDays} يوم مسجّل</div></div>
+    </div>
+    <div class="card" style="margin-top:var(--s4)"><div class="row"><div class="grow"><h3 style="margin:0">الوزن</h3></div><button class="btn btn-primary btn-sm" data-fit="log-weight">${I.plus}سجّلي وزن</button></div>
+      ${weights.length>1?fitLineChart(weights.map(w=>({x:w.day,y:+w.weight_kg}))):`<p class="muted small" style="margin-top:var(--s2)">${weights.length?"سجّلي أكتر من قياس عشان يظهر الرسم.":"لسه مفيش قياسات."}</p>`}
+    </div>
+    <div class="card" style="margin-top:var(--s4)"><div class="row"><div class="grow"><h3 style="margin:0">المقاسات</h3></div><button class="btn btn-primary btn-sm" data-fit="measure-new">${I.plus}قياس</button></div>
+      ${measures.length?`<div style="overflow:auto;margin-top:var(--s2)"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr class="muted"><td>التاريخ</td><td>صدر</td><td>وسط</td><td>حوض</td><td>ذراع</td><td>فخد</td></tr>${measures.map(x=>`<tr style="border-top:1px solid var(--line)"><td>${new Date(x.day).toLocaleDateString("ar-EG",{day:"numeric",month:"short"})}</td><td>${x.chest??"—"}</td><td>${x.waist??"—"}</td><td>${x.hips??"—"}</td><td>${x.arms??"—"}</td><td>${x.thighs??"—"}</td></tr>`).join("")}</table></div>`:`<p class="muted small" style="margin-top:var(--s2)">لسه مفيش مقاسات.</p>`}
+    </div>
+    <div class="card" style="margin-top:var(--s4)"><div class="row"><div class="grow"><h3 style="margin:0">صور التقدّم</h3><p class="muted small">خاصة بيكي تمامًا — مخزّنة بشكل آمن.</p></div><label class="btn btn-primary btn-sm" style="cursor:pointer">${I.plus}صورة<input type="file" accept="image/*" id="photoInput" hidden></label></div>
+      <div id="photoGrid" class="grid grid-3" style="gap:var(--s3);margin-top:var(--s3)">${photos.length?photos.map(p=>`<div><div class="fit-photo" data-photopath="${esc(p.storage_path)}" style="display:grid;place-items:center;color:var(--muted);font-size:12px">${new Date(p.day).toLocaleDateString("ar-EG",{day:"numeric",month:"short"})}</div></div>`).join(""):`<p class="muted small">لسه مفيش صور.</p>`}</div>
+    </div>
+    <div class="card" style="margin-top:var(--s4)"><div class="row"><div class="grow"><h3 style="margin:0">التقرير الشهري</h3><p class="muted small">ملخّص تقدرى تطبعيه PDF.</p></div><button class="btn btn-secondary btn-sm" data-fit="report">عرض وطباعة</button></div></div>`);
+  // load photo thumbnails (signed urls) — best effort, never throws
+  photos.forEach(p => fitLoadPhoto(p.storage_path));
+  const pin = $("photoInput"); if (pin) pin.onchange = () => fitUploadPhoto(pin.files[0]);
+}
+function fitLineChart(points){
+  if (points.length < 2) return "";
+  const ys = points.map(p=>p.y), min = Math.min(...ys), max = Math.max(...ys), rng = (max-min)||1;
+  const W = 300, H = 90, n = points.length;
+  const xy = points.map((p,i)=>[8 + i*(W-16)/(n-1), H-8 - (p.y-min)/rng*(H-24)]);
+  const path = xy.map((c,i)=>(i?"L":"M")+c[0].toFixed(1)+" "+c[1].toFixed(1)).join(" ");
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:110px;margin-top:var(--s2)" preserveAspectRatio="none"><polyline points="${xy.map(c=>c.join(",")).join(" ")}" fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linejoin="round"/><path d="${path} L ${xy.at(-1)[0].toFixed(1)} ${H} L ${xy[0][0].toFixed(1)} ${H} Z" fill="var(--primary-soft)" stroke="none"/></svg><div class="row muted small"><span>${fitInt(min)} كجم</span><span class="grow"></span><span>${fitInt(max)} كجم</span></div>`;
+}
+async function fitLoadPhoto(path){
+  try {
+    const r = await api(`/storage/v1/object/sign/fit-photos/${path.split("/").map(enc).join("/")}`, {method:"POST", body:{expiresIn:3600}});
+    if (r.ok && r.data?.signedURL){ const el = document.querySelector(`[data-photopath="${CSS.escape(path)}"]`); if (el){ el.style.backgroundImage = `url(${SUPABASE_URL}/storage/v1${r.data.signedURL})`; el.style.backgroundSize="cover"; el.style.backgroundPosition="center"; el.textContent=""; } }
+  } catch {}
+}
+async function fitUploadPhoto(file){
+  if (!file) return;
+  if (file.size > 6*1024*1024) return toast("الصورة كبيرة (الحد ٦ ميجا)","bad");
+  const path = `${fitOwner()}/${Date.now()}_${(file.name||"photo").replace(/[^\w.\-]/g,"_")}`;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/fit-photos/${path.split("/").map(enc).join("/")}`, {
+      method:"POST", headers:{ "apikey":ANON_KEY, "Authorization":"Bearer "+session.access_token, "Content-Type":file.type||"image/jpeg" }, body:file });
+    if (!res.ok) return toast("تعذّر رفع الصورة","bad");
+    await fitInsert("fit_progress_photos", { day:dayStr(0), storage_path:path });
+    toast("اترفعت ✓","ok"); renderFitProgress();
+  } catch { toast("تعذّر رفع الصورة","bad"); }
+}
+async function fitReport(){
+  const since = dayStr(-29);
+  const [weights, sess, food] = await Promise.all([
+    fitGet("fit_weight_logs", `day=gte.${since}&select=*&order=day.asc`),
+    fitGet("fit_workout_sessions", `day=gte.${since}&select=day,duration_sec`),
+    fitGet("fit_food_logs", `day=gte.${since}&select=day,kcal`),
+  ]);
+  const w0 = weights[0], w1 = weights.at(-1);
+  const byd={}; food.forEach(f=>byd[f.day]=(byd[f.day]||0)+fitNum(f.kcal)); const kv=Object.values(byd);
+  const avgK = kv.length?kv.reduce((a,b)=>a+b,0)/kv.length:0;
+  openModal(`<h3>تقرير آخر ٣٠ يوم</h3>
+    <div id="fitReportBody" style="margin-top:var(--s2)">
+      <div class="fit-row"><div class="grow">الوزن</div><b>${w0&&w1?`${fitInt(w0.weight_kg)} ← ${fitInt(w1.weight_kg)} كجم (${(w1.weight_kg-w0.weight_kg>=0?"+":"")}${(w1.weight_kg-w0.weight_kg).toFixed(1)})`:"—"}</b></div>
+      <div class="fit-row"><div class="grow">عدد التمارين</div><b>${fitInt(sess.length)}</b></div>
+      <div class="fit-row"><div class="grow">إجمالي وقت التمرين</div><b>${fitInt(sess.reduce((s,r)=>s+(r.duration_sec||0),0)/60)} دقيقة</b></div>
+      <div class="fit-row"><div class="grow">متوسط السعرات اليومية</div><b>${fitInt(avgK)}</b></div>
+      <div class="fit-row"><div class="grow">أيام سجّلتي فيها أكل</div><b>${kv.length}</b></div>
+    </div>
+    <p class="muted small" style="margin-top:var(--s2)">دي أرقام التزامك بالتسجيل — مش قياس طبي لنتيجة جسمك.</p>
+    <div class="modal-actions"><button class="btn btn-primary" type="button" data-fit="report-print">طباعة / PDF</button><button class="btn btn-secondary" type="button" data-fitclose>تمام</button></div>`);
+}
+function measureModal(){
+  openModal(`<h3>قياسات الجسم</h3><form id="meForm" style="margin-top:var(--s3)">
+    <label class="field"><span>اليوم</span><input class="input" id="meDay" type="date" value="${dayStr(0)}"></label>
+    <div class="grid grid-2" style="gap:var(--s2);margin-top:var(--s2)">
+      <label class="field"><span>صدر (سم)</span><input class="input" id="meChest" type="number" min="0" step="0.5"></label>
+      <label class="field"><span>وسط (سم)</span><input class="input" id="meWaist" type="number" min="0" step="0.5"></label>
+      <label class="field"><span>حوض (سم)</span><input class="input" id="meHips" type="number" min="0" step="0.5"></label>
+      <label class="field"><span>ذراع (سم)</span><input class="input" id="meArms" type="number" min="0" step="0.5"></label>
+      <label class="field"><span>فخد (سم)</span><input class="input" id="meThighs" type="number" min="0" step="0.5"></label>
+    </div>
+    <div class="modal-actions"><button class="btn btn-primary" id="meSave" type="submit">حفظ</button><button class="btn btn-secondary" type="button" data-fitclose>إلغاء</button></div></form>`);
+  $("meForm").onsubmit = (e)=>{ e.preventDefault(); withBusy($("meSave"), async ()=>{
+    const num = (id)=>{ const v=$(id).value; return v===""?null:fitNum(v); };
+    const ok = await fitUpsert("fit_body_measurements", { day:$("meDay").value||dayStr(0), chest:num("meChest"), waist:num("meWaist"), hips:num("meHips"), arms:num("meArms"), thighs:num("meThighs") }, "owner_id,day");
+    if (ok){ toast("اتحفظ ✓","ok"); closeModal(); renderFitProgress(); } else toast("تعذّر","bad");
+  }); };
+}
+function weightModal(){
+  openModal(`<h3>سجّلي وزنك</h3><form id="wtForm" style="margin-top:var(--s3)">
+    <div class="grid grid-2" style="gap:var(--s2)">
+      <label class="field"><span>اليوم</span><input class="input" id="wtDay" type="date" value="${dayStr(0)}"></label>
+      <label class="field"><span>الوزن (كجم)</span><input class="input" id="wtKg" type="number" min="0" step="0.1" required></label>
+    </div>
+    <div class="modal-actions"><button class="btn btn-primary" id="wtSave" type="submit">حفظ</button><button class="btn btn-secondary" type="button" data-fitclose>إلغاء</button></div></form>`);
+  $("wtForm").onsubmit = (e)=>{ e.preventDefault(); withBusy($("wtSave"), async ()=>{
+    const kg = fitNum($("wtKg").value); if (!kg) return toast("اكتبي الوزن","bad");
+    const ok = await fitUpsert("fit_weight_logs", { day:$("wtDay").value||dayStr(0), weight_kg:kg }, "owner_id,day");
+    if (ok){ toast("اتسجّل ✓","ok"); closeModal(); fitTab==="progress"?renderFitProgress():(fitTab==="dash"&&renderFitDash()); } else toast("تعذّر","bad");
+  }); };
+}
+
+// ---------------- SETTINGS (units, water, reminders, months) ----------------
+async function renderFitSettings(){
+  const s = fitS.settings || await loadFitSettings();
+  const reminders = await fitGet("fit_reminders", `select=*&order=kind.asc`);
+  const RK = {workout:"تمرين",meal:"وجبة",water:"مياه",weight:"وزن",measurement:"مقاسات",month_review:"مراجعة الشهر"};
+  setHTML("fitSettings", `
+    <div class="card"><div class="card-head"><div><h3>الإعدادات العامة</h3></div></div>
+      <div class="grid grid-2" style="gap:var(--s2)">
+        <label class="field"><span>الوحدة</span><select class="input" id="setUnits"><option value="metric">متري (كجم/سم)</option><option value="imperial">إنجليزي (رطل/إنش)</option></select></label>
+        <label class="field"><span>هدف المياه اليومي (مل)</span><input class="input" id="setWater" type="number" min="0" step="100" value="${s.water_goal_ml||2000}"></label>
+      </div>
+      <div class="row" style="margin-top:var(--s3)"><span class="grow"></span><button class="btn btn-primary btn-sm" data-fit="set-save">حفظ</button></div>
+    </div>
+    <div class="card" style="margin-top:var(--s4)"><div class="row"><div class="grow"><h3 style="margin:0">خطط الشهور</h3><p class="muted small">كل شهر له خططه وسجلاته — القديم بيتحفظ.</p></div><button class="btn btn-primary btn-sm" data-fit="month-new">${I.plus}شهر</button></div>
+      ${fitS.months.length?fitS.months.map(mo=>`<div class="fit-row"><div class="grow"><div class="ttl">${esc(mo.label)} <span class="fit-status ${mo.status}">${fitStatusName(mo.status)}</span></div><div class="sub">${esc(mo.goal||"")} · ${new Date(mo.start_date).toLocaleDateString("ar-EG",{day:"numeric",month:"short"})} — ${new Date(mo.end_date).toLocaleDateString("ar-EG",{day:"numeric",month:"short"})}</div></div>${mo.status!=="active"?`<button class="btn btn-secondary btn-sm" data-fit="month-activate" data-id="${mo.id}">تفعيل</button>`:""}${mo.status!=="archived"?`<button class="btn btn-secondary btn-sm" data-fit="month-archive" data-id="${mo.id}">أرشفة</button>`:""}<button class="btn btn-danger btn-sm" data-fit="month-del" data-id="${mo.id}" data-name="${esc(mo.label)}">حذف</button></div>`).join(""):`<p class="muted small" style="margin-top:var(--s2)">لسه مفيش خطط شهور.</p>`}
+    </div>
+    <div class="card" style="margin-top:var(--s4)"><div class="row"><div class="grow"><h3 style="margin:0">التذكيرات</h3><p class="muted small">تذكيرات داخل التطبيق. الإشعارات والتطبيق مقفول محتاجة دعم لاحق.</p></div><button class="btn btn-primary btn-sm" data-fit="rem-new">${I.plus}تذكير</button></div>
+      ${reminders.length?reminders.map(r=>`<div class="fit-row"><div class="grow"><div class="ttl">${RK[r.kind]||r.kind} ${r.time_of_day?"· "+esc(r.time_of_day):""}</div><div class="sub">${esc(r.label||"")}</div></div><button class="btn btn-danger btn-sm" data-fit="rem-del" data-id="${r.id}">حذف</button></div>`).join(""):`<p class="muted small" style="margin-top:var(--s2)">مفيش تذكيرات.</p>`}
+    </div>`);
+  $("setUnits").value = s.units || "metric";
+}
+function monthModal(){
+  const now = new Date(), y=now.getFullYear(), m=now.getMonth();
+  const end = new Date(y, m+1, 0);
+  openModal(`<h3>خطة شهر جديدة</h3><form id="moForm" style="margin-top:var(--s3)">
+    <label class="field"><span>الاسم</span><input class="input" id="moName" maxlength="60" value="${now.toLocaleDateString("ar-EG",{month:"long",year:"numeric"})}"></label>
+    <label class="field" style="margin-top:var(--s2)"><span>الهدف</span><input class="input" id="moGoal" maxlength="80" placeholder="هدفك للشهر ده"></label>
+    <div class="grid grid-2" style="gap:var(--s2);margin-top:var(--s2)">
+      <label class="field"><span>من</span><input class="input" id="moStart" type="date" value="${y}-${String(m+1).padStart(2,"0")}-01"></label>
+      <label class="field"><span>لـ</span><input class="input" id="moEnd" type="date" value="${y}-${String(m+1).padStart(2,"0")}-${String(end.getDate()).padStart(2,"0")}"></label>
+    </div>
+    <div class="modal-actions"><button class="btn btn-primary" id="moSave" type="submit">إنشاء وتفعيل</button><button class="btn btn-secondary" type="button" data-fitclose>إلغاء</button></div></form>`);
+  $("moForm").onsubmit = (e)=>{ e.preventDefault(); withBusy($("moSave"), async ()=>{
+    const body = { label:$("moName").value.trim()||"شهر", goal:$("moGoal").value.trim()||null, start_date:$("moStart").value, end_date:$("moEnd").value, status:"active" };
+    if (!body.start_date || !body.end_date) return toast("حدّدي التواريخ","bad");
+    // activate: demote any current active month
+    for (const mo of fitS.months.filter(x=>x.status==="active")) await fitPatch("fit_months", mo.id, {status:"completed"});
+    const ok = await fitInsert("fit_months", body);
+    if (ok){ toast("اتعمل ✓","ok"); closeModal(); await loadFitBase(); renderFitSettings(); } else toast("تعذّر","bad");
+  }); };
+}
+function reminderModal(){
+  const RK = [["workout","تمرين"],["meal","وجبة"],["water","مياه"],["weight","وزن"],["measurement","مقاسات"],["month_review","مراجعة الشهر"]];
+  openModal(`<h3>تذكير جديد</h3><form id="rmForm" style="margin-top:var(--s3)">
+    <label class="field"><span>النوع</span><select class="input" id="rmKind">${RK.map(k=>`<option value="${k[0]}">${k[1]}</option>`).join("")}</select></label>
+    <div class="grid grid-2" style="gap:var(--s2);margin-top:var(--s2)">
+      <label class="field"><span>الساعة</span><input class="input" id="rmTime" type="time" value="18:00"></label>
+      <label class="field"><span>ملاحظة</span><input class="input" id="rmLabel" maxlength="60"></label>
+    </div>
+    <div class="modal-actions"><button class="btn btn-primary" id="rmSave" type="submit">حفظ</button><button class="btn btn-secondary" type="button" data-fitclose>إلغاء</button></div></form>`);
+  $("rmForm").onsubmit = (e)=>{ e.preventDefault(); withBusy($("rmSave"), async ()=>{
+    const ok = await fitInsert("fit_reminders", { kind:$("rmKind").value, time_of_day:$("rmTime").value||null, label:$("rmLabel").value.trim()||null, enabled:true });
+    if (ok){ toast("اتحفظ ✓","ok"); closeModal(); renderFitSettings(); } else toast("تعذّر","bad");
+  }); };
+}
+function waterCustomModal(){
+  openModal(`<h3>مقدار مياه</h3><form id="wcForm" style="margin-top:var(--s3)"><label class="field"><span>كمية (مل)</span><input class="input" id="wcMl" type="number" min="1" value="200"></label><div class="modal-actions"><button class="btn btn-primary" id="wcSave" type="submit">زوّدي</button><button class="btn btn-secondary" type="button" data-fitclose>إلغاء</button></div></form>`);
+  $("wcForm").onsubmit = (e)=>{ e.preventDefault(); withBusy($("wcSave"), async ()=>{ const ml=Number($("wcMl").value)||0; if(ml<=0)return; await fitAddWater(ml); closeModal(); }); };
+}
+async function fitAddWater(ml){ const ok = await fitInsert("fit_water_logs", { day:dayStr(0), ml }); if (ok){ toast("اتسجّلت 💧","ok"); fitTab==="dash"?renderFitDash():renderNToday(); } else toast("تعذّر","bad"); }
+
+// ---------------- click delegation for the whole fitness page ----------------
+function onFitClick(e){
+  const b = e.target.closest("[data-fit], [data-fitclose]"); if (!b) return;
+  if (b.hasAttribute("data-fitclose")){ closeModal(); return; }
+  const a = b.dataset.fit, d = b.dataset;
+  const A = {
+    "go-settings": () => setFitTab("fset"),
+    "wtab": () => { fitWTab = d.t; renderFitWorkouts(); },
+    "ntab": () => { fitNTab = d.t; renderFitNutrition(); },
+    "wplan-new": () => wplanModal(null),
+    "wplan-edit": async () => wplanModal(await fitRow("fit_workout_plans", `id=eq.${enc(d.id)}&select=*`)),
+    "wplan-days": () => wplanDays(d.id),
+    "wplan-dup": () => fitDupPlan(d.id),
+    "wplan-activate": async () => { for (const p of await fitGet("fit_workout_plans",`status=eq.active&select=id`)) await fitPatch("fit_workout_plans",p.id,{status:"completed"}); await fitPatch("fit_workout_plans", d.id, {status:"active"}); await loadFitBase(); renderWPlans(); toast("اتفعّلت ✓","ok"); },
+    "wplan-archive": async () => { await fitPatch("fit_workout_plans", d.id, {status:"archived"}); renderWPlans(); },
+    "wplan-del": () => confirmModal("حذف الخطة؟", `هتتشال «${d.name}» وكل أيامها.`, "حذف", async () => { await fitDel("fit_workout_plans", d.id); renderWPlans(); toast("اتحذفت","ok"); }),
+    "day-kind": null,
+    "dex-add": () => dexAddModal(d.day),
+    "dex-del": async () => { await fitDel("fit_workout_exercises", d.id); wplanDays(await currentPlanId(d.day)); },
+    "lib-new": () => libModal(null),
+    "lib-edit": async () => libModal(await fitRow("fit_exercises", `id=eq.${enc(d.id)}&select=*`)),
+    "lib-del": () => confirmModal("حذف التمرين؟", `«${d.name}»`, "حذف", async () => { await fitDel("fit_exercises", d.id); renderWLibrary(); }),
+    "start-day": () => startWorkout(d.day),
+    "sess-view": () => sessionView(d.id),
+    "food-new": () => foodModal(null),
+    "food-edit": async () => foodModal(await fitRow("fit_foods", `id=eq.${enc(d.id)}&select=*`)),
+    "food-del2": () => confirmModal("حذف الصنف؟", `«${d.name}»`, "حذف", async () => { await fitDel("fit_foods", d.id); renderNFoods(); }),
+    "food-log": () => foodLogModal(),
+    "log-food-quick": () => { setFitTab("nutrition"); fitNTab="today"; setTimeout(()=>foodLogModal(),50); },
+    "food-del": async () => { await fitDel("fit_food_logs", d.id); renderNToday(); },
+    "meal-new": () => mealModal(),
+    "meal-items": () => mealItemsModal(d.id, d.name),
+    "mi-del": async () => { await fitDel("fit_meal_items", d.id); mealItemsModal(d.meal, d.name); },
+    "meal-del": () => confirmModal("حذف الوجبة؟", `«${d.name}»`, "حذف", async () => { await fitDel("fit_meals", d.id); renderNMeals(); }),
+    "water-add": () => fitAddWater(Number(d.ml)||0),
+    "water-custom": () => waterCustomModal(),
+    "water-del": async () => { await fitDel("fit_water_logs", d.id); renderNToday(); },
+    "log-water": () => fitAddWater(250),
+    "log-weight": () => weightModal(),
+    "measure-new": () => measureModal(),
+    "cal-prev": () => { fitCalMonth = new Date(fitCalMonth.getFullYear(), fitCalMonth.getMonth()-1, 1); renderFitCalendar(); },
+    "cal-next": () => { fitCalMonth = new Date(fitCalMonth.getFullYear(), fitCalMonth.getMonth()+1, 1); renderFitCalendar(); },
+    "cal-day": () => calDayModal(d.day),
+    "report": () => fitReport(),
+    "report-print": () => window.print(),
+    "month-new": () => monthModal(),
+    "month-activate": async () => { for (const mo of fitS.months.filter(x=>x.status==="active")) await fitPatch("fit_months", mo.id, {status:"completed"}); await fitPatch("fit_months", d.id, {status:"active"}); await loadFitBase(); renderFitSettings(); toast("اتفعّل ✓","ok"); },
+    "month-archive": async () => { await fitPatch("fit_months", d.id, {status:"archived"}); await loadFitBase(); renderFitSettings(); },
+    "month-del": () => confirmModal("حذف الشهر؟", `«${d.name}» — السجلات نفسها مش هتتشال.`, "حذف", async () => { await fitDel("fit_months", d.id); await loadFitBase(); renderFitSettings(); }),
+    "rem-new": () => reminderModal(),
+    "rem-del": async () => { await fitDel("fit_reminders", d.id); renderFitSettings(); },
+    "set-save": () => withBusy(b, async () => { const body={units:$("setUnits").value, water_goal_ml:Number($("setWater").value)||2000}; await fitUpsert("fit_settings", body, "owner_id"); fitS.settings={...(fitS.settings||{}),...body}; toast("اتحفظت ✓","ok"); }),
+  };
+  if (a === "day-kind") return; // handled by change listener below
+  if (A[a]){ e.preventDefault(); A[a](); }
+}
+// day-kind select change (inside the schedule modal)
+document.addEventListener("change", async (e) => {
+  const sel = e.target.closest("[data-fit='day-kind']"); if (!sel) return;
+  const wd = Number(sel.dataset.wd), id = sel.dataset.id, kind = sel.value;
+  if (id){ await fitPatch("fit_workout_days", id, {kind}); } else { await fitInsert("fit_workout_days", {plan_id: fitSchedulePlan, weekday:wd, kind}); }
+  wplanDays(fitSchedulePlan);
+});
+let fitSchedulePlan = null;
+async function fitDupPlan(id){
+  const p = await fitRow("fit_workout_plans", `id=eq.${enc(id)}&select=*`); if (!p) return;
+  const copy = await fitInsert("fit_workout_plans", { name:p.name+" (نسخة)", goal:p.goal, level:p.level, days_per_week:p.days_per_week, notes:p.notes, status:"draft" });
+  if (!copy) return toast("تعذّر","bad");
+  const days = await fitGet("fit_workout_days", `plan_id=eq.${enc(id)}&select=*`);
+  for (const dd of days){ const nd = await fitInsert("fit_workout_days", {plan_id:copy.id, weekday:dd.weekday, kind:dd.kind, title:dd.title, notes:dd.notes, sort:dd.sort}); const ex = await fitGet("fit_workout_exercises", `workout_day_id=eq.${enc(dd.id)}&select=*`); for (const x of ex) await fitInsert("fit_workout_exercises", {workout_day_id:nd.id, exercise_id:x.exercise_id, name_cache:x.name_cache, sets:x.sets, reps:x.reps, weight:x.weight, duration_sec:x.duration_sec, distance_m:x.distance_m, rest_sec:x.rest_sec, sort:x.sort}); }
+  toast("اتنسخت ✓","ok"); renderWPlans();
+}
+async function sessionView(id){
+  const [s, sets] = await Promise.all([ fitRow("fit_workout_sessions", `id=eq.${enc(id)}&select=*`), fitGet("fit_session_sets", `session_id=eq.${enc(id)}&select=*&order=set_index.asc`) ]);
+  const groups = {}; sets.forEach(x => (groups[x.exercise_name] ??= []).push(x));
+  openModal(`<h3>${s?new Date(s.day).toLocaleDateString("ar-EG",{weekday:"long",day:"numeric",month:"long"}):"تمرين"}</h3>
+    <div class="muted small">${s?.duration_sec?Math.round(s.duration_sec/60)+" دقيقة":""}</div>
+    <div style="max-height:60vh;overflow:auto;margin-top:var(--s2)">${Object.entries(groups).map(([n,arr])=>`<div class="card" style="padding:var(--s3);margin-bottom:var(--s2)"><b>${esc(n)}</b>${arr.map(x=>`<div class="small" style="margin-top:4px">مجموعة ${x.set_index}: ${x.actual_reps??x.planned_reps??"-"} عدّة${(x.actual_weight??x.planned_weight)?` × ${fitInt(x.actual_weight??x.planned_weight)} كجم`:""} ${x.done?"✓":""}</div>`).join("")}</div>`).join("")||`<p class="muted small">مفيش تفاصيل.</p>`}</div>
+    <div class="modal-actions"><button class="btn btn-secondary" type="button" data-fitclose>تمام</button></div>`);
+}
+// tracker set inputs (actual reps/weight/done) — live save, separate from the plan
+document.addEventListener("change", async (e) => {
+  const el = e.target.closest("[data-fit='set-reps'],[data-fit='set-wt'],[data-fit='set-done']"); if (!el) return;
+  const id = el.dataset.id, a = el.dataset.fit;
+  const patch = a==="set-reps" ? {actual_reps:Number(el.value)||null} : a==="set-wt" ? {actual_weight:fitNum(el.value)||null} : {done: el.checked};
+  await fitPatch("fit_session_sets", id, patch);
+});
+// capture the plan id whenever the schedule modal is (re)built
+const _wplanDays = wplanDays;
+wplanDays = async function(pid){ fitSchedulePlan = pid; return _wplanDays(pid); };
+
 </script>
 </body>
 </html>
