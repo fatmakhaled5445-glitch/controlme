@@ -15,9 +15,8 @@ spawn(exe, [], { detached: true, stdio: "ignore" }).unref(); await wait(5000); c
 const app = "charmap", start = () => ps(`Start-Process $env:WINDIR\\System32\\${app}.exe`);
 start(); if (!(await until("the other program opened", () => run(app) === 1, 20000))) { desk("w3-noapp"); }
 // Keep "a person" at the computer: a key press now and then.
-const press = () => ps(`$w=New-Object -ComObject WScript.Shell; $null=$w.AppActivate((Get-Process ${app}).Id); $w.SendKeys('{RIGHT}')`);
 const look = () => { try { return execSync(`powershell -NoProfile -ExecutionPolicy Bypass -File "${path.join(here, "presence.ps1")}"`, { encoding: "utf8" }).trim(); } catch (e) { return e.message; } };
-for (let i = 0; i < 6; i++) { press(); console.log(look()); await wait(4000); } desk("w3-using");
+for (let i = 0; i < 6; i++) { console.log(look()); await wait(4000); } desk("w3-using");
 console.log("file:", ps("Get-Content $env:LOCALAPPDATA\\ControlMe\\usage.json").slice(0, 700));
 const used = await p.ev("CM.native('usage',{days:1}).then(u=>u.days[0].apps)"); console.log("usage:", JSON.stringify(used)); const sec = used.find((a) => a.key === app + ".exe")?.seconds || 0; sec >= 18 && sec <= 50 ? console.log("ok   use counted: " + sec + "s") : (fails.push("usage " + sec), console.log("FAIL use counted: " + sec));
 await put("app_rules", [{ id: "r1", device_id: dev.id, app_id: app + ".exe", app_label: "Character Map", action: "block", schedule: { until: new Date(Date.now() + 5 * 60000).toISOString() }, created_at: "2026", created_by: "u2" }, { id: "r2", device_id: dev.id, app_id: app + ".exe", app_label: "Character Map", action: "block", schedule: { start: "23:00", end: "07:00" }, created_at: "2026", created_by: "u2" }]);
