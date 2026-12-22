@@ -186,7 +186,7 @@ public sealed class SupabaseClient : IDisposable
     // -----------------------------------------------------------------
 
     public sealed record PairStartResult(string PairingId, string Code, string PairSecret, string ExpiresAt);
-    public sealed record PairStatusResult(string Status, string? ControllerEmail, string? DeviceName, string? Token, string? DeviceId, long UsageReset);
+    public sealed record PairStatusResult(string Status, string? ControllerEmail, string? DeviceName, string? Token, string? DeviceId);
 
     private HttpRequestMessage NewPairRequest(HttpMethod method, string path, string? pairSecret, object? body = null)
     {
