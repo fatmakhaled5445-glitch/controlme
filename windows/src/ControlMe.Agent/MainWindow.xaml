@@ -224,6 +224,7 @@
             <RadioButton x:Name="NavNotes"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xEA80;" Content="الأفكار" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavPlan"     Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE787;" Content="جدولي" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavSleep"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE708;" Content="النوم" Checked="Nav_Checked"/>
+            <RadioButton x:Name="NavFitness"  Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xEC4A;" Content="اللياقة والتغذية" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavUsage"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE9D9;" Content="التحليلات" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavFocus"    Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE916;" Content="التركيز" Checked="Nav_Checked"/>
             <RadioButton x:Name="NavSettings" Style="{DynamicResource NavItem}" GroupName="nav" Tag="&#xE713;" Content="الإعدادات" Checked="Nav_Checked"/>
@@ -286,6 +287,21 @@
           <ScrollViewer x:Name="PageSleep" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="26,6,26,20">
             <StackPanel x:Name="SleepPanel"/>
           </ScrollViewer>
+
+          <!-- ===================== FITNESS & NUTRITION =====================
+               Opens the same web module, already signed-in with the owner
+               account (session handed in via window.CMNative — never the URL). -->
+          <Grid x:Name="PageFitness" Visibility="Collapsed" Margin="26,6,26,20">
+            <wv2:WebView2 x:Name="FitnessWeb" Visibility="Collapsed"/>
+            <Border x:Name="FitnessSignInHint" Style="{DynamicResource CardStyle}"
+                    Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="440">
+              <StackPanel>
+                <TextBlock Text="سجّلي دخول حسابك الأول" Style="{DynamicResource PageTitle}" HorizontalAlignment="Center"/>
+                <TextBlock Text="افتحي تاب «الإنتاجية» وسجّلي دخولك بحسابك، وبعدين ارجعي هنا — اللياقة والتغذية هتفتح على طول من غير تسجيل تاني."
+                           Style="{DynamicResource PageSub}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0"/>
+              </StackPanel>
+            </Border>
+          </Grid>
 
           <!-- ===================== HOME ===================== -->
           <ScrollViewer x:Name="PageHome" VerticalScrollBarVisibility="Auto" Padding="26,6,26,20">

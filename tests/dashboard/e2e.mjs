@@ -835,6 +835,19 @@ await scenario("fitness & nutrition: month, targets, water, food log, weight, wo
   assert.ok(S.fit.fit_workout_plans?.length === 1, "plan stored");
 });
 
+await scenario("native shell: session handed in via CMNative opens signed-in on fitness", async (page) => {
+  // The phone/Windows app exposes window.CMNative before the page scripts
+  // run (addInitScript mirrors that exact timing). No login should appear.
+  await page.addInitScript(() => {
+    window.CMNative = { get: () => JSON.stringify({ access_token: "access-1", refresh_token: "r1", page: "fitness" }) };
+  });
+  await page.goto(URL0);
+  await page.waitForSelector("#appView:not(.hidden)");
+  assert.ok(await page.isHidden("#authView"), "no login shown — opened already signed-in");
+  await page.waitForSelector("#page-fitness:not(.hidden)");
+  await page.waitForFunction(() => /اللياقة والتغذية|أكل النهارده|مفيش خطة/.test(document.querySelector("#fitDash")?.textContent || ""));
+});
+
 await browser.close(); server.close();
 for (const r of results) console.log(r.join("  "));
 const failed = results.filter((r) => r[0] === "FAIL").length;

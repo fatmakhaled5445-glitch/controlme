@@ -652,6 +652,10 @@ class MainActivity : ComponentActivity() {
                             onOpenTools = {
                                 startActivity(Intent(this@MainActivity, com.controlme.agent.ui.ToolsActivity::class.java))
                             },
+                            onOpenFitness = {
+                                startActivity(Intent(this@MainActivity, com.controlme.agent.ui.ToolsActivity::class.java)
+                                    .putExtra(com.controlme.agent.ui.ToolsActivity.EXTRA_PAGE, "fitness"))
+                            },
                             onUpdate = {
                                 startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
                                     "https://github.com/fatmakhaled5445-glitch/controlme/releases/latest/download/controlme.apk")))

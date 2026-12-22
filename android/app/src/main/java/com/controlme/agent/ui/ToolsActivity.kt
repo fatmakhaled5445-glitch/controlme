@@ -4,11 +4,14 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.controlme.agent.data.AccountStore
+import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -54,6 +57,8 @@ class ToolsActivity : ComponentActivity() {
 
     companion object {
         const val TOOLS_URL = "https://controlme-dashboard.vercel.app/"
+        /** Optional: open the dashboard straight on a section, e.g. "fitness". */
+        const val EXTRA_PAGE = "cm_page"
     }
 
     private var webView: WebView? = null
@@ -62,9 +67,23 @@ class ToolsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("controlme", Context.MODE_PRIVATE)
         val themeId = AppThemeId.from(prefs.getString("cm_theme", null))
+        // Hand the dashboard the owner session (if she signed in on the
+        // account screen) + the landing section, so the embedded view opens
+        // already signed-in on the right page — no second login. The blob is
+        // exposed as window.CMNative and never travels in the URL.
+        val page = intent.getStringExtra(EXTRA_PAGE)
+        val sess = AccountStore.load(this)
+        val sessionJson = JSONObject().apply {
+            if (sess != null) {
+                put("access_token", sess.accessToken)
+                put("refresh_token", sess.refreshToken)
+            }
+            if (!page.isNullOrBlank()) put("page", page)
+        }.toString()
         setContent {
             AppTheme(themeId) {
                 ToolsScreen(
+                    sessionJson = sessionJson,
                     onWebView = { webView = it },
                     onClose = { finish() }
                 )
@@ -83,8 +102,13 @@ class ToolsActivity : ComponentActivity() {
     }
 }
 
+/** Bridge the native owner session into the embedded dashboard. */
+private class CMNativeBridge(private val json: String) {
+    @JavascriptInterface fun get(): String = json
+}
+
 @Composable
-private fun ToolsScreen(onWebView: (WebView) -> Unit, onClose: () -> Unit) {
+private fun ToolsScreen(sessionJson: String, onWebView: (WebView) -> Unit, onClose: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
     var progress by remember { mutableStateOf(0) }
     var failed by remember { mutableStateOf(false) }
@@ -153,6 +177,9 @@ private fun ToolsScreen(onWebView: (WebView) -> Unit, onClose: () -> Unit) {
                                         if (request?.isForMainFrame == true) { failed = true; loading = false }
                                     }
                                 }
+                                // Available to page scripts before boot, so the
+                                // dashboard can sign in with the owner session.
+                                addJavascriptInterface(CMNativeBridge(sessionJson), "CMNative")
                                 view = this
                                 onWebView(this)
                                 loadUrl(ToolsActivity.TOOLS_URL)

@@ -109,6 +109,7 @@ public partial class MainWindow : Window
         ["notes"]    = ("الأفكار", "أفكارك وملاحظاتك السريعة"),
         ["plan"]     = ("جدولي", "خطة يومك ومواعيدك"),
         ["sleep"]    = ("النوم", "مواعيد نومك وروتين قبل النوم"),
+        ["fitness"]  = ("اللياقة والتغذية", "تمارينك وأكلك ووزنك وتقدّمك"),
         ["usage"]    = ("التحليلات", "وقت الكمبيوتر والبرامج بالتفصيل"),
         ["apps"]     = ("البرامج", "البرامج المثبتة وحالتها"),
         ["focus"]    = ("التركيز", "جلسات التركيز والحظر المفعّل"),
@@ -128,6 +129,7 @@ public partial class MainWindow : Window
             rb == NavNotes ? "notes" :
             rb == NavPlan ? "plan" :
             rb == NavSleep ? "sleep" :
+            rb == NavFitness ? "fitness" :
             rb == NavUsage ? "usage" :
             rb == NavFocus ? "focus" : "settings";
         ShowPage(page);
@@ -144,6 +146,7 @@ public partial class MainWindow : Window
         PageNotes.Visibility = Visibility.Collapsed;
         PagePlan.Visibility = Visibility.Collapsed;
         PageSleep.Visibility = Visibility.Collapsed;
+        PageFitness.Visibility = Visibility.Collapsed;
         PageUsage.Visibility = Visibility.Collapsed;
         PageApps.Visibility = Visibility.Collapsed;
         PageFocus.Visibility = Visibility.Collapsed;
@@ -184,6 +187,7 @@ public partial class MainWindow : Window
             "notes" => PageNotes,
             "plan" => PagePlan,
             "sleep" => PageSleep,
+            "fitness" => PageFitness,
             "usage" => PageUsage,
             "focus" => PageFocus,
             _ => PageHome,
@@ -203,6 +207,7 @@ public partial class MainWindow : Window
             case "notes": RenderNotesTab(); break;
             case "plan": RenderPlanTab(); break;
             case "sleep": RenderSleepTab(); break;
+            case "fitness": RenderFitness(); break;
             case "usage": RenderUsage(); break;
             case "focus": RenderFocus(); break;
         }
