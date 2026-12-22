@@ -49,6 +49,9 @@ await until("the one-time alarm is switched off everywhere", async () => (await 
 // everything else, for looking at
 p = await until("back in the app", () => connect("!!document.querySelector('nav')"), 15000); for (const [n, f] of [["home", "a8-home"], ["gym", "a9-gym"], ["food", "a10-food"]]) { await p.ev(`document.querySelector('nav [data-to=${n}]').click()`); await wait(900); shot(f); }
 console.log("dictation:", await p.ev("CM.native('dictate.start').then(r=>JSON.stringify(r))")); await wait(3000);
+// a quick look: unlock, open something, screen off
+sh("input keyevent 223"); await wait(2500); sh("input keyevent 224"); await wait(1500); sh("wm dismiss-keyguard"); await wait(2500); sh("am start -a android.settings.SETTINGS"); await wait(5000); sh("input keyevent 223"); await wait(2500); sh("input keyevent 224"); await wait(1000); sh("wm dismiss-keyguard"); await wait(2000); sh(`am start -n ${P}/.MainActivity`); await wait(3000);
+const t2 = await p.ev("CM.native('timeline',{days:7}).then(t=>({sessions:t.sessions,stops:t.stops}))"); console.log("looks:", JSON.stringify(t2)); t2.stops.length === 1 ? console.log("ok   the alarm's end is remembered") : (fails.push("stops"), console.log("FAIL stops")); t2.sessions.some((x) => x[1] - x[0] < 30000 && x[2] === "com.android.settings") ? console.log("ok   a quick look is noticed, with the app opened first") : (fails.push("looks"), console.log("FAIL looks"));
 sh("input keyevent 4"); await wait(500);
 const crash = adb("logcat -d -b crash"); if (crash.includes(P)) { fails.push("crash"); console.log("FAIL crash\n" + crash.slice(0, 6000)); } else console.log("ok   no crash"); fs.writeFileSync(path.join(out, "logcat.txt"), adb("logcat -d -t 1500 *:W"));
 srv.kill(); console.log(fails.length ? "FAILED: " + fails.join(", ") : "ALL PASSED"); process.exit(fails.length ? 1 : 0);
