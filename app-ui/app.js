@@ -248,7 +248,7 @@
   }
   function locked() {
     const p = CM.x.partner, rows = lockRows(), name = p && esc(p.name || "الشخص ده");
-    const card = p ? `<section class="card fire stack"><div class="col" style="gap:4px"><h2>مين بيقفلك؟</h2><b>${name}، من موقع الويب</b><div class="sub" style="line-height:1.8">بيشوف أسماء التطبيقات ويقفلها بس. مش بيشوف مهامك ولا النوت ولا المواقع اللي بتفتحها.</div></div>
+    const card = p ? `<section class="card fire stack"><div class="col" style="gap:4px"><h2>مين بيقفلك؟</h2><b>${name}، من موقع الويب</b><div class="sub" style="line-height:1.8">بيشوف أسماء التطبيقات ويقفلها. مش بيشوف مهامك ولا النوت ولا المواقع اللي بتفتحها.</div></div>
         <div class="between"><span class="col grow"><b>يشوف تحليلاتي</b><span class="sub">وقت كل تطبيق وساعات اليوم، من غير المواقع</span></span><button class="sw" role="switch" aria-checked="${!!p.share_stats}" aria-label="يشوف تحليلاتي" data-do="shareStats"><span></span></button></div>
         ${p.ends_at ? `<div style="font-weight:600">الإلغاء هيتنفذ ${when(Date.parse(p.ends_at))}</div><button class="btn white" data-do="keepPartner">ارجع في الإلغاء</button>` : `<button class="btn white" data-do="endPartner">إلغاء صلاحية ${name}</button>`}</section>
         <div class="sub" style="text-align:center;line-height:1.8">الفتح من عند ${name}. ولو لغيت صلاحيته، الإلغاء بيتنفذ بعد 24 ساعة.</div>`
