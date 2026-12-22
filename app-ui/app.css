@@ -124,3 +124,4 @@ textarea.in{resize:none;line-height:1.8;min-height:150px}
 }
 @media (max-width:359px){.wd{min-width:34px}.wd i{width:30px;height:30px}.cup{width:26px}main{padding-inline:14px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (max-height:760px){.ring{gap:10px;padding-top:calc(12px + var(--top))}.ring h1{font-size:44px}.keys button{min-height:52px;font-size:22px}.ring .wht{padding:12px}.q{font-size:32px}}

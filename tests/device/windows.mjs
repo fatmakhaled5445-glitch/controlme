@@ -11,12 +11,15 @@ let p = await until("the app opens", () => page(9222, "!!document.querySelector(
 await p.ev(login); await until("signing in links the computer", async () => (await state()).device_tokens?.length === 1); const dev = (await state()).devices[0]; console.log(JSON.stringify(dev));
 await until("the computer knows it is linked", () => p.ev(`CM.native('status').then(s=>s.linked&&s.device_id==='${dev.id}')`)); await until("program names reach the server", async () => (await state()).device_apps?.[0]?.apps?.length > 0); console.log(((await state()).device_apps?.[0]?.apps || []).map((a) => a.key).join(" ").slice(0, 600)); await wait(1500); desk("w2-home");
 spawn(exe, [], { detached: true, stdio: "ignore" }).unref(); await wait(5000); const n = run("ControlMe.Agent"); n === 1 ? console.log("ok   opening it twice keeps one copy") : (fails.push("copies " + n), console.log("FAIL copies: " + n));
-// usage of another program
-ps("Start-Process notepad"); await wait(4000); console.log("notepad running:", run("notepad"));
-await wait(16000); const used = await p.ev("CM.native('usage',{days:1}).then(u=>JSON.stringify(u.days[0].apps))"); console.log("usage:", used);
-// lock it: a program that was open is asked first, then closed
-await put("app_rules", [{ id: "r1", device_id: dev.id, app_id: "notepad.exe", app_label: "Notepad", action: "block", schedule: { until: new Date(Date.now() + 5 * 60000).toISOString() }, created_at: "2026", created_by: "u2" }, { id: "r2", device_id: dev.id, app_id: "notepad.exe", app_label: "Notepad", action: "block", schedule: { start: "23:00", end: "07:00" }, created_at: "2026", created_by: "u2" }]);
-await until("the open program is closed", () => run("notepad") === 0, 130000, 2000); await wait(500); desk("w3-locked"); ps("Start-Process notepad"); await until("and does not open again", () => run("notepad") === 0, 15000);
+// usage of another program: 30 real seconds in Character Map
+const app = "charmap", start = () => ps(`Start-Process $env:WINDIR\\System32\\${app}.exe`), front = () => ps(`(New-Object -ComObject WScript.Shell).AppActivate((Get-Process ${app}).Id)`);
+start(); if (!(await until("the other program opened", () => run(app) === 1, 20000))) { desk("w3-noapp"); }
+// Keep "a person" at the computer: a key press now and then.
+for (let i = 0; i < 6; i++) { front(); await wait(4000); } desk("w3-using");
+const used = await p.ev("CM.native('usage',{days:1}).then(u=>u.days[0].apps)"); console.log("usage:", JSON.stringify(used)); const sec = used.find((a) => a.key === app + ".exe")?.seconds || 0; sec >= 18 && sec <= 50 ? console.log("ok   use counted: " + sec + "s") : (fails.push("usage " + sec), console.log("FAIL use counted: " + sec));
+await put("app_rules", [{ id: "r1", device_id: dev.id, app_id: app + ".exe", app_label: "Character Map", action: "block", schedule: { until: new Date(Date.now() + 5 * 60000).toISOString() }, created_at: "2026", created_by: "u2" }, { id: "r2", device_id: dev.id, app_id: app + ".exe", app_label: "Character Map", action: "block", schedule: { start: "23:00", end: "07:00" }, created_at: "2026", created_by: "u2" }]);
+run(app) === 1 ? console.log("ok   still open before the lock arrives") : (fails.push("closed too early"), console.log("FAIL not running before the lock"));
+await until("the open program is closed", () => run(app) === 0, 130000, 1000); await wait(300); desk("w3-locked"); await wait(9000); start(); await wait(300); await until("and does not stay open again", () => run(app) === 0, 15000); await wait(500); desk("w3-locked-again");
 // alarm while the window is hidden
 console.log("alarm at", await p.ev(alarmIn(1.2))); await wait(3000); await p.ev("document.querySelector('nav [data-to=alarm]').click()"); await wait(500); desk("w4-alarm"); ps("(Get-Process ControlMe.Agent).CloseMainWindow()"); await wait(1500); console.log("copies after closing the window:", run("ControlMe.Agent"));
 await until("the alarm rings", () => p.ev("!!document.querySelector('.ring .q')"), 120000); await wait(1500); desk("w5-ring"); await until("solving the sums stops it", () => p.ev(solve), 3000); await wait(700); desk("w6-stopped"); await p.ev("document.querySelector('.ring [data-r=open]').click()"); await p.ev("CM.event('resume')"); await until("the one-time alarm is switched off", async () => (await state()).alarms?.[0]?.enabled === false, 30000);
