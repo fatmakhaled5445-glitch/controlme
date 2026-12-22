@@ -171,6 +171,28 @@ public sealed class UsageTracker : IDisposable
 
     public string TodayKey() => Today();
 
+    /// <summary>Every program seen in the kept days, with its readable name.</summary>
+    public List<(string Key, string Label)> KnownApps()
+    {
+        lock (_lock)
+            return _days.OrderByDescending(d => d.Key).SelectMany(d => d.Value.Apps)
+                .Where(a => a.Value.Seconds >= 10).GroupBy(a => a.Key).Select(g => (g.Key, g.First().Value.Label)).ToList();
+    }
+
+    /// <summary>All programs of a day, most used first.</summary>
+    public List<(string Key, string Label, long Seconds, int Opens)> AppsOf(string day)
+    {
+        lock (_lock)
+            return !_days.TryGetValue(day, out var d) ? new() : d.Apps.OrderByDescending(a => a.Value.Seconds)
+                .Select(a => (a.Key, a.Value.Label, (long)a.Value.Seconds, d.Opens.GetValueOrDefault(a.Key))).ToList();
+    }
+
+    public string? PathOf(string key)
+    {
+        lock (_lock)
+            return _days.Values.Select(d => d.Apps.TryGetValue(key, out var a) ? a.Path : null).LastOrDefault(p => !string.IsNullOrEmpty(p));
+    }
+
     /// <summary>Total screen seconds for a day.</summary>
     public long TotalSeconds(string day)
     {
@@ -186,13 +208,6 @@ public sealed class UsageTracker : IDisposable
                 .Select(a => (a.Key, a.Value.Label, (long)a.Value.Seconds)).ToList();
         }
     }
-
-    /// <summary>Top activities (window titles) inside one app on a day,
-    /// biggest first — e.g. the pages opened in a browser.</summary>
-    // Window-title detail is intentionally NOT collected (boundary: app
-    // names and times only), so this always returns empty.
-    public IReadOnlyList<(string Label, long Seconds)> TopDetails(string day, string appKey, int take)
-        => Array.Empty<(string, long)>();
 
     public long[] HourlyFor(string day)
     {

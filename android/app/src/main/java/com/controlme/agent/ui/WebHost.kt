@@ -34,6 +34,7 @@ class WebHost(private val activity: Activity, private val handle: (String, JSONO
     val web = WebView(activity)
 
     init {
+        if (com.controlme.agent.BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true) // test builds only
         web.setBackgroundColor(Color.parseColor("#141230"))
         web.settings.apply {
             javaScriptEnabled = true; domStorageEnabled = true

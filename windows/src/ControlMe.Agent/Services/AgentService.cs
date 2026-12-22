@@ -26,8 +26,8 @@ public sealed class AgentService : IDisposable
     private readonly HashSet<string> _iconsSent = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _cts;
     private Task? _loop;
-    private CancellationTokenSource? _captureCts;
-    private Task? _captureLoop;
+    private readonly AlarmClock _alarms;
+    private readonly SemaphoreSlim _wake = new(0, 1);
 
     // Set within a cycle if any authenticated call came back 401, and the
     // number of consecutive such cycles — used to back the poll off (so a
@@ -86,7 +86,7 @@ public sealed class AgentService : IDisposable
     }
 
     public AgentService(SupabaseClient supabase, CommandExecutor executor,
-        AppBlocker blocker, AgentLogger log, AgentConfig config, UsageTracker usage)
+        AppBlocker blocker, AgentLogger log, AgentConfig config, UsageTracker usage, AlarmClock alarms)
     {
         _supabase = supabase;
         _executor = executor;
@@ -94,19 +94,14 @@ public sealed class AgentService : IDisposable
         _log = log;
         _config = config;
         _usage = usage;
+        _alarms = alarms;
+        _blocker.SecondsToday = exe => usage.SecondsForApp(usage.TodayKey(), exe);
         _supabase.DeviceTokenRejected += () => _sawAuthReject = true;
     }
 
     /// <summary>The usage tracker, so the status window can show the same
     /// analytics the dashboard does.</summary>
     public UsageTracker Usage => _usage;
-
-    /// <summary>True while a screen-share session is running.</summary>
-    public bool IsScreenSharing => _executor.IsScreenSharing;
-
-    /// <summary>True while remote mouse/keyboard input is permitted for the
-    /// live session (device-side consent).</summary>
-    public bool IsRemoteInputOn => _executor.RemoteInputConsentEnabled;
 
     /// <summary>The app rules currently enforced on this device (source of
     /// truth is the dashboard; this is the synced local copy). Used by the
@@ -145,8 +140,8 @@ public sealed class AgentService : IDisposable
                     warnedNotLinked = true;
                 }
                 SetStatus(AgentStatus.Offline);
-                try { await Task.Delay(TimeSpan.FromSeconds(_config.PollIntervalSeconds), ct); }
-                catch (TaskCanceledException) { break; }
+                try { await _wake.WaitAsync(TimeSpan.FromSeconds(5), ct); }
+                catch (OperationCanceledException) { break; }
                 continue;
             }
             warnedNotLinked = false;
@@ -184,12 +179,10 @@ public sealed class AgentService : IDisposable
             else
             {
                 _authRejectStreak = 0;
-                // While the screen is shared, poll fast so REMOTE_INPUT
-                // lands in ~1s instead of waiting out the normal cycle.
-                delaySeconds = _executor.IsScreenSharing ? 1 : PollSeconds;
+                delaySeconds = PollSeconds;
             }
-            try { await Task.Delay(TimeSpan.FromSeconds(delaySeconds), ct); }
-            catch (TaskCanceledException) { break; }
+            try { await _wake.WaitAsync(TimeSpan.FromSeconds(delaySeconds), ct); }
+            catch (OperationCanceledException) { break; }
         }
     }
 
@@ -208,12 +201,17 @@ public sealed class AgentService : IDisposable
         // rule in the dashboard really unblocks the app here.
         if (Due(_lastRules, SlowInterval))
         {
-            var rules = await _supabase.FetchAppRulesAsync(ct);
-            if (rules is null) healthy = false;
+            var sync = await _supabase.FetchSyncAsync(ct);
+            if (sync is null) healthy = false;
             else
             {
-                _blocker.SyncRules(rules);
+                _blocker.SyncRules(sync.Rules);
+                if (sync.Limits is not null) _blocker.SyncLimits(sync.Limits);
+                if (sync.Alarms is not null) _alarms.FromServer(sync.Alarms);
+                if (sync.Partner is not null) LocalState.Set("partner", sync.Partner);
+                if (sync.DeviceId is not null) LocalState.Set("device_id", sync.DeviceId);
                 _lastRules = Environment.TickCount64;
+                await SendAppsAsync(ct);
             }
         }
 
@@ -334,98 +332,40 @@ public sealed class AgentService : IDisposable
             }
         }
 
-        // 5. While sharing, keep the consented session alive (and the
-        // remote-control flag in sync) so a reconnect re-opens it, and make
-        // sure the capture loop is running.
-        if (_executor.IsScreenSharing)
-        {
-            await _supabase.SetScreenConsentAsync(true, _executor.RemoteInputConsentEnabled, ct);
-            StartCaptureLoop();
-        }
-
         if (healthy) LastSyncOkAt = DateTimeOffset.Now;
         return healthy;
     }
 
-    public void SetScreenShareConsent(bool allowed)
+    /// <summary>Program names, once a day and only when they changed.</summary>
+    private long _lastApps;
+    private async Task SendAppsAsync(CancellationToken ct)
     {
-        _executor.ScreenShareConsentEnabled = allowed;
-        if (allowed)
+        if (!Due(_lastApps, TimeSpan.FromHours(6))) return;
+        try
         {
-            _executor.StartScreenShareLocal();
-            StartCaptureLoop();
-            // Tell the backend this device consents; the owner's dashboard
-            // can view once this lands. Best-effort — re-asserted each cycle.
-            _ = _supabase.SetScreenConsentAsync(true, _executor.RemoteInputConsentEnabled);
-        }
-        else
-        {
-            _executor.StopScreenShareIfActive();
-            StopCaptureLoop();
-            _ = _supabase.SetScreenConsentAsync(false, false);
-        }
-    }
-
-    public void SetRemoteInputConsent(bool allowed)
-    {
-        _executor.RemoteInputConsentEnabled = allowed;
-        // Revoking remote control does NOT stop screen viewing — it only
-        // disables input for the live session.
-        _executor.SetInputAllowed(allowed);
-        if (_executor.IsScreenSharing)
-            _ = _supabase.SetScreenConsentAsync(true, allowed);
-    }
-
-    /// <summary>While a session is active, capture the screen and upload the
-    /// latest frame about once a second. This is screenshot streaming, not
-    /// smooth video.</summary>
-    private void StartCaptureLoop()
-    {
-        if (_captureLoop is { IsCompleted: false }) return;
-        _captureCts = new CancellationTokenSource();
-        var ct = _captureCts.Token;
-        _captureLoop = Task.Run(async () =>
-        {
-            while (!ct.IsCancellationRequested && _executor.IsScreenSharing)
+            var apps = CommandExecutor.LockableApps(_usage.KnownApps());
+            var print = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(string.Join("|", apps))))[..16] + LocalState.Get("device_id");
+            if (LocalState.Get("apps_sent") == print || await _supabase.UploadAppsAsync(apps, ct))
             {
-                try
-                {
-                    var frame = _executor.CaptureScreenFrame();
-                    if (frame is not null) await _supabase.UploadScreenFrameAsync(frame, ct);
-                }
-                catch (Exception ex) { _log.Error($"Capture tick failed: {ex.Message}"); }
-                try { await Task.Delay(TimeSpan.FromMilliseconds(1200), ct); }
-                catch (TaskCanceledException) { break; }
+                LocalState.Set("apps_sent", print);
+                _lastApps = Environment.TickCount64;
             }
-        }, ct);
+        }
+        catch (Exception ex) { _log.Warn($"Apps list not sent: {ex.Message}"); }
     }
 
-    private void StopCaptureLoop()
+    /// <summary>A fresh link was just made: forget the old one's rules and
+    /// talk to the server right away.</summary>
+    public void Relinked(string token, string? deviceId)
     {
-        _captureCts?.Cancel();
-        _captureCts = null;
-    }
-
-    public void Unlink()
-    {
-        DeviceTokenStore.Clear();
-        _cts?.Cancel();
         _blocker.ClearAll();
-        _log.Info("Unlinked: device token removed from this device. " +
-                  "Revoke it in the Dashboard too, so a copy cannot be reused.");
-    }
-
-    /// <summary>Clear a rejected token to re-pair, WITHOUT stopping the
-    /// background loop (unlike Unlink). The loop keeps running: with no
-    /// token it idles Offline, and the moment pairing saves a fresh token
-    /// the next cycle links again — no app restart needed.</summary>
-    public void BeginRepair()
-    {
-        DeviceTokenStore.Clear();
+        LocalState.Set("partner", "");
+        LocalState.Set("device_id", deviceId ?? "");
+        DeviceTokenStore.Save(token);
         _authRejectStreak = 0;
-        LastHeartbeatOkAt = null;
-        _log.Info("Re-pairing: cleared the rejected token. The agent will link " +
-                  "again automatically once a new pairing is approved.");
+        _lastRules = _lastHeartbeat = _lastUsage = _lastApps = 0;
+        if (_wake.CurrentCount == 0) _wake.Release();
     }
 
     private void SetStatus(AgentStatus status)
@@ -436,7 +376,6 @@ public sealed class AgentService : IDisposable
 
     public void Dispose()
     {
-        _captureCts?.Cancel();
         _cts?.Cancel();
         _cts?.Dispose();
         _blocker.Dispose();

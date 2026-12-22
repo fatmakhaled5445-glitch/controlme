@@ -3,7 +3,7 @@
 ; Built by GitHub Actions (.github/workflows/release.yml) from the
 ; self-contained publish output in .\publish.
 #define MyAppName "محاميحو للإنتاجية"
-#define MyAppVersion "2.4.1"
+#define MyAppVersion "3.0.0"
 #define MyAppExeName "ControlMe.Agent.exe"
 
 [Setup]
@@ -44,7 +44,7 @@ Name: "{group}\محاميحو للإنتاجية"; Filename: "{app}\{#MyAppExeNa
 Name: "{autodesktop}\محاميحو للإنتاجية"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "ControlMeAgent"; ValueData: """{app}\{#MyAppExeName}"""; Tasks: startup
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "ControlMeAgent"; ValueData: """{app}\{#MyAppExeName}"" --background"; Tasks: startup
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "تشغيل محاميحو للإنتاجية دلوقتي"; Flags: nowait postinstall skipifsilent

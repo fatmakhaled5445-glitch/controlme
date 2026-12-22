@@ -186,7 +186,7 @@ public sealed class SupabaseClient : IDisposable
     // -----------------------------------------------------------------
 
     public sealed record PairStartResult(string PairingId, string Code, string PairSecret, string ExpiresAt);
-    public sealed record PairStatusResult(string Status, string? ControllerEmail, string? DeviceName, string? Token);
+    public sealed record PairStatusResult(string Status, string? ControllerEmail, string? DeviceName, string? Token, string? DeviceId);
 
     private HttpRequestMessage NewPairRequest(HttpMethod method, string path, string? pairSecret, object? body = null)
     {
@@ -196,7 +196,7 @@ public sealed class SupabaseClient : IDisposable
         return req;
     }
 
-    public async Task<PairStartResult?> PairStartAsync(CancellationToken ct = default)
+    public async Task<PairStartResult?> PairStartAsync(string hw, CancellationToken ct = default)
     {
         try
         {
@@ -206,6 +206,7 @@ public sealed class SupabaseClient : IDisposable
                 device_info = new
                 {
                     model = Environment.MachineName,
+                    hw,
                     os_version = Environment.OSVersion.VersionString,
                     agent_version = AgentVersion,
                 },
@@ -231,7 +232,7 @@ public sealed class SupabaseClient : IDisposable
             string? Get(string name) =>
                 doc.Value.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
                     ? v.GetString() : null;
-            return new PairStatusResult(Get("status") ?? "", Get("controller_email"), Get("device_name"), Get("token"));
+            return new PairStatusResult(Get("status") ?? "", Get("controller_email"), Get("device_name"), Get("token"), Get("device_id"));
         }
         catch (Exception ex) { _log.Error($"Pair status failed: {ex.Message}"); return null; }
     }
@@ -333,68 +334,42 @@ public sealed class SupabaseClient : IDisposable
         }
     }
 
-    /// <summary>Fetch the current app rules for this device. Returns null
-    /// when the fetch failed (caller keeps enforcing the local rules);
-    /// an empty list is a real answer — the backend has no rules — and
-    /// must replace the local set.</summary>
-    public async Task<List<AppRule>?> FetchAppRulesAsync(CancellationToken ct = default)
+    /// <summary>Everything the server decides for this device. A null part means
+    /// the server did not say: keep what is already here.</summary>
+    public sealed record Sync(List<AppRule> Rules, Dictionary<string, int>? Limits, string? Alarms, string? Partner, string? DeviceId);
+
+    /// <summary>Null when the fetch failed; empty lists are real answers.</summary>
+    public async Task<Sync?> FetchSyncAsync(CancellationToken ct = default)
     {
         if (!IsConfigured) return null;
         try
         {
             using var req = NewRequest(HttpMethod.Get, "device/rules");
-            var doc = await SendJsonAsync(req, "App-rule fetch", ct);
-            if (doc is null) return null;
-            if (!doc.Value.TryGetProperty("rules", out var arr)) return new();
-            return arr.Deserialize<List<AppRule>>(_json) ?? new();
+            if (await SendJsonAsync(req, "App-rule fetch", ct) is not { } d || !d.TryGetProperty("rules", out var arr)) return null;
+            Dictionary<string, int>? limits = null;
+            if (d.TryGetProperty("limits", out var l) && l.ValueKind == JsonValueKind.Array)
+            {
+                limits = new(StringComparer.OrdinalIgnoreCase);
+                foreach (var x in l.EnumerateArray())
+                    if (x.GetProperty("app_key").GetString() is { } k) limits[k] = x.GetProperty("daily_minutes").GetInt32();
+            }
+            return new Sync(arr.Deserialize<List<AppRule>>(_json) ?? new(), limits,
+                d.TryGetProperty("alarms", out var a) ? a.GetRawText() : null,
+                d.TryGetProperty("partner", out var p) ? p.GetRawText() : null,
+                d.TryGetProperty("device_id", out var i) ? i.GetString() : null);
         }
-        catch (Exception ex)
-        {
-            _log.Error($"App-rule fetch failed: {ex.Message}");
-            return null;
-        }
+        catch (Exception ex) { _log.Error($"App-rule fetch failed: {ex.Message}"); return null; }
     }
 
-    /// <summary>Tell the backend this device consents to screen sharing
-    /// (and, separately, to remote input). Only the device's own token can
-    /// set this — the owner can never grant it. Returns true on success.</summary>
-    public async Task<bool> SetScreenConsentAsync(bool granted, bool remoteInput, CancellationToken ct = default)
+    /// <summary>Program names on this computer, for whoever locks them.</summary>
+    public async Task<bool> UploadAppsAsync(IEnumerable<(string Key, string Label)> apps, CancellationToken ct = default)
     {
-        if (!IsConfigured) return false;
         try
         {
-            using var req = NewRequest(HttpMethod.Post, "device/screen-consent",
-                new { granted, remote_input = remoteInput });
-            var doc = await SendJsonAsync(req, "Screen consent", ct);
-            return doc is not null &&
-                   doc.Value.TryGetProperty("ok", out var ok) && ok.GetBoolean();
+            using var req = NewRequest(HttpMethod.Post, "device/apps", new { apps = apps.Select(a => new { key = a.Key, label = a.Label }) });
+            return await SendJsonAsync(req, "Apps upload", ct) is { } d && d.TryGetProperty("ok", out var ok) && ok.GetBoolean();
         }
-        catch (Exception ex)
-        {
-            _log.Error($"Screen consent failed: {ex.Message}");
-            return false;
-        }
-    }
-
-    /// <summary>Upload the latest screen frame (base64 JPEG) during an
-    /// active consented session. Best-effort; a failed upload is logged
-    /// and the capture loop simply tries again next tick.</summary>
-    public async Task<bool> UploadScreenFrameAsync(string jpegBase64, CancellationToken ct = default)
-    {
-        if (!IsConfigured) return false;
-        try
-        {
-            using var req = NewRequest(HttpMethod.Post, "device/screen-frame",
-                new { jpeg_base64 = jpegBase64 });
-            var doc = await SendJsonAsync(req, "Screen frame", ct);
-            return doc is not null &&
-                   doc.Value.TryGetProperty("ok", out var ok) && ok.GetBoolean();
-        }
-        catch (Exception ex)
-        {
-            _log.Error($"Screen frame upload failed: {ex.Message}");
-            return false;
-        }
+        catch (Exception ex) { _log.Error($"Apps upload failed: {ex.Message}"); return false; }
     }
 
     public void Dispose() => _http.Dispose();

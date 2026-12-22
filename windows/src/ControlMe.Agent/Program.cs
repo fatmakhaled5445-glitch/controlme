@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using System.Linq;
 using System.Windows;
 using ControlMe.Agent.Core;
 using ControlMe.Agent.Services;
@@ -9,14 +10,20 @@ namespace ControlMe.Agent;
 
 /// <summary>
 /// Entry point. Loads config, starts the agent background service, then
-/// shows the status window. The agent keeps running (tray-able in future)
-/// even if the window is closed — closing the window minimises to tray.
+/// shows the status window. The agent keeps running
+/// even if the window is closed — closing the window hides it next to the clock.
 /// </summary>
 public static class Program
 {
     [STAThread]
-    public static void Main()
+    public static void Main(string[] args)
     {
+        // One copy only: two would both count the same minutes. Opening the
+        // app again just shows the window of the one that is running.
+        using var only = new System.Threading.Mutex(true, "Local\\Mahameho.Agent", out var first);
+        using var show = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, "Local\\Mahameho.Show");
+        if (!first) { show.Set(); return; }
+
         // Without this, any error while the app is starting (a bad
         // appsettings.json, a XAML/resource problem, a service
         // constructor throwing) kills the process silently: the window
@@ -30,7 +37,6 @@ public static class Program
         {
             var app = new App();
             app.InitializeComponent();
-            App.ApplyTheme(App.LoadThemePref()); // user's saved color theme
             // After the window exists, a UI-thread error should pop a
             // message, not close the whole app.
             app.DispatcherUnhandledException += (_, e) =>
@@ -45,12 +51,15 @@ public static class Program
             var blocker = new AppBlocker(logger);
             var usage = new UsageTracker(logger);
             blocker.BlockedAttempt += usage.RecordBlocked; // count blocked opens like the phone
-            var screenShare = new ScreenShareService(logger);
-            var executor = new CommandExecutor(blocker, screenShare, logger);
-            var service = new AgentService(supabase, executor, blocker, logger, config, usage);
+            var executor = new CommandExecutor(blocker, logger);
+            var alarms = new AlarmClock(LocalState.Get, LocalState.Set, DateTime.Now);
+            var service = new AgentService(supabase, executor, blocker, logger, config, usage, alarms);
 
-            app.MainWindow = new MainWindow(service, supabase, config, logger);
-            app.MainWindow.Show();
+            var window = new MainWindow(service, supabase, blocker, alarms, config, logger);
+            app.MainWindow = window;
+            // Started by Windows: stay next to the clock, do not pop up.
+            if (args.Contains("--background")) window.StartHidden(); else window.Show();
+            _ = System.Threading.Tasks.Task.Run(() => { while (true) { show.WaitOne(); window.Dispatcher.BeginInvoke(window.BringUp); } });
             _ = service.StartAsync(); // fire-and-forget; errors are logged, never crash the UI
             app.Run();
         }
@@ -101,8 +110,6 @@ public sealed class AgentConfig
     public string DeviceId { get; set; } = string.Empty;   // assigned at link time
     public string DeviceName { get; set; } = Environment.MachineName;
     public int PollIntervalSeconds { get; set; } = 5;
-    public bool ScreenShareEnabled { get; set; } = false;  // requires on-device consent per session
-    public bool RemoteInputEnabled { get; set; } = false;  // separate consent for mouse/keyboard
 
     /// <summary>Why this config cannot link the agent, in plain words
     /// for the log. Empty = linked. Placeholder values from
@@ -115,7 +122,7 @@ public sealed class AgentConfig
         var problems = new List<string>();
         if (string.IsNullOrWhiteSpace(SupabaseUrl) || SupabaseUrl.Contains("YOUR-PROJECT"))
             problems.Add("SupabaseUrl is missing or still the example placeholder");
-        else if (!Uri.TryCreate(SupabaseUrl, UriKind.Absolute, out var uri) || uri.Scheme != "https")
+        else if (!Uri.TryCreate(SupabaseUrl, UriKind.Absolute, out var uri) || (uri.Scheme != "https" && !uri.IsLoopback))
             problems.Add("SupabaseUrl is not a valid https URL");
         if (string.IsNullOrWhiteSpace(SupabaseAnonKey) || SupabaseAnonKey == "YOUR-ANON-KEY")
             problems.Add("SupabaseAnonKey is missing or still the example placeholder");

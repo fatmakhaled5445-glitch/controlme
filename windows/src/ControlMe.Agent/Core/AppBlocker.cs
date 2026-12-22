@@ -31,6 +31,25 @@ public sealed class AppBlocker : IDisposable
     /// stopped, so the usage tracker can count it like the phone does.</summary>
     public event Action<string>? BlockedAttempt;
 
+    /// <summary>Raised when a locked program was closed: name, its label, when
+    /// it opens (null = not by itself), and whether it was the daily limit.</summary>
+    public event Action<string, string, DateTime?, bool>? Closed;
+
+    /// <summary>Today's seconds of a program, for the daily limits.</summary>
+    public Func<string, long>? SecondsToday { get; set; }
+    private Dictionary<string, int> _limits = new(StringComparer.OrdinalIgnoreCase);
+
+    // Never closed, whatever a rule says: Windows itself, and this app with
+    // the part of Windows that draws it.
+    private static readonly HashSet<string> Protected = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "explorer.exe", "controlme.agent.exe", "msedgewebview2.exe", "taskmgr.exe", "systemsettings.exe",
+        "applicationframehost.exe", "svchost.exe", "csrss.exe", "winlogon.exe", "wininit.exe", "services.exe", "lsass.exe",
+        "dwm.exe", "smss.exe", "sihost.exe", "ctfmon.exe", "textinputhost.exe", "searchhost.exe", "shellexperiencehost.exe",
+        "startmenuexperiencehost.exe", "logonui.exe", "lockapp.exe", "conhost.exe", "runtimebroker.exe",
+    };
+    public static bool IsProtected(string executable) => Protected.Contains(Normalise(executable));
+
     private readonly AgentLogger _log;
     private readonly System.Threading.Timer _timer;
     private readonly string _dbPath;
@@ -109,12 +128,14 @@ public sealed class AppBlocker : IDisposable
         var exe = Normalise(executable);
         lock (_lock)
         {
-            var existing = _rules.FirstOrDefault(r =>
-                string.Equals(r.Executable, exe, StringComparison.OrdinalIgnoreCase));
-            if (existing is { Blocked: true, BlockedUntil: null }) return null;
+            var mine = _rules.Where(r => string.Equals(r.Executable, exe, StringComparison.OrdinalIgnoreCase)).ToList();
+            var existing = mine.FirstOrDefault(r => r.Blocked && r.BlockedUntil is null && r.Until is null && r.AllowedFrom is null && r.ActiveDays is null)
+                ?? mine.FirstOrDefault(r => r.BlockedUntil is not null);
+            if (existing is { Blocked: true, BlockedUntil: null, Until: null, AllowedFrom: null, ActiveDays: null }) return null;
             var until = DateTimeOffset.UtcNow + duration;
             if (existing?.BlockedUntil is { } prev && prev > until) until = prev;
-            _rules.RemoveAll(r =>
+            // Timed rules (every night…) stay next to it.
+            _rules.RemoveAll(r => r.BlockedUntil is not null &&
                 string.Equals(r.Executable, exe, StringComparison.OrdinalIgnoreCase));
             _rules.Add(new AppRule
             {
@@ -166,6 +187,7 @@ public sealed class AppBlocker : IDisposable
                 AllowedFrom = r.AllowedFrom,
                 AllowedUntil = r.AllowedUntil,
                 ActiveDays = r.ActiveDays is null ? null : new HashSet<int>(r.ActiveDays),
+                Until = r.Until,
             }).ToList();
             // TEMP_LOCK is a command, not a backend rule: a rule sync must
             // not silently cancel an unexpired temp lock. It survives
@@ -175,76 +197,113 @@ public sealed class AppBlocker : IDisposable
             foreach (var temp in _rules.Where(r =>
                          r.BlockedUntil is { } u && u > now).ToList())
             {
-                var covered = synced.Any(r => r.Blocked &&
+                var covered = synced.Any(r => r.Blocked && r.Until is null && r.AllowedFrom is null && r.ActiveDays is null &&
                     string.Equals(r.Executable, temp.Executable,
                         StringComparison.OrdinalIgnoreCase));
                 if (covered) continue;
-                synced.RemoveAll(r => string.Equals(r.Executable, temp.Executable,
-                    StringComparison.OrdinalIgnoreCase));
                 synced.Add(temp);
             }
             _rules = synced;
             SaveRules();
         }
-        _log.Info($"Synced {_rules.Count} app rules from backend.");
     }
 
     public bool IsBlocked(string executable)
     {
         var exe = Normalise(executable);
+        if (Protected.Contains(exe)) return false;
         lock (_lock)
-            return _commandLocks.Contains(exe) ||
-                _rules.Any(r => r.IsActiveNow &&
-                    string.Equals(r.Executable, exe, StringComparison.OrdinalIgnoreCase));
+            if (_commandLocks.Contains(exe) || _rules.Any(r => r.IsActiveNow &&
+                    string.Equals(r.Executable, exe, StringComparison.OrdinalIgnoreCase))) return true;
+        return LimitReached(exe);
     }
+
+    /// <summary>Minutes per day per program, from the last sync.</summary>
+    public void SyncLimits(Dictionary<string, int> limits) { lock (_lock) _limits = limits; }
+
+    private bool LimitReached(string exe)
+    {
+        int minutes;
+        lock (_lock) if (!_limits.TryGetValue(exe, out minutes)) return false;
+        return SecondsToday is { } f && f(exe) >= minutes * 60L;
+    }
+
+    // A program that was already open gets asked to close, so it can offer to
+    // save; it is stopped if it is still there after this long.
+    private static readonly TimeSpan SaveTime = TimeSpan.FromSeconds(20);
+    private readonly Dictionary<int, DateTime> _asked = new();
+    private int _enforcing;
 
     private void EnforceOnce()
     {
-        lock (_lock)
-        {
-            // Auto-unlock expired TEMP_LOCKs (also after a restart that
-            // spanned the expiry: the persisted BlockedUntil is past).
-            var now = DateTimeOffset.UtcNow;
-            var expired = _rules.Where(r => r.BlockedUntil is { } u && u <= now).ToList();
-            if (expired.Count > 0)
-            {
-                foreach (var r in expired)
-                    _log.Info($"TEMP_LOCK expired, auto-unlocked: {r.Executable}");
-                _rules.RemoveAll(r => expired.Contains(r));
-                SaveRules();
-            }
-        }
-        List<AppRule> active;
-        HashSet<string> commandLocked;
-        lock (_lock)
-        {
-            active = _rules.Where(r => r.IsActiveNow).ToList();
-            commandLocked = new HashSet<string>(_commandLocks, StringComparer.OrdinalIgnoreCase);
-        }
-        if (active.Count == 0 && commandLocked.Count == 0) return;
+        // The timer does not wait for a slow round.
+        if (Interlocked.Exchange(ref _enforcing, 1) == 1) return;
+        try { Enforce(); }
+        catch (Exception ex) { _log.Error($"Lock check failed: {ex.Message}"); }
+        finally { Interlocked.Exchange(ref _enforcing, 0); }
+    }
 
+    private void Enforce()
+    {
+        List<AppRule> active;
+        HashSet<string> locked;
+        lock (_lock)
+        {
+            // Finished TEMP_LOCKs open by themselves, also after a restart.
+            if (_rules.RemoveAll(r => r.BlockedUntil is { } u && u <= DateTimeOffset.UtcNow) > 0) SaveRules();
+            active = _rules.Where(r => r.IsActiveNow).ToList();
+            locked = new HashSet<string>(_commandLocks, StringComparer.OrdinalIgnoreCase);
+            foreach (var r in active) locked.Add(r.Executable);
+            foreach (var k in _limits.Keys) if (LimitReached(k)) locked.Add(k);
+        }
+        locked.RemoveWhere(IsProtected);
+        if (locked.Count == 0) { _asked.Clear(); return; }
+
+        var told = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var process in Process.GetProcesses())
         {
-            string name;
-            try { name = process.ProcessName + ".exe"; }
-            catch { continue; }
-            var rule = active.FirstOrDefault(r =>
-                string.Equals(r.Executable, name, StringComparison.OrdinalIgnoreCase));
-            var lockedByCommand = commandLocked.Contains(Normalise(name));
-            if (rule is null && !lockedByCommand) continue;
-            try
+            using (process)
             {
-                process.Kill(entireProcessTree: true);
-                _log.Warn(rule is not null
-                    ? $"Blocked launch: killed {name} (rule: {rule.DisplayName})."
-                    : $"Blocked launch: killed {name} (LOCK_APP command lock).");
-                LogBlockEvent(name);
-            }
-            catch (Exception ex)
-            {
-                _log.Error($"Could not kill {name}: {ex.Message} (may need admin).");
+                string name;
+                try { name = Normalise(process.ProcessName + ".exe"); } catch { continue; }
+                if (!locked.Contains(name)) continue;
+                try
+                {
+                    if (process.SessionId != Process.GetCurrentProcess().SessionId) continue;
+                    var wasOpen = false;
+                    try { wasOpen = DateTime.Now - process.StartTime > TimeSpan.FromSeconds(12); } catch { }
+                    if (wasOpen && process.MainWindowHandle != IntPtr.Zero)
+                    {
+                        if (!_asked.TryGetValue(process.Id, out var since))
+                        {
+                            _asked[process.Id] = DateTime.UtcNow;
+                            Tell(name, active, told);
+                            process.CloseMainWindow();
+                            continue;
+                        }
+                        if (DateTime.UtcNow - since < SaveTime) continue;
+                    }
+                    // Helper processes of a window that is still being saved.
+                    else if (wasOpen && _asked.Values.Any(t => DateTime.UtcNow - t < SaveTime)) continue;
+                    process.Kill(entireProcessTree: true);
+                    Tell(name, active, told);
+                    _log.Info($"Locked program closed: {name}");
+                }
+                catch (Exception ex) { _log.Warn($"Could not close {name}: {ex.Message}"); }
             }
         }
+        foreach (var id in _asked.Where(a => DateTime.UtcNow - a.Value > TimeSpan.FromMinutes(2)).Select(a => a.Key).ToList()) _asked.Remove(id);
+    }
+
+    private void Tell(string exe, List<AppRule> active, HashSet<string> told)
+    {
+        if (!told.Add(exe)) return;
+        LogBlockEvent(exe);
+        var mine = active.Where(r => string.Equals(r.Executable, exe, StringComparison.OrdinalIgnoreCase)).ToList();
+        var times = mine.Select(r => r.OpensAt(DateTime.Now)).ToList();
+        bool command; lock (_lock) command = _commandLocks.Contains(exe);
+        Closed?.Invoke(exe, mine.Select(r => r.DisplayName).FirstOrDefault(n => n.Length > 0) ?? exe[..^4],
+            command || times.Count == 0 || times.Contains(null) ? null : times.Max(), mine.Count == 0 && !command);
     }
 
     private static string Normalise(string exe)
@@ -258,12 +317,12 @@ public sealed class AppBlocker : IDisposable
         conn.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            CREATE TABLE IF NOT EXISTS app_rules (
-                executable TEXT PRIMARY KEY,
+            CREATE TABLE IF NOT EXISTS rules3 (
+                executable TEXT NOT NULL, -- not unique: one program can have a night rule and a weekend rule
                 display_name TEXT NOT NULL DEFAULT '',
                 blocked INTEGER NOT NULL DEFAULT 1,
                 allowed_from TEXT, allowed_until TEXT,
-                active_days TEXT, blocked_until TEXT
+                active_days TEXT, blocked_until TEXT, until_at TEXT
             );
             CREATE TABLE IF NOT EXISTS block_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -275,24 +334,14 @@ public sealed class AppBlocker : IDisposable
             );
             """;
         cmd.ExecuteNonQuery();
-        // Migration for rules.db files created before active_days existed.
-        using var cols = conn.CreateCommand();
-        cols.CommandText = "SELECT COUNT(*) FROM pragma_table_info('app_rules') WHERE name = 'active_days'";
-        if (Convert.ToInt64(cols.ExecuteScalar()) == 0)
-        {
-            using var alter = conn.CreateCommand();
-            alter.CommandText = "ALTER TABLE app_rules ADD COLUMN active_days TEXT";
-            alter.ExecuteNonQuery();
-        }
-        // Migration for rules.db files created before blocked_until existed.
-        using var cols2 = conn.CreateCommand();
-        cols2.CommandText = "SELECT COUNT(*) FROM pragma_table_info('app_rules') WHERE name = 'blocked_until'";
-        if (Convert.ToInt64(cols2.ExecuteScalar()) == 0)
-        {
-            using var alter = conn.CreateCommand();
-            alter.CommandText = "ALTER TABLE app_rules ADD COLUMN blocked_until TEXT";
-            alter.ExecuteNonQuery();
-        }
+        // Versions before 3.0 kept the rules in app_rules: carry them over once.
+        using var move = conn.CreateCommand();
+        move.CommandText = """
+            INSERT INTO rules3 (executable, display_name, blocked, allowed_from, allowed_until, active_days, blocked_until)
+                SELECT executable, display_name, blocked, allowed_from, allowed_until, active_days, blocked_until FROM app_rules;
+            DROP TABLE app_rules;
+            """;
+        try { move.ExecuteNonQuery(); } catch (SqliteException) { /* no old table */ }
     }
 
     private List<AppRule> LoadRules()
@@ -301,7 +350,7 @@ public sealed class AppBlocker : IDisposable
         using var conn = new SqliteConnection($"Data Source={_dbPath}");
         conn.Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT executable, display_name, blocked, allowed_from, allowed_until, active_days, blocked_until FROM app_rules";
+        cmd.CommandText = "SELECT executable, display_name, blocked, allowed_from, allowed_until, active_days, blocked_until, until_at FROM rules3";
         using var r = cmd.ExecuteReader();
         while (r.Read())
             list.Add(new AppRule
@@ -314,6 +363,7 @@ public sealed class AppBlocker : IDisposable
                 ActiveDays = ParseDays(r.IsDBNull(5) ? null : r.GetString(5)),
                 BlockedUntil = r.IsDBNull(6) ? null
                     : DateTimeOffset.TryParse(r.GetString(6), out var bu) ? bu : null,
+                Until = r.IsDBNull(7) ? null : DateTimeOffset.TryParse(r.GetString(7), out var ua) ? ua : null,
             });
         return list;
     }
@@ -379,12 +429,12 @@ public sealed class AppBlocker : IDisposable
         conn.Open();
         using var tx = conn.BeginTransaction();
         using var del = conn.CreateCommand();
-        del.CommandText = "DELETE FROM app_rules";
+        del.CommandText = "DELETE FROM rules3";
         del.ExecuteNonQuery();
         foreach (var r in _rules)
         {
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "INSERT INTO app_rules VALUES ($exe, $name, $blocked, $from, $until, $days, $blocked_until)";
+            cmd.CommandText = "INSERT INTO rules3 VALUES ($exe, $name, $blocked, $from, $until, $days, $blocked_until, $until_at)";
             cmd.Parameters.AddWithValue("$exe", r.Executable);
             cmd.Parameters.AddWithValue("$name", r.DisplayName);
             cmd.Parameters.AddWithValue("$blocked", r.Blocked ? 1 : 0);
@@ -396,6 +446,7 @@ public sealed class AppBlocker : IDisposable
             cmd.Parameters.AddWithValue("$blocked_until", r.BlockedUntil is null
                 ? DBNull.Value
                 : r.BlockedUntil.Value.ToString("o"));
+            cmd.Parameters.AddWithValue("$until_at", (object?)r.Until?.ToString("o") ?? DBNull.Value);
             cmd.ExecuteNonQuery();
         }
         tx.Commit();

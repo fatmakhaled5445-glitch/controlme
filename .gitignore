@@ -27,3 +27,5 @@ publish/
 .vs/
 *.user
 .DS_Store
+tests/device/out/
+tests/app-ui/shots/

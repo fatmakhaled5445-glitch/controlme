@@ -6,60 +6,76 @@ using System.Text.Json;
 
 namespace ControlMe.Agent.Core;
 
-/// <summary>
-/// The OPTIONAL personal-account session (email sign-in for the productivity
-/// tabs: tasks, habits, notes, plan, sleep). Completely separate from the
-/// device-control token (DeviceTokenStore): this holds the owner's own
-/// Supabase Auth session so PostgREST RLS (owner_id = auth.uid()) limits it
-/// to their own rows, and it never touches command-engine. Stored encrypted
-/// with DPAPI (CurrentUser) under %LocalAppData%\ControlMe\account.bin, so
-/// the refresh token is treated like a password at rest and cleared on sign
-/// out.
-/// </summary>
+/// <summary>The signed-in account, exactly as the screens wrote it (JSON),
+/// encrypted for this Windows user. Separate from the device's own token.</summary>
 public static class AccountStore
 {
-    public sealed class Session
-    {
-        public string AccessToken { get; set; } = string.Empty;
-        public string RefreshToken { get; set; } = string.Empty;
-        public string Email { get; set; } = string.Empty;
-        public string UserId { get; set; } = string.Empty;
-    }
+    private static readonly string FilePath = Path.Combine(AppFolder.Path, "account.bin");
 
-    private static readonly string Dir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ControlMe");
-    private static readonly string Path_ = Path.Combine(Dir, "account.bin");
-
-    public static Session? Load()
+    public static string Load()
     {
         try
         {
-            if (!File.Exists(Path_)) return null;
-            var plain = ProtectedData.Unprotect(
-                File.ReadAllBytes(Path_), null, DataProtectionScope.CurrentUser);
-            var s = JsonSerializer.Deserialize<Session>(Encoding.UTF8.GetString(plain));
-            return string.IsNullOrWhiteSpace(s?.RefreshToken) ? null : s;
+            if (!File.Exists(FilePath)) return "";
+            var text = Encoding.UTF8.GetString(ProtectedData.Unprotect(
+                File.ReadAllBytes(FilePath), null, DataProtectionScope.CurrentUser));
+            // Written by versions before 3.0 in another shape: translate once.
+            using var doc = JsonDocument.Parse(text);
+            if (!doc.RootElement.TryGetProperty("RefreshToken", out var r)) return text;
+            string Get(string n) => doc.RootElement.TryGetProperty(n, out var v) ? v.GetString() ?? "" : "";
+            return JsonSerializer.Serialize(new { access = Get("AccessToken"), refresh = r.GetString(), email = Get("Email") });
         }
-        catch
+        catch { return ""; } // unreadable = signed out
+    }
+
+    public static void Save(string session)
+    {
+        if (string.IsNullOrWhiteSpace(session)) { try { File.Delete(FilePath); } catch { } return; }
+        Directory.CreateDirectory(AppFolder.Path);
+        File.WriteAllBytes(FilePath, ProtectedData.Protect(Encoding.UTF8.GetBytes(session), null, DataProtectionScope.CurrentUser));
+    }
+}
+
+public static class AppFolder
+{
+    public static readonly string Path = System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ControlMe");
+}
+
+/// <summary>Small remembered facts (which device this is, who holds the lock…).</summary>
+public static class LocalState
+{
+    private static readonly object Gate = new();
+    private static string FilePath => System.IO.Path.Combine(AppFolder.Path, "state.json");
+    private static System.Collections.Generic.Dictionary<string, string>? _all;
+
+    private static System.Collections.Generic.Dictionary<string, string> All()
+    {
+        if (_all is not null) return _all;
+        try { _all = JsonSerializer.Deserialize<System.Collections.Generic.Dictionary<string, string>>(File.ReadAllText(FilePath)); } catch { }
+        return _all ??= new();
+    }
+    public static string Get(string key) { lock (Gate) return All().TryGetValue(key, out var v) ? v : ""; }
+    public static void Set(string key, string value)
+    {
+        lock (Gate)
         {
-            // Corrupt / foreign DPAPI blob: treat as signed out.
-            return null;
+            if (All().TryGetValue(key, out var old) && old == value) return;
+            All()[key] = value;
+            try { Directory.CreateDirectory(AppFolder.Path); File.WriteAllText(FilePath, JsonSerializer.Serialize(_all)); } catch { }
         }
     }
 
-    public static bool IsSignedIn => Load() is not null;
-
-    public static void Save(Session s)
+    /// <summary>Does another person hold the lock right now?</summary>
+    public static bool PartnerActive()
     {
-        Directory.CreateDirectory(Dir);
-        var cipher = ProtectedData.Protect(
-            Encoding.UTF8.GetBytes(JsonSerializer.Serialize(s)), null, DataProtectionScope.CurrentUser);
-        File.WriteAllBytes(Path_, cipher);
-    }
-
-    public static void Clear()
-    {
-        try { if (File.Exists(Path_)) File.Delete(Path_); }
-        catch { /* best effort */ }
+        try
+        {
+            using var d = JsonDocument.Parse(Get("partner"));
+            if (d.RootElement.ValueKind != JsonValueKind.Object) return false;
+            return !d.RootElement.TryGetProperty("ends_at", out var e) || e.ValueKind != JsonValueKind.String
+                || DateTimeOffset.Parse(e.GetString()!) > DateTimeOffset.UtcNow;
+        }
+        catch { return false; }
     }
 }

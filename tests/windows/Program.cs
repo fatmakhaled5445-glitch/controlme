@@ -1,6 +1,7 @@
 // Run: dotnet run --project tests/windows
 using ControlMe.Agent.Core;
 
+
 var failed = 0;
 void Check(string name, long got, long want)
 {
@@ -26,5 +27,37 @@ Check("laptop slept 8 hours", c2.Advance(8 * 60 * Min, 0, false, false), 0);
 Check("and goes on after waking", c2.Advance(8 * 60 * Min + 3000, 0, false, false), 3);
 Check("lock screen is not an app", UsageClock.IsSystemSurface("lockapp.exe") ? 1 : 0, 1);
 Check("chrome is an app", UsageClock.IsSystemSurface("chrome.exe") ? 1 : 0, 0);
+
+// ---- the alarm clock ----
+const string One = "{\"id\":\"a\",\"hour\":7,\"minute\":0,\"days\":[],\"snooze\":1,\"on_pc\":true,\"enabled\":true}";
+string Al(string days, string more = "\"on_pc\":true,\"enabled\":true") => "[{\"id\":\"a\",\"hour\":7,\"minute\":0,\"days\":[" + days + "],\"snooze\":1," + more + "}]";
+var tue = new DateTime(2026, 12, 22);
+AlarmClock Clock(string list, DateTime start, Dictionary<string, string>? store = null)
+{
+    var d = store ?? new Dictionary<string, string>();
+    var c = new AlarmClock(k => d.GetValueOrDefault(k, ""), (k, v) => d[k] = v, start); c.FromApp(list, false); return c;
+}
+int Rings(AlarmClock c, DateTime from, int seconds, int step = 1) { var n = 0; for (var i = 0; i <= seconds; i += step) if (c.Due(from.AddSeconds(i)) is not null) n++; return n; }
+Check("rings once at 7:00", Rings(Clock(Al(""), tue.AddHours(6.9)), tue.AddHours(6.9), 1800), 1);
+Check("Tuesday alarm rings on Tuesday", Rings(Clock(Al("2"), tue.AddHours(6.9)), tue.AddHours(6.9), 1800), 1);
+Check("Monday alarm stays quiet on Tuesday", Rings(Clock(Al("1"), tue.AddHours(6.9)), tue.AddHours(6.9), 1800), 0);
+Check("switched off", Rings(Clock(Al("", "\"on_pc\":true,\"enabled\":false"), tue.AddHours(6.9)), tue.AddHours(6.9), 1800), 0);
+Check("phone only", Rings(Clock(Al("", "\"on_pc\":false,\"enabled\":true"), tue.AddHours(6.9)), tue.AddHours(6.9), 1800), 0);
+var sleepy = Clock(Al(""), tue.AddHours(1)); Check("woke 10 min late: rings", sleepy.Due(tue.AddHours(7).AddMinutes(10)) is not null ? 1 : 0, 1);
+sleepy = Clock(Al(""), tue.AddHours(1)); Check("woke 3 hours late: too late", sleepy.Due(tue.AddHours(10)) is not null ? 1 : 0, 0);
+var sn = Clock(Al(""), tue.AddHours(6.9)); sn.Due(tue.AddHours(7)); sn.Snooze(One, 0, tue.AddHours(7));
+Check("snooze: quiet for 5 minutes", Rings(sn, tue.AddHours(7).AddSeconds(1), 298), 0); var again = sn.Due(tue.AddHours(7).AddMinutes(5)); Check("then rings with none left", again?.Snoozes ?? -1, 0);
+sn.Stopped(One); Check("a one-time alarm does not ring tomorrow", Rings(sn, tue.AddDays(1).AddHours(6.9), 1800), 0);
+sn.ForgetFired(new[] { "a" }); Check("unless switched on again", Rings(sn, tue.AddDays(2).AddHours(6.9), 1800), 1);
+var store1 = new Dictionary<string, string>(); var srv = Clock("[]", tue, store1); srv.FromApp(Al(""), true); srv.FromServer("[]"); Check("the server's older list does not win", store1["alarms"].Length > 5 ? 1 : 0, 1); srv.FromApp(Al(""), false); srv.FromServer("[]"); Check("then the server's list counts", store1["alarms"].Length, 2);
+Check("a broken list does not crash", Clock("{oops", tue).Due(tue.AddHours(7)) is null ? 1 : 0, 1);
+// ---- locks ----
+AppRule Rule(string schedule) => System.Text.Json.JsonSerializer.Deserialize<AppRule>("{\"app_id\":\"chrome.exe\",\"action\":\"block\",\"schedule\":" + schedule + "}")!;
+var night = Rule("{\"start\":\"23:00\",\"end\":\"07:00\"}");
+Check("night lock at 23:30", night.IsActiveAt(tue.AddHours(23.5)) ? 1 : 0, 1); Check("open at noon", night.IsActiveAt(tue.AddHours(12)) ? 1 : 0, 0);
+Check("opens at 7 tomorrow", (long)(night.OpensAt(tue.AddHours(23.5))!.Value - tue).TotalHours, 31);
+var hour = Rule("{\"until\":\"" + DateTimeOffset.Now.AddHours(1).ToString("o") + "\"}");
+Check("for an hour: locked now", hour.IsActiveNow ? 1 : 0, 1); Check("open after it", hour.IsActiveAt(DateTime.Now.AddMinutes(61)) ? 1 : 0, 0);
+Check("for good: no opening time", Rule("null").OpensAt(tue) is null ? 1 : 0, 1);
 Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
 return failed == 0 ? 0 : 1;

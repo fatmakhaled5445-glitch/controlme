@@ -15,44 +15,13 @@ namespace ControlMe.Agent.Core;
 public sealed class CommandExecutor
 {
     private readonly AppBlocker _blocker;
-    private readonly ScreenShareService _screenShare;
     private readonly AgentLogger _log;
 
-    public CommandExecutor(AppBlocker blocker, ScreenShareService screenShare, AgentLogger log)
+    public CommandExecutor(AppBlocker blocker, AgentLogger log)
     {
         _blocker = blocker;
-        _screenShare = screenShare;
         _log = log;
     }
-
-    /// <summary>Consent toggles from the UI; revoking ends any active session.</summary>
-    public bool ScreenShareConsentEnabled
-    {
-        get => _screenShare.ScreenShareConsentEnabled;
-        set => _screenShare.ScreenShareConsentEnabled = value;
-    }
-    public bool RemoteInputConsentEnabled
-    {
-        get => _screenShare.RemoteInputConsentEnabled;
-        set => _screenShare.RemoteInputConsentEnabled = value;
-    }
-
-    /// <summary>True while a screen-share session is actually running, for
-    /// the status window's "الشاشة بتتشارك دلوقتي" banner.</summary>
-    public bool IsScreenSharing => _screenShare.IsSessionActive;
-    public void StopScreenShareIfActive()
-    {
-        if (_screenShare.IsSessionActive) _screenShare.Stop();
-    }
-
-    /// <summary>Begin a local screen-share session if consent is on.</summary>
-    public bool StartScreenShareLocal() => _screenShare.Start();
-
-    /// <summary>Raise/lower remote-control permission within a live session.</summary>
-    public void SetInputAllowed(bool allowed) => _screenShare.SetInputAllowed(allowed);
-
-    /// <summary>Capture one JPEG frame (base64) if a session is active.</summary>
-    public string? CaptureScreenFrame() => _screenShare.CaptureJpegBase64();
 
     public async Task<CommandResult> ExecuteAsync(Command cmd)
     {
@@ -70,9 +39,6 @@ public sealed class CommandExecutor
                 CommandType.GetInstalledApps => GetInstalledAppsResult(),
                 CommandType.GetUsage => GetUsageResult(),
                 CommandType.Ping => CommandResult.Success("pong"),
-                CommandType.StartScreenShare => StartScreenShare(),
-                CommandType.StopScreenShare => StopScreenShare(),
-                CommandType.RemoteInput => RemoteInput(cmd),
                 CommandType.LockDevice => LockDevice(),
                 // Protocol: remote unlock of a secured device is not
                 // possible without the user's credentials — fail honestly.
@@ -231,50 +197,6 @@ public sealed class CommandExecutor
         try { return p.WorkingSet64; } catch { return 0; }
     }
 
-    private CommandResult StartScreenShare()
-    {
-        // Consent lives on the device: the owner can only ask to view once
-        // the device owner has turned the "share my screen" switch on. If it
-        // is off, we fail honestly and tell them what to do.
-        if (_screenShare.Start())
-            return CommandResult.Success("Screen-share session is active.");
-        return CommandResult.Fail(
-            "NOT_CONSENTED: screen sharing is off on this device. The device owner must turn on the share switch in the agent window.");
-    }
-
-    private CommandResult StopScreenShare()
-    {
-        _screenShare.Stop();
-        return CommandResult.Success("Screen-share session stopped.");
-    }
-
-    private CommandResult RemoteInput(Command cmd)
-    {
-        var kind = cmd.PayloadString("kind");
-        if (kind is null) return CommandResult.Fail("REMOTE_INPUT requires a 'kind'.");
-        var ev = new RemoteInputEvent(
-            Kind: kind,
-            X: cmd.PayloadDouble("x") ?? 0,
-            Y: cmd.PayloadDouble("y") ?? 0,
-            Button: (int)(cmd.PayloadLong("button") ?? 0),
-            Double: cmd.PayloadBool("double"),
-            ScrollDy: (int)(cmd.PayloadLong("dy") ?? 0),
-            KeyCode: (int)(cmd.PayloadLong("code") ?? 0),
-            Ctrl: cmd.PayloadBool("ctrl"),
-            Alt: cmd.PayloadBool("alt"),
-            Shift: cmd.PayloadBool("shift"),
-            Meta: cmd.PayloadBool("meta"),
-            Text: cmd.PayloadString("text"));
-        // Injection is gated inside ScreenShareService: it refuses unless a
-        // consented session with remote control is active. The command-engine
-        // already refused to queue this without such a session, but the
-        // device stays the final gate.
-        if (_screenShare.InjectInput(ev))
-            return CommandResult.Success($"Remote input ({kind}) applied.");
-        return CommandResult.Fail(
-            "NOT_CONSENTED: remote control is not enabled on this device, or the input could not be delivered.");
-    }
-
     private static CommandResult LockDevice()
     {
         // Locks the Windows session (Win+L equivalent). The user unlocks with
@@ -285,17 +207,17 @@ public sealed class CommandExecutor
     }
 
     /// <summary>
-    /// Installed programs from the registry Uninstall keys (both 64-bit and
-    /// 32-bit views), plus currently running processes for apps that have no
-    /// uninstall entry (e.g. portable / Store apps). No admin rights needed
-    /// to read.
+    /// Installed programs from the registry (whole machine and this user),
+    /// plus programs with a window open now. No admin rights needed.
     /// </summary>
     public static List<InstalledApp> GetInstalledApps()
     {
         var apps = new Dictionary<string, InstalledApp>(StringComparer.OrdinalIgnoreCase);
-        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        foreach (var (hive, view) in new[] {
+            (RegistryHive.LocalMachine, RegistryView.Registry64), (RegistryHive.LocalMachine, RegistryView.Registry32),
+            (RegistryHive.CurrentUser, RegistryView.Default) })
         {
-            using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+            using var baseKey = RegistryKey.OpenBaseKey(hive, view);
             using var key = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
             if (key is null) continue;
             foreach (var sub in key.GetSubKeyNames())
@@ -313,21 +235,33 @@ public sealed class CommandExecutor
                 };
             }
         }
-        // Also surface running GUI processes so portable apps are visible.
         foreach (var p in Process.GetProcesses())
         {
+            using (p)
             try
             {
-                if (p.MainWindowHandle == IntPtr.Zero) continue;
-                var name = p.MainWindowTitle;
-                if (name.Length == 0) continue;
-                var key = p.ProcessName;
-                if (!apps.ContainsKey(key))
-                    apps[key] = new InstalledApp { DisplayName = key, ExecutablePath = SafePath(p) };
+                if (p.MainWindowHandle == IntPtr.Zero || p.MainWindowTitle.Length == 0) continue;
+                apps.TryAdd(p.ProcessName, new InstalledApp { DisplayName = p.ProcessName, ExecutablePath = SafePath(p) });
             }
-            catch { /* process exited mid-enumeration */ }
+            catch { /* process exited meanwhile */ }
         }
         return apps.Values.OrderBy(a => a.DisplayName).ToList();
+    }
+
+    /// <summary>What the person who locks can pick from: programs really used
+    /// here (their names are right), then installed ones with a known exe.</summary>
+    public static List<(string Key, string Label)> LockableApps(IEnumerable<(string Key, string Label)> used)
+    {
+        var all = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, label) in used) all.TryAdd(key, label);
+        foreach (var a in GetInstalledApps())
+        {
+            var exe = ExecutableName(a).ToLowerInvariant();
+            if (exe.Length == 0 || exe.StartsWith("unins") || exe.Contains("setup") || exe.Contains("install") || exe.Contains("update")) continue;
+            all.TryAdd(exe, a.DisplayName);
+        }
+        return all.Where(a => !AppBlocker.IsProtected(a.Key) && !UsageClock.IsSystemSurface(a.Key))
+            .OrderBy(a => a.Value, StringComparer.CurrentCultureIgnoreCase).Take(500).Select(a => (a.Key, a.Value)).ToList();
     }
 
     private static string? SafePath(Process p)
@@ -354,6 +288,15 @@ internal static class NativeMethods
     // behind the active window, never its content).
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    public static extern int DwmSetWindowAttribute(IntPtr hWnd, int attribute, ref int value, int size);
 
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);

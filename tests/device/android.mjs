@@ -1,0 +1,41 @@
+// Uses the built app on an emulator the way a person would.
+import { execSync, spawn } from "node:child_process"; import fs from "node:fs"; import path from "node:path";
+import { wait, until, page, login, solve, state, put, alarmIn, fails } from "./cdp.mjs";
+const here = import.meta.dirname, out = path.join(here, "out"); fs.mkdirSync(out, { recursive: true }); const P = "com.controlme.agent";
+const adb = (c) => { try { return execSync("adb " + c, { encoding: "utf8", timeout: 60000, stdio: ["ignore", "pipe", "pipe"] }); } catch (e) { return (e.stdout || "") + (e.stderr || ""); } }, sh = (c) => adb(`shell "${c}"`);
+const shot = (n) => { try { fs.writeFileSync(path.join(out, n + ".png"), execSync("adb exec-out screencap -p", { maxBuffer: 5e7 })); } catch (e) { console.log("no shot", n); } };
+const top = () => sh("dumpsys activity activities").split("\n").filter((l) => /ResumedActivity/.test(l)).join(" ");
+const connect = async (pick) => { const pid = sh(`pidof ${P}`).trim().split(" ")[0]; if (!pid) return null; adb("forward --remove-all"); adb(`forward tcp:9222 localabstract:webview_devtools_remote_${pid}`); return page(9222, pick); };
+const srv = spawn("node", ["--import", "./register.mjs", "../device/mock-server.mjs"], { cwd: path.join(here, "../engine"), stdio: "inherit" }); await wait(2500);
+adb("logcat -c"); adb("reverse tcp:8787 tcp:8787"); console.log(adb(`install -r -g ${process.argv[2]}`)); sh(`appops set ${P} GET_USAGE_STATS allow`); sh(`dumpsys deviceidle whitelist +${P}`); sh("settings put global window_animation_scale 0");
+sh(`am start -n ${P}/.MainActivity`);
+let p = await until("the app opens", () => connect("!!document.querySelector('[name=email]')"), 90000); await wait(1500); shot("a1-login");
+await p.ev(login); await until("signing in links the phone", async () => (await state()).devices?.length === 1 && (await state()).device_tokens?.length === 1); const dev = (await state()).devices[0]; console.log(JSON.stringify(dev));
+await until("the phone is linked in the app", () => p.ev("CM.native('status').then(s=>s.linked&&s.device_id==='" + dev.id + "')")); await wait(3000); shot("a2-home-asks");
+console.log("perms", await p.ev("CM.native('status').then(s=>JSON.stringify(s.perms))")); sh(`appops set ${P} SYSTEM_ALERT_WINDOW allow`);
+await until("program names reach the server", async () => (await state()).device_apps?.[0]?.apps?.length > 2); const apps = (await state()).device_apps?.[0]?.apps || []; console.log(apps.map((a) => a.key).join(" "));
+await until("heartbeat", async () => (await state()).devices[0].last_seen_at);
+// usage: 25 real seconds in Settings
+const used = "CM.native('usage',{days:1}).then(u=>(u.days[0].apps.find(a=>a.key==='com.android.settings')||{seconds:0}).seconds)"; const before = await p.ev(used);
+sh("am start -a android.settings.SETTINGS"); await wait(25000); sh(`am start -n ${P}/.MainActivity`); await wait(35000); const s1 = (await p.ev(used)) - before; s1 >= 22 && s1 <= 34 ? console.log("ok   25 seconds in Settings counted as " + s1) : (fails.push("usage " + s1), console.log("FAIL usage counted " + s1));
+await p.ev("document.querySelector('nav [data-to=usage]').click()"); await wait(1500); shot("a3-usage");
+// lock
+const pick = apps.find((a) => /chrome/.test(a.key)) || apps.find((a) => /calculator|deskclock|calendar|contacts|messaging|photos/.test(a.key));
+await put("app_rules", [{ id: "r1", device_id: dev.id, package_name: pick.key, app_label: pick.label, action: "block", schedule: { until: new Date(Date.now() + 6 * 60000).toISOString() }, created_at: "2026", created_by: "u2" }]); await wait(82000);
+sh(`monkey -p ${pick.key} -c android.intent.category.LAUNCHER 1`); await until(`${pick.label} is covered by the lock`, () => /BlockedActivity/.test(top()), 20000); await wait(1200); shot("a4-blocked");
+sh("am start -a android.settings.SETTINGS"); await wait(4000); /BlockedActivity/.test(top()) ? (fails.push("settings locked"), console.log("FAIL settings covered")) : console.log("ok   other apps stay open"); sh(`am start -n ${P}/.MainActivity`); await wait(2000);
+// alarm, phone locked and dark
+p = await connect(); console.log("alarm at", await p.ev(alarmIn(2))); await wait(4000); await p.ev("document.querySelector('nav [data-to=alarm]').click()"); await wait(800); shot("a5-alarm"); /controlme/.test(sh("dumpsys alarm | grep -i 'alarm clock' -A6")) ? console.log("ok   registered as an alarm clock") : console.log("note: alarm clock not listed");
+sh("input keyevent 26"); await wait(1500); console.log("awake?", sh("dumpsys power | grep mWakefulness=").trim());
+await until("the alarm opens over the locked, dark phone", () => /AlarmActivity/.test(top()) && /Awake/.test(sh("dumpsys power | grep mWakefulness=")), 150000); await wait(4000); shot("a6-ring");
+/USAGE_ALARM/.test(sh("dumpsys audio | grep -i 'state:started'")) ? console.log("ok   sound is playing as an alarm") : (fails.push("no alarm sound"), console.log("FAIL no alarm sound\n" + sh("dumpsys audio | grep -i state:")));
+sh("input keyevent 4"); sh("input keyevent 3"); await until("pressing back and home does not escape it", () => /AlarmActivity/.test(top()), 15000); await wait(1500);
+const ring = await until("alarm page answers", () => connect("!!document.querySelector('.ring .q')"), 20000); await until("solving the sums stops it", () => ring.ev(solve), 3000); await wait(800); shot("a7-stopped");
+/AlarmService/.test(sh(`dumpsys activity services ${P}`)) ? (fails.push("alarm service still on"), console.log("FAIL still ringing")) : console.log("ok   sound stopped"); await ring.ev("document.querySelector('.ring [data-r=open]').click()"); await until("the app opens after it", () => /MainActivity/.test(top()), 15000);
+await until("the one-time alarm is switched off everywhere", async () => (await state()).alarms?.[0]?.enabled === false, 30000);
+// everything else, for looking at
+p = await until("back in the app", () => connect("!!document.querySelector('nav')"), 15000); for (const [n, f] of [["home", "a8-home"], ["gym", "a9-gym"], ["food", "a10-food"]]) { await p.ev(`document.querySelector('nav [data-to=${n}]').click()`); await wait(900); shot(f); }
+console.log("dictation:", await p.ev("CM.native('dictate.start').then(r=>JSON.stringify(r))")); await wait(3000);
+sh("input keyevent 4"); await wait(500);
+const crash = adb("logcat -d -b crash"); if (crash.includes(P)) { fails.push("crash"); console.log("FAIL crash\n" + crash.slice(0, 6000)); } else console.log("ok   no crash"); fs.writeFileSync(path.join(out, "logcat.txt"), adb("logcat -d -t 1500 *:W"));
+srv.kill(); console.log(fails.length ? "FAILED: " + fails.join(", ") : "ALL PASSED"); process.exit(fails.length ? 1 : 0);

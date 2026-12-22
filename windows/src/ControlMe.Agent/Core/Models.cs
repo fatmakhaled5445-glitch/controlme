@@ -28,9 +28,6 @@ public enum CommandType
     GetInstalledApps,
     GetUsage,
     Ping,
-    StartScreenShare,
-    StopScreenShare,
-    RemoteInput,
     LockDevice,
     UnlockDevice,
     PressHome,
@@ -105,9 +102,6 @@ public sealed class Command
         "GET_INSTALLED_APPS" => CommandType.GetInstalledApps,
         "GET_USAGE" => CommandType.GetUsage,
         "PING" => CommandType.Ping,
-        "START_SCREEN_SHARE" => CommandType.StartScreenShare,
-        "STOP_SCREEN_SHARE" => CommandType.StopScreenShare,
-        "REMOTE_INPUT" => CommandType.RemoteInput,
         "LOCK_DEVICE" => CommandType.LockDevice,
         "UNLOCK_DEVICE" => CommandType.UnlockDevice,
         "PRESS_HOME" => CommandType.PressHome,
@@ -216,6 +210,19 @@ public sealed class AppRule
     [JsonIgnore]
     public DateTimeOffset? BlockedUntil { get; set; }
 
+    /// <summary>End of a one-off timed lock set on the website.</summary>
+    [JsonIgnore]
+    public DateTimeOffset? Until { get; set; }
+
+    /// <summary>When this lock opens, or null when it does not by itself.</summary>
+    public DateTime? OpensAt(DateTime now)
+    {
+        if ((Until ?? BlockedUntil) is { } u) return u.LocalDateTime;
+        if (AllowedFrom is not { } t) return null;
+        var at = now.Date + t.ToTimeSpan();
+        return at > now ? at : at.AddDays(1);
+    }
+
     /// <summary>Backend schedule jsonb, e.g.
     /// {"type":"daily","start":"22:00","end":"07:00","days":[1,2,3,4,5]} —
     /// the window in which the rule is ACTIVE (null = always active).
@@ -230,6 +237,11 @@ public sealed class AppRule
         set
         {
             if (value is not { ValueKind: JsonValueKind.Object } s) return;
+            // "For an hour": over once this instant passes.
+            if (s.TryGetProperty("until", out var once) && once.ValueKind == JsonValueKind.String &&
+                DateTimeOffset.TryParse(once.GetString(), System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal, out var end1))
+                Until = end1;
             if (s.TryGetProperty("start", out var start) &&
                 s.TryGetProperty("end", out var end) &&
                 start.ValueKind == JsonValueKind.String &&
@@ -257,6 +269,7 @@ public sealed class AppRule
     public bool IsActiveAt(DateTime localNow)
     {
         if (!Blocked) return false;
+        if (Until is { } over && new DateTimeOffset(DateTime.SpecifyKind(localNow, DateTimeKind.Local)) >= over) return false;
         if (BlockedUntil.HasValue)
             return new DateTimeOffset(
                 DateTime.SpecifyKind(localNow, DateTimeKind.Local)) < BlockedUntil.Value;

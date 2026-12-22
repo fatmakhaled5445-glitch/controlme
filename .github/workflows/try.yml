@@ -1,0 +1,76 @@
+name: Try on devices
+
+# Builds both apps against a pretend server (tests/device), uses them on an
+# Android emulator and a real Windows, and saves pictures to the branch
+# "ci-results". Runs for work branches; it never publishes anything to users.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main, "ci-results*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: try-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: gradle/actions/setup-gradle@v3
+        with: { gradle-version: "8.7" }
+      - name: Build
+        run: |
+          printf 'sdk.dir=%s\nsupabase.url=http://localhost:8787\nsupabase.anon.key=test\n' "$ANDROID_HOME" > android/local.properties
+          (cd android && gradle assembleDebug lintVitalRelease --no-daemon) 2>&1 | tee build-android.txt | tail -60; test ${PIPESTATUS[0]} -eq 0
+      - name: Allow the emulator to use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
+          script: node tests/device/android.mjs android/app/build/outputs/apk/debug/app-debug.apk 2>&1 | tee try-android.txt
+      - name: Save what happened
+        if: always()
+        run: |
+          mkdir -p /tmp/r && cp -r tests/device/out/* build-android.txt try-android.txt /tmp/r/ 2>/dev/null || true
+          bash tests/device/save.sh android /tmp/r
+      - run: grep -q "ALL PASSED" try-android.txt
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Build
+        run: |
+          echo '{"SupabaseUrl":"http://localhost:8787","SupabaseAnonKey":"test","PollIntervalSeconds":5}' > windows/src/ControlMe.Agent/appsettings.json
+          dotnet publish windows/src/ControlMe.Agent/ControlMe.Agent.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o windows/publish 2>&1 | tee build-windows.txt | tail -50; test ${PIPESTATUS[0]} -eq 0
+          dotnet run --project tests/windows
+      - name: Use it
+        run: node tests/device/windows.mjs "$(cygpath -w "$PWD/windows/publish/ControlMe.Agent.exe")" 2>&1 | tee try-windows.txt
+      - name: Save what happened
+        if: always()
+        run: |
+          mkdir -p /tmp/r && cp -r tests/device/out/* build-windows.txt try-windows.txt /tmp/r/ 2>/dev/null || true
+          bash tests/device/save.sh windows /tmp/r
+      - run: grep -q "ALL PASSED" try-windows.txt
