@@ -154,6 +154,33 @@ class SupabaseClient(
     }
 
     /**
+     * Upload small PNG icons for apps (base64). Cosmetic only, so the
+     * dashboard/Windows analytics can show real icons. Goes to the separate
+     * `app-icons` function (device-token auth), never the command engine.
+     * True only on the function's { ok:true }.
+     */
+    fun uploadIcons(icons: List<Pair<String, String>>): Boolean {
+        if (icons.isEmpty()) return true
+        val token = deviceTokenProvider() ?: return false
+        val obj = buildJsonObject {
+            put("icons", kotlinx.serialization.json.buildJsonArray {
+                icons.take(300).forEach { (key, png) ->
+                    add(buildJsonObject { put("app_key", key); put("png", png) })
+                }
+            })
+        }
+        val body = obj.toString().toRequestBody("application/json".toMediaType())
+        val req = Request.Builder()
+            .url("$baseUrl/functions/v1/app-icons")
+            .header("apikey", anonKey)
+            .header("Authorization", "Bearer $token")
+            .header("Content-Type", "application/json")
+            .post(body).build()
+        val doc = executeJson(req) ?: return false
+        return doc["ok"]?.jsonPrimitive?.booleanOrNull == true
+    }
+
+    /**
      * Post an acknowledgement through the engine. True only when the
      * function confirms the transition (200); a 409 (rejected
      * transition) or 401 (revoked token) is a false, so the stored

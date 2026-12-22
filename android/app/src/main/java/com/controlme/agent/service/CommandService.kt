@@ -187,7 +187,22 @@ class CommandService : Service() {
             val blocked = UsageTracker.blockedToday(this)
             val landed = runCatching { client.uploadUsage(UsageTracker.todayString(), apps, snap, blocked) }
                 .getOrDefault(false)
-            if (landed) prefs.edit().putLong("usage_uploaded_at", System.currentTimeMillis()).apply()
+            if (landed) {
+                prefs.edit().putLong("usage_uploaded_at", System.currentTimeMillis()).apply()
+                // Upload each app's real icon once per install (cosmetic; the
+                // dashboard/Windows analytics show it instead of a letter).
+                runCatching {
+                    val sent = prefs.getStringSet("icons_uploaded", emptySet())!!.toMutableSet()
+                    val todo = apps.map { it.pkg }.distinct().filter { it !in sent }.take(40)
+                    if (todo.isNotEmpty()) {
+                        val payload = todo.mapNotNull { pkg -> AppIcons.pngFor(this, pkg)?.let { pkg to it } }
+                        if (payload.isNotEmpty() && client.uploadIcons(payload)) {
+                            payload.forEach { sent.add(it.first) }
+                            prefs.edit().putStringSet("icons_uploaded", sent).apply()
+                        }
+                    }
+                }
+            }
             // Finish the previous days: today's last upload happens
             // minutes before midnight (or not at all when the phone was
             // off), so send each of the last 2 days once more after it

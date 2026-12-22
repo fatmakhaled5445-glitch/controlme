@@ -585,7 +585,13 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        LaunchedEffect(Unit) { updateVersion = withContext(Dispatchers.IO) { checkForUpdate() } }
+        LaunchedEffect(Unit) {
+            val v = withContext(Dispatchers.IO) { checkForUpdate() }
+            // Don't show a version the user already said "later" to; and once
+            // she updates, checkForUpdate returns null anyway (versions match).
+            val dismissed = prefs.getString("update_dismissed_version", null)
+            updateVersion = if (v != null && v != dismissed) v else null
+        }
         LaunchedEffect(Unit) {
             while (true) { home = withContext(Dispatchers.IO) { loadHome() }; delay(10_000) }
         }
@@ -649,6 +655,10 @@ class MainActivity : ComponentActivity() {
                             onUpdate = {
                                 startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
                                     "https://github.com/fatmakhaled5445-glitch/controlme/releases/latest/download/controlme.apk")))
+                            },
+                            onDismissUpdate = {
+                                prefs.edit().putString("update_dismissed_version", updateVersion).apply()
+                                updateVersion = null
                             }
                         )
                     }
