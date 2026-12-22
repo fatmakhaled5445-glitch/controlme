@@ -24,8 +24,7 @@ enum class CommandStatus(val wire: String) {
 enum class CommandType {
     LOCK_APP, UNLOCK_APP, BLOCK_APP, ALLOW_APP, TEMP_LOCK,
     LOCK_DEVICE, UNLOCK_DEVICE, PRESS_HOME, PRESS_BACK,
-    GET_INSTALLED_APPS, GET_USAGE, PING, START_SCREEN_SHARE, STOP_SCREEN_SHARE, TAKE_SCREENSHOT,
-    REMOTE_INPUT
+    GET_INSTALLED_APPS, GET_USAGE, PING
 }
 
 @Serializable
@@ -119,6 +118,18 @@ data class AppRule(
 
     val isBlocking: Boolean get() = action == "lock" || action == "block"
 
+    /** End of a one-off timed lock, if it is one. */
+    val untilMs: Long? get() = ((schedule as? JsonObject)?.get("until") as? JsonPrimitive)?.contentOrNull
+        ?.let { s -> runCatching { java.time.OffsetDateTime.parse(s).toInstant().toEpochMilli() }.getOrNull() }
+
+    /** When the current lock window ends, for "opens at…". */
+    fun opensAt(now: LocalDateTime = LocalDateTime.now()): Long? {
+        untilMs?.let { return it }
+        val end = parseTime((schedule as? JsonObject)?.get("end")) ?: return null
+        var t = now.toLocalDate().atTime(end); if (!t.isAfter(now)) t = t.plusDays(1)
+        return t.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    }
+
     fun isActiveNow(): Boolean = isActiveAt(LocalDateTime.now())
 
     fun isActiveAt(now: LocalDateTime): Boolean {
@@ -128,6 +139,9 @@ data class AppRule(
         var days: Set<Int>? = null // null = every day
         val obj = schedule as? JsonObject
         if (obj != null) {
+            // "For an hour": over once this instant passes.
+            val until = untilMs
+            if (until != null && now.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() >= until) return false
             val parsedStart = parseTime(obj["start"])
             val parsedEnd = parseTime(obj["end"])
             // Both ends must parse, like the Windows agent; otherwise

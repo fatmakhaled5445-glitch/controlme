@@ -25,7 +25,7 @@ import java.time.Instant
 /**
  * Foreground service: the command loop of the agent.
  *
- * Polls Supabase for Pending commands every 15 s (FCM wakes it sooner via
+ * Polls Supabase for Pending commands every 20 s (FCM wakes it sooner via
  * [FcmService]). For each command: mark Delivered -> Executing -> Success/Failed
  * and POST the ack back. Nothing is reported as done before the device
  * actually executed it.
@@ -43,19 +43,19 @@ class CommandService : Service() {
             val intent = Intent(context, CommandService::class.java)
             context.startForegroundService(intent)
         }
+        /** Ask now instead of at the next turn (it used to be a broadcast
+         *  nobody received). */
         fun triggerPoll(context: Context) {
-            context.sendBroadcast(Intent(ACTION_TRIGGER_POLL))
+            context.startForegroundService(Intent(context, CommandService::class.java).setAction(ACTION_TRIGGER_POLL))
         }
         const val ACTION_TRIGGER_POLL = "com.controlme.agent.TRIGGER_POLL"
     }
 
     private val scope = CoroutineScope(Dispatchers.IO + Job())
-    @Volatile private var shownSharing = false
     @Volatile private var shownUsageOff = false
     private var lastRulesAt = 0L
     private var lastHeartbeatAt = 0L
     private var loopJob: Job? = null
-    private var frameJob: Job? = null
     private var watchJob: Job? = null
     private lateinit var client: SupabaseClient
     private lateinit var executor: CommandExecutor
@@ -67,10 +67,11 @@ class CommandService : Service() {
         // Option B: the device token (pasted once on the home screen,
         // Keystore-encrypted) is this device's only credential.
         client = SupabaseClient(
-            deviceTokenProvider = { com.controlme.agent.data.DeviceTokenStore.load(this) }
+            deviceTokenProvider = { com.controlme.agent.data.DeviceTokenStore.load(this) },
+            onAuth = { known -> if (prefs.getBoolean("token_rejected", false) == known) prefs.edit().putBoolean("token_rejected", !known).apply() }
         )
         executor = CommandExecutor(this)
-        startForeground(1, notification(false))
+        startForeground(1, notification())
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -84,40 +85,11 @@ class CommandService : Service() {
                     // the loop: an exception here used to crash the app.
                     runCatching { pollOnce() }
                     runCatching { showUsageState() }
-                    // While the screen is shared, poll fast so REMOTE_INPUT
-                    // taps land in ~1s instead of waiting out the 15s cycle.
-                    delay(if (prefs.getBoolean("screen_sharing", false)) 1_000 else POLL_INTERVAL_MS)
+                    delay(POLL_INTERVAL_MS)
                 }
             }
-        }
-        if (frameJob?.isActive != true) {
-            frameJob = scope.launch {
-                while (isActive) {
-                    val sharing = prefs.getBoolean("screen_sharing", false) &&
-                        prefs.getBoolean("screen_share_consent", false)
-                    // Transparency: while the screen is shared, the
-                    // ongoing notification says so (and taps open the
-                    // app, where sharing can be stopped at once).
-                    if (sharing != shownSharing) {
-                        shownSharing = sharing
-                        runCatching {
-                            getSystemService(android.app.NotificationManager::class.java)
-                                .notify(1, notification(sharing))
-                        }
-                    }
-                    if (sharing) {
-                        val since = prefs.getLong("screen_sharing_since", 0L)
-                        if (System.currentTimeMillis() - since > 10 * 60_000L) {
-                            prefs.edit().putBoolean("screen_sharing", false).apply()
-                        } else {
-                            captureAndUploadFrame()
-                        }
-                        delay(1_000)
-                    } else {
-                        delay(3_000)
-                    }
-                }
-            }
+        } else if (intent?.action == ACTION_TRIGGER_POLL) {
+            scope.launch { lastRulesAt = 0L; lastHeartbeatAt = 0L; runCatching { pollOnce() } }
         }
         // Blocking without Accessibility (for phones that keep it off
         // because InstaPay / banking apps refuse to run with it on).
@@ -132,7 +104,7 @@ class CommandService : Service() {
         return START_STICKY
     }
 
-    private fun pollOnce() {
+    @Synchronized private fun pollOnce() {
         // The device token names this device server-side; without one
         // the agent is not linked yet and stays quiet (the home screen
         // asks for the token). Pasting it takes effect next cycle.
@@ -142,11 +114,15 @@ class CommandService : Service() {
         // A failed fetch (null) keeps the last synced rules; a
         // successful empty fetch replaces them.
         val now = android.os.SystemClock.elapsedRealtime()
-        if (lastRulesAt == 0L || now - lastRulesAt >= SLOW_INTERVAL_MS) runCatching { client.fetchRulesAndLimits() }
-            .getOrNull()?.let { (rules, limits) ->
+        if (lastRulesAt == 0L || now - lastRulesAt >= SLOW_INTERVAL_MS) runCatching { client.fetchSync() }
+            .getOrNull()?.let { sync ->
                 lastRulesAt = now
-                runCatching { executor.syncBackendRules(rules) }
-                runCatching { executor.syncUsageLimits(limits) }
+                runCatching { executor.syncBackendRules(sync.rules) }
+                sync.limits?.let { runCatching { executor.syncUsageLimits(it) } }
+                sync.partner?.let { runCatching { executor.syncPartner(it) } }
+                sync.alarms?.let { runCatching { Alarms.fromServer(this, org.json.JSONArray(it)) } }
+                sync.deviceId?.let { if (prefs.getString("device_id", "") != it) prefs.edit().putString("device_id", it).apply() }
+                runCatching { sendApps() }
             }
         // 2. Actionable commands, oldest first.
         val commands = runCatching { client.fetchActionableCommands() }
@@ -167,33 +143,9 @@ class CommandService : Service() {
                 prefs.edit().putString("fcm_token_uploaded", fcmToken).apply()
             }
         }
-        // 4. Screen-share consent sync: the engine refuses
-        // START_SCREEN_SHARE until the device records consent
-        // server-side, so mirror the in-app switch whenever it differs
-        // from the last value the server confirmed.
-        val consent = prefs.getBoolean("screen_share_consent", false)
-        // Remote control is a second, separate consent (default off) and is
-        // only meaningful while screen sharing is allowed.
-        val remoteInput = consent && prefs.getBoolean("screen_remote_input", false)
-        val syncedState = "$consent|$remoteInput"
-        if (prefs.getString("screen_consent_synced_state", null) != syncedState) {
-            val landed = runCatching { client.setScreenConsent(consent, remoteInput) }.getOrDefault(false)
-            if (landed) prefs.edit().putString("screen_consent_synced_state", syncedState).apply()
-        }
-        // 5. One-shot screenshot only. Continuous screen-share frames are
-        // uploaded by the dedicated frameJob (1 s cadence, 10-min cap)
-        // started in onStartCommand; capturing here too would double
-        // every upload (poll loop + frame loop both firing while
-        // sharing), so this path is limited to the single-screenshot
-        // request. (T1 from the 2.0 audit.)
-        val once = prefs.getBoolean("screenshot_once", false)
-        if (once && consent) {
-            captureAndUploadFrame()
-            prefs.edit().putBoolean("screenshot_once", false).apply()
-        }
-        // 5b. Usage upload (every 5 min, only with Usage Access).
+        // 4. Usage upload (every 5 min, only with Usage Access).
         runCatching { UsageUploader.run(this, client) }
-        // 6. Heartbeat last, so last_seen_at reflects a completed cycle.
+        // 5. Heartbeat last, so last_seen_at reflects a completed cycle.
         if (lastHeartbeatAt != 0L && now - lastHeartbeatAt < SLOW_INTERVAL_MS) return
         val ok = runCatching { client.heartbeat() }.getOrDefault(false)
         if (ok) lastHeartbeatAt = now
@@ -228,15 +180,12 @@ class CommandService : Service() {
             .build()
     }
 
-    private fun captureAndUploadFrame() {
-        val service = AppBlocker.instance ?: return
-        service.captureJpeg { jpeg ->
-            if (jpeg != null) {
-                scope.launch(Dispatchers.IO) {
-                    runCatching { client.uploadScreenFrame(jpeg) }
-                }
-            }
-        }
+    /** The program names, only when they changed. */
+    private fun sendApps() {
+        val apps = executor.installedApps().take(500)
+        val hash = apps.joinToString("|") { it.packageName + it.label }.hashCode().toString()
+        if (prefs.getString("apps_hash", "") == hash) return
+        if (client.uploadApps(apps)) prefs.edit().putString("apps_hash", hash).apply()
     }
 
     private fun execute(cmd: Command) {
@@ -326,17 +275,14 @@ class CommandService : Service() {
         )
     }
 
-    private fun notification(sharing: Boolean): Notification {
+    private fun notification(): Notification {
         val pi = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, ControlMeApp.CHANNEL_ID)
-            .setContentTitle(if (sharing) "الشاشة بتتشارك دلوقتي" else com.controlme.agent.ui.APP_NAME)
-            .setContentText(
-                if (sharing) "المتحكم شايف شاشتك. دوس هنا عشان توقفها."
-                else "شغال — القواعد والأوامر بتوصل تلقائيًا."
-            )
+            .setContentTitle("محاميحو")
+            .setContentText("شغال وبيحسب استخدامك")
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentIntent(pi)
             .setOngoing(true)

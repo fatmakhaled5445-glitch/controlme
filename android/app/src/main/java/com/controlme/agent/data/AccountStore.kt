@@ -4,7 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -35,45 +34,25 @@ object AccountStore {
     private const val KEY_BLOB = "account_session_enc"
     private const val KEY_ALIAS = "mahameho_account_key"
 
-    data class Session(val accessToken: String, val refreshToken: String, val email: String)
-
-    fun isSignedIn(context: Context): Boolean = load(context) != null
-
-    fun load(context: Context): Session? {
-        val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_BLOB, null) ?: return null
+    /** The session exactly as the screens wrote it (JSON), or null. */
+    fun load(context: Context): String? {
+        val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_BLOB, null) ?: return null
         return runCatching {
             val parts = stored.split(":")
-            val iv = Base64.decode(parts[0], Base64.NO_WRAP)
-            val cipherText = Base64.decode(parts[1], Base64.NO_WRAP)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
-            val o = JSONObject(String(cipher.doFinal(cipherText), Charsets.UTF_8))
-            val access = o.optString("access"); val refresh = o.optString("refresh"); val email = o.optString("email")
-            if (access.isBlank() || refresh.isBlank()) null
-            else Session(access, refresh, email)
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)))
+            String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), Charsets.UTF_8)
         }.getOrNull()
     }
 
-    fun save(context: Context, session: Session) {
-        val blob = JSONObject()
-            .put("access", session.accessToken)
-            .put("refresh", session.refreshToken)
-            .put("email", session.email)
-            .toString()
+    /** Blank = signed out: clears only this file, never the device link. */
+    fun save(context: Context, session: String) {
+        val e = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        if (session.isBlank()) { e.remove(KEY_BLOB).commit(); return }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-        val cipherText = cipher.doFinal(blob.toByteArray(Charsets.UTF_8))
-        val stored = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" +
-            Base64.encodeToString(cipherText, Base64.NO_WRAP)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_BLOB, stored).apply()
-    }
-
-    /** Sign-out: clears ONLY the account file. Never touches the device token. */
-    fun clear(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().remove(KEY_BLOB).apply()
+        val body = cipher.doFinal(session.toByteArray(Charsets.UTF_8))
+        e.putString(KEY_BLOB, Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(body, Base64.NO_WRAP)).commit()
     }
 
     private fun secretKey(): SecretKey {

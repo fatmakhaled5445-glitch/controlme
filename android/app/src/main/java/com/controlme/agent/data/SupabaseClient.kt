@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -34,7 +35,9 @@ import java.util.concurrent.TimeUnit
 class SupabaseClient(
     private val deviceTokenProvider: () -> String?,
     private val baseUrl: String = BuildConfig.SUPABASE_URL,
-    private val anonKey: String = BuildConfig.SUPABASE_ANON_KEY
+    private val anonKey: String = BuildConfig.SUPABASE_ANON_KEY,
+    /** Told after each call whether the server still knows this device. */
+    private val onAuth: (Boolean) -> Unit = {}
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val http = OkHttpClient.Builder()
@@ -58,6 +61,7 @@ class SupabaseClient(
      * failed fetch, never as an empty result). */
     private fun executeJson(req: Request): JsonObject? {
         http.newCall(req).execute().use { resp ->
+            if (req.header("Authorization")?.contains("cm_live_") == true) onAuth(resp.code != 401)
             if (!resp.isSuccessful) return null
             val body = resp.body?.string().orEmpty()
             if (body.isBlank()) return null
@@ -84,35 +88,32 @@ class SupabaseClient(
         }
     }
 
-    /**
-     * Fetch the current app rules for this device. Returns null when
-     * the fetch failed (caller keeps enforcing the last synced rules);
-     * an empty list is a real answer — the backend has no rules — and
-     * must replace the synced set.
-     */
-    fun fetchAppRules(): List<AppRule>? {
-        val doc = executeJson(request("device/rules").get().build()) ?: return null
-        val arr = doc["rules"]?.jsonArray ?: return null
-        return arr.mapNotNull {
-            runCatching { json.decodeFromJsonElement(AppRule.serializer(), it) }.getOrNull()
-        }
-    }
+    /** Everything the server decides for this device. A null part means the
+     *  server did not say: keep what is already here. */
+    class Sync(val rules: List<AppRule>, val limits: List<UsageLimit>?, val alarms: String?, val partner: String?, val deviceId: String?)
 
-    /**
-     * Rules plus daily limits in one request. Null on failure (callers
-     * keep what they last synced); an empty list is a real answer.
-     * Older servers return no "limits" key — that reads as no limits.
-     */
-    fun fetchRulesAndLimits(): Pair<List<AppRule>, List<UsageLimit>>? {
+    /** Null on failure; empty lists are real answers. */
+    fun fetchSync(): Sync? {
         val doc = executeJson(request("device/rules").get().build()) ?: return null
-        val arr = doc["rules"]?.jsonArray ?: return null
-        val rules = arr.mapNotNull {
+        val rules = doc["rules"]?.jsonArray?.mapNotNull {
             runCatching { json.decodeFromJsonElement(AppRule.serializer(), it) }.getOrNull()
-        }
+        } ?: return null
         val limits = (doc["limits"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull {
             runCatching { json.decodeFromJsonElement(UsageLimit.serializer(), it) }.getOrNull()
-        } ?: emptyList()
-        return rules to limits
+        }
+        return Sync(rules, limits, (doc["alarms"] as? kotlinx.serialization.json.JsonArray)?.toString(),
+            if ("partner" in doc) (doc["partner"] as? JsonObject)?.toString() ?: "" else null,
+            (doc["device_id"] as? JsonPrimitive)?.contentOrNull)
+    }
+
+    /** Names of the programs on this phone, for whoever locks them. */
+    fun uploadApps(apps: List<AppInfo>): Boolean {
+        val body = buildJsonObject {
+            put("apps", kotlinx.serialization.json.buildJsonArray {
+                apps.forEach { a -> add(buildJsonObject { put("key", a.packageName); put("label", a.label) }) }
+            })
+        }.toString().toRequestBody("application/json".toMediaType())
+        return executeJson(request("device/apps").post(body).build())?.get("ok")?.jsonPrimitive?.booleanOrNull == true
     }
 
     /**
@@ -230,7 +231,8 @@ class SupabaseClient(
         val status: String,
         val controllerEmail: String? = null,
         val deviceName: String? = null,
-        val token: String? = null
+        val token: String? = null,
+        val deviceId: String? = null
     )
 
     private fun pairRequest(path: String, pairSecret: String? = null): Request.Builder {
@@ -242,11 +244,12 @@ class SupabaseClient(
         return b
     }
 
-    fun pairStart(model: String, osVersion: String): PairStart? {
+    fun pairStart(model: String, osVersion: String, hw: String): PairStart? {
         val body = buildJsonObject {
             put("platform", "android")
             put("device_info", buildJsonObject {
                 put("model", model)
+                put("hw", hw)
                 put("os_version", osVersion)
                 put("agent_version", "android-" + BuildConfig.VERSION_NAME)
             })
@@ -266,7 +269,8 @@ class SupabaseClient(
             status = doc["status"]?.jsonPrimitive?.content ?: return null,
             controllerEmail = doc["controller_email"]?.jsonPrimitive?.content,
             deviceName = doc["device_name"]?.jsonPrimitive?.content,
-            token = doc["token"]?.jsonPrimitive?.content
+            token = doc["token"]?.jsonPrimitive?.content,
+            deviceId = doc["device_id"]?.jsonPrimitive?.contentOrNull
         )
     }
 
@@ -282,29 +286,6 @@ class SupabaseClient(
         val body = buildJsonObject { put("pairing_id", pairingId) }
             .toString().toRequestBody("application/json".toMediaType())
         val doc = executeJson(pairRequest("pair/reject", pairSecret).post(body).build())
-            ?: return false
-        return doc["ok"]?.jsonPrimitive?.booleanOrNull == true
-    }
-
-    /** Record this device's screen-share consent on the server. The
-     * engine refuses START_SCREEN_SHARE without it, so the in-app
-     * switch must land here, not just in local prefs. */
-    fun setScreenConsent(granted: Boolean, remoteInput: Boolean = false): Boolean {
-        val body = buildJsonObject {
-            put("granted", granted)
-            put("remote_input", remoteInput)
-        }.toString().toRequestBody("application/json".toMediaType())
-        val doc = executeJson(request("device/screen-consent").post(body).build())
-            ?: return false
-        return doc["ok"]?.jsonPrimitive?.booleanOrNull == true
-    }
-
-    /** Upload one JPEG frame during a consented share session. */
-    fun uploadScreenFrame(jpeg: ByteArray): Boolean {
-        val b64 = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP)
-        val body = buildJsonObject { put("jpeg_base64", b64) }
-            .toString().toRequestBody("application/json".toMediaType())
-        val doc = executeJson(request("device/screen-frame").post(body).build())
             ?: return false
         return doc["ok"]?.jsonPrimitive?.booleanOrNull == true
     }

@@ -2,7 +2,6 @@ package com.controlme.agent.service
 
 import android.app.usage.UsageStatsManager
 import android.content.Context
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import com.controlme.agent.data.AppInfo
@@ -16,7 +15,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
-import kotlinx.serialization.json.doubleOrNull
 import java.time.Instant
 
 /**
@@ -43,8 +41,6 @@ import java.time.Instant
  * - With Device Owner (official provisioning only), the same commands would
  *   call DevicePolicyManager.setApplicationHidden() — that path is NOT wired
  *   here until provisioning is implemented; claiming otherwise would be false.
- * - START_SCREEN_SHARE only proceeds if the device owner tapped "Allow" in
- *   the in-app consent dialog (stored in prefs). No silent screen capture.
  */
 class CommandExecutor(private val context: Context) {
 
@@ -81,9 +77,6 @@ class CommandExecutor(private val context: Context) {
 
     private fun Map<String, JsonElement>.long(key: String): Long? =
         this[key]?.jsonPrimitive?.let { it.longOrNull ?: it.contentOrNull?.toLongOrNull() }
-
-    private fun Map<String, JsonElement>.dbl(key: String): Double? =
-        this[key]?.jsonPrimitive?.let { it.doubleOrNull ?: it.contentOrNull?.toDoubleOrNull() }
 
     fun execute(cmd: Command): String {
         val payload = cmd.payload
@@ -183,76 +176,13 @@ class CommandExecutor(private val context: Context) {
             }
             CommandType.UNLOCK_DEVICE.name ->
                 error("NOT_SUPPORTED: unlocking a secured device remotely is not possible; the user must unlock on the device")
-            CommandType.STOP_SCREEN_SHARE.name -> {
-                prefs.edit()
-                    .putBoolean("screen_share_consent", false)
-                    .putBoolean("screen_sharing", false)
-                    .apply()
-                """{"screen_share":"stopped","consent_cleared":true}"""
-            }
-            CommandType.START_SCREEN_SHARE.name -> {
-                check(prefs.getBoolean("screen_share_consent", false)) {
-                    "Screen share denied: device owner has not granted consent in the app."
-                }
-                // Prove capture actually works before claiming success:
-                // a test frame must capture AND upload. The frame loop
-                // in CommandService then streams every ~2s for 10 min.
-                val jpeg = captureBlocking()
-                    ?: error("ENFORCEMENT_UNAVAILABLE: screen capture failed (${prefs.getString("screen_last_error", "unknown")})")
-                check(uploadFrame(jpeg)) { "Screen frame upload failed" }
-                prefs.edit()
-                    .putBoolean("screen_sharing", true)
-                    .putLong("screen_sharing_since", System.currentTimeMillis())
-                    .apply()
-                """{"screen_share":"started"}"""
-            }
-            CommandType.TAKE_SCREENSHOT.name -> {
-                check(prefs.getBoolean("screen_share_consent", false)) {
-                    "Screenshot denied: device owner has not granted screen consent in the app."
-                }
-                val jpeg = captureBlocking()
-                    ?: error("ENFORCEMENT_UNAVAILABLE: screen capture failed (${prefs.getString("screen_last_error", "unknown")})")
-                check(uploadFrame(jpeg)) { "Screenshot upload failed" }
-                """{"screenshot":"uploaded"}"""
-            }
-            CommandType.REMOTE_INPUT.name -> {
-                // Gated twice: the device owner must have turned on remote
-                // control in the app (the command-engine also refuses to
-                // queue this without a consented remote-input session).
-                check(prefs.getBoolean("screen_remote_input", false)) {
-                    "NOT_CONSENTED: remote control is off; the device owner must enable it in the app."
-                }
-                val service = AppBlocker.instance
-                    ?: error("ENFORCEMENT_UNAVAILABLE: Accessibility service is not enabled on this device")
-                val kind = payload.str("kind") ?: error("REMOTE_INPUT requires a kind")
-                val x = payload.dbl("x") ?: 0.0
-                val y = payload.dbl("y") ?: 0.0
-                val ok = when (kind) {
-                    "click" -> service.tapFraction(x, y)
-                    "scroll" -> {
-                        // positive dy = scroll down -> drag finger up
-                        val dy = payload.long("dy") ?: 0L
-                        val to = (y - if (dy >= 0) 0.25 else -0.25).coerceIn(0.05, 0.95)
-                        service.swipeFraction(x, y, x, to)
-                    }
-                    "swipe" -> service.swipeFraction(x, y, payload.dbl("x2") ?: x, payload.dbl("y2") ?: y)
-                    "text" -> service.typeText(payload.str("text") ?: "")
-                    // Android has no system-wide key injection without being an
-                    // IME; map only Esc -> Back, the rest are unsupported.
-                    "key" -> when (payload.long("code")?.toInt()) {
-                        27 -> service.pressBack()
-                        else -> error("NOT_SUPPORTED: key events aren't injectable on Android; use taps or text.")
-                    }
-                    else -> error("REMOTE_INPUT unknown kind: $kind")
-                }
-                check(ok) { "NOT_SUPPORTED: remote $kind could not be performed on this device" }
-                """{"ok":true,"input":"$kind"}"""
-            }
             else -> error("unknown command type: ${cmd.type}")
         }
     }
 
-    fun isBlocked(packageName: String): Boolean {
+    fun isBlocked(packageName: String): Boolean = locked(packageName) && !isProtected(packageName)
+
+    private fun locked(packageName: String): Boolean {
         if (prefs.getStringSet(COMMAND_LOCKS, emptySet())?.contains(packageName) == true)
             return true
         if (prefs.getStringSet(LOCAL_BLOCKS, emptySet())?.contains(packageName) == true)
@@ -267,6 +197,33 @@ class CommandExecutor(private val context: Context) {
         // spanned the expiry, since the expiry is persisted).
         prefs.edit().remove(tempKey(packageName)).apply()
         return false
+    }
+
+    /** Never lockable, whatever a rule says: calls, settings and this app. */
+    fun isProtected(pkg: String): Boolean {
+        if (pkg == context.packageName || pkg == "com.android.settings" || pkg == "com.android.systemui" || pkg == "com.android.phone") return true
+        val dialer = runCatching { context.getSystemService(android.telecom.TelecomManager::class.java).defaultDialerPackage }.getOrNull()
+        return pkg == dialer || pkg == homePackage
+    }
+    private val homePackage: String? by lazy {
+        runCatching { context.packageManager.resolveActivity(
+            android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName }.getOrNull()
+    }
+
+    /** Who holds the lock: {"name","ends_at"} JSON, or "" for nobody. */
+    fun syncPartner(p: String) = prefs.edit().putString("lock_partner", p).apply()
+    fun partnerActive(): Boolean {
+        val o = runCatching { org.json.JSONObject(prefs.getString("lock_partner", "")!!) }.getOrNull() ?: return false
+        if (o.isNull("ends_at")) return true
+        return runCatching { java.time.OffsetDateTime.parse(o.getString("ends_at")).toInstant().toEpochMilli() }.getOrDefault(0L) > System.currentTimeMillis()
+    }
+
+    /** When this app opens again, or null (for good / unknown). */
+    fun opensAt(pkg: String): Long? {
+        if (prefs.getStringSet(COMMAND_LOCKS, emptySet())!!.contains(pkg) || prefs.getStringSet(LOCAL_BLOCKS, emptySet())!!.contains(pkg)) return null
+        val times = backendRules().filter { it.pkg == pkg && it.isActiveNow() }.map { it.opensAt() ?: return null } +
+            listOfNotNull(prefs.getLong(tempKey(pkg), 0L).takeIf { it > System.currentTimeMillis() })
+        return times.maxOrNull()
     }
 
     // ---- daily usage limits (set by the controller) ----
@@ -360,7 +317,9 @@ class CommandExecutor(private val context: Context) {
     private fun tempLock(packageName: String, durationSeconds: Long): Long? {
         if (prefs.getStringSet(LOCAL_BLOCKS, emptySet())?.contains(packageName) == true)
             return null
-        if (backendRules().any { it.pkg == packageName && it.isBlocking })
+        // Only an always-on rule covers it; a "every night" rule does not
+        // cover this afternoon.
+        if (backendRules().any { it.pkg == packageName && it.isBlocking && it.schedule !is kotlinx.serialization.json.JsonObject })
             return null
         val until = maxOf(
             System.currentTimeMillis() + durationSeconds * 1000,
@@ -387,7 +346,7 @@ class CommandExecutor(private val context: Context) {
     fun clearAll() {
         val editor = prefs.edit()
         prefs.all.keys.filter { it.startsWith(TEMP_PREFIX) }.forEach { editor.remove(it) }
-        listOf(LEGACY_BLOCKED, COMMAND_LOCKS, LOCAL_BLOCKS, BACKEND_RULES, USAGE_LIMITS).forEach { editor.remove(it) }
+        listOf(LEGACY_BLOCKED, COMMAND_LOCKS, LOCAL_BLOCKS, BACKEND_RULES, USAGE_LIMITS, "lock_partner").forEach { editor.remove(it) }
         editor.apply()
         cachedRulesRaw = null; cachedRules = emptyList()
         cachedLimitsRaw = null; cachedLimits = emptyList()
@@ -444,8 +403,11 @@ class CommandExecutor(private val context: Context) {
 
     fun installedApps(): List<AppInfo> {
         val pm = context.packageManager
-        return pm.getInstalledApplications(PackageManager.GET_META_DATA)
-            .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
+        // Everything with an icon. Filtering out "system" apps hid YouTube
+        // and Chrome, which phones ship with.
+        val home = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+        return pm.queryIntentActivities(home, 0).mapNotNull { it.activityInfo?.applicationInfo }
+            .distinctBy { it.packageName }.filter { !isProtected(it.packageName) }
             .map {
                 AppInfo(
                     packageName = it.packageName,
@@ -453,27 +415,6 @@ class CommandExecutor(private val context: Context) {
                     isBlocked = isBlocked(it.packageName)
                 )
             }.sortedBy { it.label.lowercase() }
-    }
-
-    /** Capture one JPEG frame, blocking up to 6s. Null on failure
-     * (reason in prefs screen_last_error). */
-    private fun captureBlocking(): ByteArray? {
-        val service = AppBlocker.instance ?: run {
-            prefs.edit().putString("screen_last_error", "accessibility_off").apply()
-            return null
-        }
-        val latch = java.util.concurrent.CountDownLatch(1)
-        var result: ByteArray? = null
-        service.captureJpeg { jpeg -> result = jpeg; latch.countDown() }
-        latch.await(6, java.util.concurrent.TimeUnit.SECONDS)
-        return result
-    }
-
-    private fun uploadFrame(jpeg: ByteArray): Boolean {
-        val client = com.controlme.agent.data.SupabaseClient(
-            { com.controlme.agent.data.DeviceTokenStore.load(context) }
-        )
-        return runCatching { client.uploadScreenFrame(jpeg) }.getOrDefault(false)
     }
 
     private fun usageLast24h(): List<Map<String, Any>> {

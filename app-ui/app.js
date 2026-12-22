@@ -515,6 +515,8 @@
     if (refreshing) return; refreshing = 1;
     const [s, u] = await Promise.all([native("status"), native("usage", { days: 7 })]); refreshing = 0;
     if (s) st = s; if (u && u.days) mine = u.days;
+    // One-time alarms that rang are over: switch them off on every device.
+    if (s && s.fired && s.fired.length && CM.session && CM.x.at) { s.fired.forEach((id) => { const a = find("alarms", id); if (a && a.enabled && !a.days.length) patch("alarms", id, { enabled: false }); }); pushAlarms(); native("alarm.fired.ack", { ids: s.fired }); }
     if (!layer.firstChild && !ring) render();
   }
   // Signing in is the link: same account, same person, no codes to copy.
@@ -537,14 +539,12 @@
   CM.changed.push(() => {
     if (CM.failed) { CM.failed = 0; toast("فيه حاجة ما اتحفظتش. راجعها."); }
     const now = JSON.stringify(t("alarms")) + CM.pending; if (CM.session && CM.x.at && now !== sent) { sent = now; pushAlarms(); }
-    // A single-ring alarm that rang is over: switch it off everywhere.
     if (!layer.firstChild && !ring) render();
   });
   CM.on("ring", startRing);
   CM.on("ring.over", () => closeRing());
   CM.on("dictate", (e) => mic && mic.got(e));
   CM.on("resume", () => { refreshNative(); CM.sync().then(link); });
-  CM.on("alarm.done", (d) => { const a = find("alarms", d.id); if (a && a.enabled && !a.days.length) patch("alarms", a.id, { enabled: false }); });
   CM.on("open", (d) => { if (PAGES[d.page]) go(d.page); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { refreshNative(); CM.sync().then(link); } });
   window.addEventListener("online", () => CM.sync());
