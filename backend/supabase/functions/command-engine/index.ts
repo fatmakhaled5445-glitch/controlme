@@ -883,7 +883,7 @@ async function deviceRules(
   const rules = (data ?? []).filter((r) => !isRuleOver(r.schedule, Date.now()));
   // Extras older agents ignore. A failed read leaves the key out, and the
   // agent then keeps what it had instead of clearing it.
-  const out: Record<string, unknown> = { rules };
+  const out: Record<string, unknown> = { rules, device_id: device.deviceId };
   const lim = await client
     .from("usage_limits")
     .select("app_key, app_label, daily_minutes")
