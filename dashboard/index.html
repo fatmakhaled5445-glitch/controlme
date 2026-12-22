@@ -457,9 +457,6 @@ html .hero .btn-primary{background:#fff;color:var(--art-on)}
 video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(--s3)}
 .tokenbox{background:var(--ok-soft);border:1px solid color-mix(in srgb,var(--ok) 30%,transparent);border-radius:var(--r);padding:var(--s3);margin-top:var(--s3)}
 .backbtn{margin-bottom:var(--s3)}
-.screen-img{width:100%;border-radius:var(--r);border:1px solid var(--line);margin-top:var(--s3);background:#000;display:block}
-.screen-img.controlling{cursor:crosshair;outline:2px solid var(--primary);outline-offset:1px}
-.screen-stage{position:relative}
 .days{display:flex;flex-wrap:wrap;gap:6px}
 .days label{display:flex;align-items:center;gap:6px;border:1px solid var(--line-2);border-radius:99px;padding:5px 12px;cursor:pointer;font-size:13px;background:var(--surface-2)}
 .days input{accent-color:var(--primary)}
@@ -839,28 +836,7 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
             <div class="quick" id="quickGrid"></div>
             <p class="muted small" id="lastCmd" style="margin-top:var(--s3)"></p>
           </div>
-          <div class="card" id="screenCard">
-            <div class="card-head"><div><h3>شاشة الجهاز</h3><p class="muted" id="screenHint">لقطة الشاشة والمشاركة محتاجين موافقة صاحب الجهاز من إعدادات التطبيق عنده.</p></div>
-              <div class="row" style="gap:6px">
-                <button class="btn btn-secondary btn-sm hidden" id="controlBtn" type="button" aria-pressed="false">تحكّم</button>
-                <button class="btn btn-secondary btn-sm hidden" id="stopShareBtn" type="button">إيقاف المشاركة</button>
-              </div></div>
-            <div id="screenStage" class="screen-stage">
-              <img id="screenImg" class="screen-img hidden" alt="شاشة الجهاز">
-            </div>
-            <div id="screenCtl" class="hidden" style="margin-top:var(--s3)">
-              <input class="input" id="screenKbd" placeholder="اكتب هنا عشان تبعت للجهاز (Enter / Backspace بيتبعتوا)" aria-label="لوحة مفاتيح الجهاز" autocomplete="off">
-              <p class="muted small" style="margin-top:4px">دوس على الشاشة عشان تضغط في نفس المكان. الصورة بتتحدث كل ثانية تقريبًا، فالتحكم فيه تأخير بسيط.</p>
-            </div>
-            <p class="muted small" id="screenTime"></p>
-          </div>
-          <div class="card hidden" id="controllersCard">
-            <div class="row between">
-              <div><h3>المسؤولون الموثوقون</h3><p class="muted">أشخاص تثقي فيهم يقدروا يقفلوا/يفتحوا تطبيقاتك على الجهاز ده بس. كل أمر بيعملوه بيتسجّل في «الأوامر»، وتقدري تلغي أي حد في أي وقت.</p></div>
-              <button class="btn btn-secondary" id="ctrlInviteBtn" type="button" data-action="ctrl-invite">دعوة مسؤول</button>
-            </div>
-            <div id="controllersList" style="margin-top:var(--s3)"></div>
-          </div>
+          <div class="card hidden" id="partnerCard"></div>
           <div class="card" id="deleteCard">
             <div class="row between"><div><h3>حذف الجهاز</h3><p class="muted">بيشيل الجهاز من حسابك مع أوامره وقواعده وسجله.</p></div>
             <button class="btn btn-danger" id="delDevBtn" type="button">حذف الجهاز</button></div>
@@ -982,7 +958,7 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
 
 <script>
 "use strict";
-const APP_VERSION = "2.4.2";
+const APP_VERSION = "3.0.0";
 const SUPABASE_URL = "https://jjkuuxllwidurqenbnix.supabase.co";
 const ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impqa3V1eGxsd2lkdXJxZW5ibml4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NTYyOTUsImV4cCI6MjExMjMzMjI5NX0.J4asOyJfwLhvChoNTOd-rqkUxbGpaFJ0wSRq4o4h4EI";
 
@@ -1316,9 +1292,6 @@ document.addEventListener("click", (e) => {
     "plan-prev": () => setPlanDay(shiftDay(planDay, -1)),
     "plan-next": () => setPlanDay(shiftDay(planDay, 1)),
     "plan-today": () => setPlanDay(dayStr(0)),
-    "ctrl-invite": inviteController,
-    "ctrl-revoke": () => revokeController(d.id, d.label),
-    "ctrl-redeem": redeemController,
     "ctrl-open": () => { openDevice(d.id); setDTab("apps"); renderCtrlDevices(Object.keys(myLinks).filter(id => devices.some(x => x.id === id))); if (currentDeviceId) $("appsRefreshBtn").click(); },
   };
   if (actions[a]){ e.preventDefault(); actions[a](); }
@@ -1678,12 +1651,7 @@ window.openDevice = openDevice;
 // Owner sees everything. A controller sees only the quick commands their
 // link grants, plus a clear banner; owner-only cards (controllers, screen,
 // delete, rules, modes) are hidden for them.
-async function loadMyLinks(){
-  myLinks = {};
-  if (!session) return;
-  const r = await api(`/rest/v1/device_links?user_id=eq.${enc(session.user.id)}&role=eq.controller&select=device_id,permissions,label,status`);
-  if (r.ok) (r.data || []).forEach(l => { if (l.status === "approved") myLinks[l.device_id] = {permissions: l.permissions || [], label: l.label}; });
-}
+async function loadMyLinks(){ await loadPartner(); }
 function isDeviceOwner(d){ return !!(d && session && d.owner_id === session.user.id); }
 function permsFor(d){ return isDeviceOwner(d) ? null : (myLinks[d?.id]?.permissions || []); }
 function canCmd(d, type){ const p = permsFor(d); return p === null || p.includes(type); }
@@ -1695,7 +1663,7 @@ function renderQuickGrid(d){
 function applyDeviceRole(d){
   if (!d) return;
   const owner = isDeviceOwner(d);
-  ["controllersCard","deleteCard","rulesCard","modesCard","screenCard"].forEach(id => { const el = $(id); if (el) el.classList.toggle("hidden", !owner); });
+  ["deleteCard","rulesCard","modesCard"].forEach(id => { const el = $(id); if (el) el.classList.toggle("hidden", !owner || !!lockPartner); });
   const badge = $("ctrlBadge");
   if (badge){
     if (owner){ badge.classList.add("hidden"); }
@@ -1708,111 +1676,20 @@ function applyDeviceRole(d){
     }
   }
   renderQuickGrid(d);
-  if (owner) loadControllers(d.id);
 }
 
-// ---- Simple app mode: trusted controller sees ONE easy screen -----------
-// If the signed-in person owns no device but is an approved controller on
-// one or more devices, the whole app collapses to a single screen: pick a
-// device (chips) → its apps list with lock/unlock buttons. Everything else
-// (sidebar, tabs, screen, analytics…) is hidden.
-function applyAppMode(){
-  const owns = devices.some(isDeviceOwner);
-  const controlledIds = Object.keys(myLinks).filter(id => devices.some(d => d.id === id));
-  const controllerOnly = !owns && controlledIds.length > 0;
-  document.body.classList.toggle("controller-mode", controllerOnly);
-  if (!controllerOnly){ const box = $("ctrlDevices"); if (box) box.innerHTML = ""; return; }
-  renderCtrlDevices(controlledIds);
-  // Land straight on a device's apps screen — no menus to get lost in.
-  const target = (currentDeviceId && controlledIds.includes(currentDeviceId)) ? currentDeviceId : controlledIds[0];
-  if (currentDeviceId !== target || $("devicePage").classList.contains("hidden")){
-    openDevice(target);
-  }
-  setDTab("apps");
-  renderCtrlDevices(controlledIds); // refresh active chip after openDevice
-  if (!appsAutoFetched){ appsAutoFetched = true; setTimeout(() => { if (currentDeviceId) $("appsRefreshBtn").click(); }, 300); }
-}
-let appsAutoFetched = false;
-function renderCtrlDevices(ids){
-  const box = $("ctrlDevices"); if (!box) return;
-  if (ids.length <= 1){ box.innerHTML = ""; return; }
-  box.innerHTML = ids.map(id => {
-    const d = devices.find(x => x.id === id); if (!d) return "";
-    const active = id === currentDeviceId;
-    return `<button type="button" class="chip${active ? " active" : ""}" data-action="ctrl-open" data-id="${enc(id)}">${platformIcon(d.platform)}<span>${esc(d.name)}</span></button>`;
-  }).join("");
-}
+function applyAppMode(){}
 
-// ---- Trusted controllers (owner side) -----------------------------------
-async function loadControllers(deviceId){
-  const box = $("controllersList"); if (!box) return;
-  const r = await api(`/rest/v1/device_links?device_id=eq.${enc(deviceId)}&role=eq.controller&select=id,label,permissions,status,approved_at&order=created_at.asc`);
-  const links = (r.ok ? (r.data || []) : []).filter(l => l.status === "approved");
-  if (!links.length){ setHTML("controllersList", `<p class="muted small">مفيش مسؤولين لسه. اعملي «دعوة مسؤول» وابعتي الكود للي تثقي فيه.</p>`); return; }
-  setHTML("controllersList", `<div class="table-wrap"><table class="table"><thead><tr><th>المسؤول</th><th>الصلاحيات</th><th></th></tr></thead><tbody>`
-    + links.map(l => { const names = (l.permissions || []).map(t => CMD_LABEL[t] || t);
-        return `<tr><td>${esc(l.label || "مسؤول موثوق")}</td><td class="muted small">${names.length ? esc(names.join("، ")) : "—"}</td>`
-          + `<td><button class="btn btn-danger btn-sm" type="button" data-action="ctrl-revoke" data-id="${l.id}" data-label="${esc(l.label || "")}">إلغاء</button></td></tr>`; }).join("")
-    + `</tbody></table></div>`);
-}
-function inviteController(){
-  if (!currentDeviceId) return;
-  openModal(`<h3>دعوة مسؤول موثوق</h3>
-    <p class="muted small">هيتولّد كود مؤقت (٦ أرقام، يعيش ١٥ دقيقة، مرة واحدة). ابعتيه للي تثقي فيه، وهو يكتبه من حسابه في «الإعدادات ← التحكّم المشترك».</p>
-    <label class="field" style="margin-top:var(--s3)"><span>اسم للتعريف (اختياري)</span><input class="input" id="ctrlLabel" maxlength="40" placeholder="مثال: ماما، أختي"></label>
-    <div class="field"><span>الصلاحيات</span>
-      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:6px"><input type="checkbox" id="permLock" checked><span>قفل/فتح التطبيقات (إيقاف مؤقت ودائم + قائمة التطبيقات)</span></label>
-      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:6px"><input type="checkbox" id="permScreen"><span>قفل/فتح شاشة الجهاز + أزرار (الرئيسية/رجوع)</span></label>
-    </div>
-    <div class="modal-actions"><button class="btn btn-primary" id="ctrlGen" type="button">تولّد الكود</button><button class="btn btn-secondary" id="ctrlCancel" type="button">إلغاء</button></div>`);
-  $("ctrlCancel").onclick = closeModal;
-  $("ctrlGen").onclick = () => withBusy($("ctrlGen"), genControllerCode);
-}
-async function genControllerCode(){
-  const label = $("ctrlLabel").value.trim();
-  const perms = [];
-  if ($("permLock").checked) perms.push("PING","GET_INSTALLED_APPS","LOCK_APP","UNLOCK_APP","TEMP_LOCK","BLOCK_APP","ALLOW_APP");
-  if ($("permScreen").checked) perms.push("LOCK_DEVICE","UNLOCK_DEVICE","PRESS_HOME","PRESS_BACK");
-  if (!perms.length){ toast("اختاري صلاحية واحدة على الأقل.", "bad"); return; }
-  const r = await api("/rest/v1/rpc/create_controller_invite", {method:"POST", body:{p_device_id: currentDeviceId, p_permissions: perms, p_label: label || null}});
-  if (!r.ok){ toast("مقدرناش نعمل الكود: " + errText(r), "bad"); return; }
-  const row = Array.isArray(r.data) ? r.data[0] : r.data;
-  const code = row?.code || "";
-  openModal(`<h3>كود المسؤول</h3>
-    <p class="muted small">ابعتي الكود ده للشخص اللي تثقي فيه. صالح ١٥ دقيقة ومرة واحدة بس.</p>
-    <div class="ltr" id="ctrlCodeVal" style="font-size:34px;letter-spacing:8px;text-align:center;margin:var(--s4) 0;font-weight:700">${esc(code)}</div>
-    <div class="modal-actions"><button class="btn btn-primary" id="ctrlCopy" type="button">نسخ الكود</button><button class="btn btn-secondary" id="ctrlDone" type="button">تمام</button></div>`);
-  $("ctrlCopy").onclick = () => copyText(code);
-  $("ctrlDone").onclick = () => { closeModal(); loadControllers(currentDeviceId); };
-}
-function revokeController(id, label){
-  confirmModal("إلغاء المسؤول", `هتلغي صلاحيات «${label || "المسؤول"}» على الجهاز ده. مش هيقدر يقفل أو يفتح أي حاجة بعد كده.`, "إلغاء الصلاحيات", async () => {
-    const r = await api(`/rest/v1/device_links?id=eq.${enc(id)}`, {method:"DELETE"});
-    if (r.ok){ toast("اتلغى المسؤول ✓", "ok"); loadControllers(currentDeviceId); }
-    else toast("مقدرناش نلغي: " + errText(r), "bad");
-  });
-}
-
-// ---- Redeem a controller code (the trusted person's side) ---------------
-function ctrlRedeemError(r){
-  const m = ((r.data && (r.data.message || r.data.error)) || "") + "";
-  if (r.status === 0) return "مفيش اتصال بالإنترنت.";
-  if (m.includes("own device")) return "ده جهازك انتي أصلاً — إنتي المالكة وليكي كل الصلاحيات.";
-  if (m.includes("invalid or expired")) return "الكود غلط أو انتهت صلاحيته. اطلبي كود جديد من صاحب الجهاز.";
-  if (m.includes("bad code")) return "الكود لازم يكون ٦ أرقام.";
-  if (r.status === 404) return "خدمة التحكّم المشترك مش منشورة على السيرفر.";
-  return `مقدرناش نفعّل الكود (${r.status || ""}).`;
-}
-async function redeemController(){
-  const inp = $("ctrlRedeemCode"); const code = (inp.value || "").trim();
-  if (!/^[0-9]{6}$/.test(code)){ toast("الكود لازم يكون ٦ أرقام.", "bad"); inp.focus(); return; }
-  const r = await withBusy($("ctrlRedeemBtn"), () => api("/rest/v1/rpc/redeem_controller_invite", {method:"POST", body:{p_code: code}}));
-  if (!r.ok){ toast(ctrlRedeemError(r), "bad"); inp.focus(); inp.select(); return; }
-  const row = Array.isArray(r.data) ? r.data[0] : r.data;
-  inp.value = "";
-  await loadAll();
-  toast(`اتفعّل ✓ دلوقتي تقدري تساعدي في «${esc(row?.out_device_name || "الجهاز")}».`, "ok");
-  if (row?.out_device_id && devices.some(d => d.id === row.out_device_id)){ showPage("devices"); openDevice(row.out_device_id); }
+// ---- One other person locks the apps ------------------------------------
+// While they hold the lock, the owner can look but not open; the server
+// refuses it anyway, this only says so before the tap.
+let lockPartner = null;
+async function loadPartner(){
+  const r = await api("/rest/v1/rpc/my_lock", {method:"POST", body:{}});
+  if (r.ok) lockPartner = r.data || null;
+  const el = $("partnerCard"); if (!el) return;
+  el.classList.toggle("hidden", !lockPartner);
+  if (lockPartner) setHTML("partnerCard", `<h3>${esc(lockPartner.name || "حد")} هو اللي بيقفل التطبيقات</h3><p class="muted">القفل والفتح من عنده بس.${lockPartner.ends_at ? " الإلغاء هيتنفذ " + esc(new Date(lockPartner.ends_at).toLocaleString("ar-EG", {weekday:"long", hour:"numeric", minute:"2-digit"})) + "." : " تقدر تلغي ده من التطبيق، والإلغاء بيتنفذ بعد 24 ساعة."}</p>`);
 }
 $("backBtn").onclick = () => showPage(currentPage === "home" ? "home" : "devices");
 document.querySelectorAll("[data-dtab]").forEach(b => b.onclick = () => setDTab(b.dataset.dtab));
@@ -1820,7 +1697,7 @@ function setDTab(t){
   currentDTab = t;
   document.querySelectorAll("[data-dtab]").forEach(x => { x.classList.toggle("active", x.dataset.dtab === t); x.setAttribute("aria-selected", x.dataset.dtab === t); });
   ["overview","focus","usage","apps","commands"].forEach(x => $("dtab-" + x).classList.toggle("hidden", x !== t));
-  if (t === "overview"){ loadCommands(); renderFocusLive(); pollScreenFrame(); }
+  if (t === "overview"){ loadCommands(); renderFocusLive(); }
   if (t === "focus"){ loadRules(); renderFocusApps(); }
   if (t === "apps") renderApps();
   if (t === "usage") loadUsage();
@@ -1931,105 +1808,6 @@ $("delDevBtn").onclick = () => {
     else toast("الحذف فشل: " + errText(r), "bad");
   });
 };
-
-// Screen viewing and remote control were removed from the product by
-// design: this app never sees a device's screen or sends it input — it
-// only shows usage and locks/unlocks apps, all with the owner's consent.
-function pollScreenFrame(){ /* no-op: screen sharing removed */ }
-
-// ---------------- screen viewer + remote control ----------------
-let screenSharing = false, screenCanControl = false, controlOn = false, screenInputBusy = false;
-let lastFrameDevice = null, lastFrameAt = null;
-async function pollScreenFrame(){
-  if (!currentDeviceId || !session || currentDTab !== "overview" || document.hidden) return;
-  // T3: tell the server which frame we already hold; if it hasn't changed
-  // it answers `unchanged` and skips re-sending the (large) base64 JPEG.
-  const since = (lastFrameDevice === currentDeviceId && lastFrameAt) ? `&since=${enc(lastFrameAt)}` : "";
-  const r = await api(`/functions/v1/command-engine/device/screen-frame?device_id=${enc(currentDeviceId)}${since}`);
-  if (!r.ok) return;
-  const d = r.data || {};
-  screenSharing = !!d.sharing;
-  screenCanControl = !!d.remote_input;
-  if (d.unchanged){
-    // same frame we already show — nothing to redraw, just refresh status below.
-  } else if (d.jpeg_base64){
-    lastFrameDevice = currentDeviceId; lastFrameAt = d.updated_at || null;
-    $("screenImg").src = "data:image/jpeg;base64," + d.jpeg_base64;
-    $("screenImg").classList.remove("hidden");
-    $("screenTime").textContent = "آخر تحديث: " + fmtTime(d.updated_at);
-    $("screenHint").textContent = d.sharing ? "المشاركة شغالة — الصورة بتتحدث كل ثانية تقريبًا." : "دي آخر لقطة وصلت من الجهاز.";
-  } else { lastFrameDevice = currentDeviceId; lastFrameAt = null; $("screenImg").classList.add("hidden"); $("screenTime").textContent = ""; }
-  $("stopShareBtn").classList.toggle("hidden", !d.sharing);
-  // Control is offered only when the device granted remote control for the
-  // live session; if it goes away, controlling turns off.
-  $("controlBtn").classList.toggle("hidden", !(d.sharing && d.remote_input));
-  if (!(d.sharing && d.remote_input) && controlOn) setControl(false);
-}
-setInterval(pollScreenFrame, 1500);
-$("stopShareBtn").onclick = () => sendCommand("STOP_SCREEN_SHARE", {});
-
-function setControl(on){
-  controlOn = on && screenSharing && screenCanControl;
-  $("controlBtn").setAttribute("aria-pressed", controlOn ? "true" : "false");
-  $("controlBtn").classList.toggle("btn-primary", controlOn);
-  $("controlBtn").classList.toggle("btn-secondary", !controlOn);
-  $("controlBtn").textContent = controlOn ? "إيقاف التحكّم" : "تحكّم";
-  $("screenCtl").classList.toggle("hidden", !controlOn);
-  $("screenImg").classList.toggle("controlling", controlOn);
-  if (controlOn){ toast("التحكّم شغّال — دوس على الشاشة.", "ok"); $("screenKbd").focus(); }
-}
-$("controlBtn").onclick = () => setControl(!controlOn);
-
-// click on the shared image -> REMOTE_INPUT click at that fraction
-async function sendRemoteInput(payload){
-  if (!currentDeviceId || screenInputBusy) return;
-  screenInputBusy = true;
-  try {
-    const r = await api("/functions/v1/command-engine/commands", {method:"POST", body:{device_id: currentDeviceId, type:"REMOTE_INPUT", payload}});
-    if (!r.ok){
-      if (r.status === 409){ toast("التحكّم مش مسموح دلوقتي من الجهاز.", "bad"); setControl(false); }
-      else toast("تعذّر إرسال التحكّم.", "bad");
-    }
-  } finally { screenInputBusy = false; }
-}
-function imgFraction(e){
-  const img = $("screenImg"), rect = img.getBoundingClientRect();
-  if (!rect.width || !rect.height) return null;
-  const x = (e.clientX - rect.left) / rect.width, y = (e.clientY - rect.top) / rect.height;
-  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
-  return {x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y))};
-}
-$("screenImg").addEventListener("click", (e) => {
-  if (!controlOn) return;
-  const f = imgFraction(e); if (!f) return;
-  sendRemoteInput({kind:"click", x:f.x, y:f.y, button:0});
-});
-$("screenImg").addEventListener("contextmenu", (e) => {
-  if (!controlOn) return;
-  e.preventDefault();
-  const f = imgFraction(e); if (!f) return;
-  sendRemoteInput({kind:"click", x:f.x, y:f.y, button:1});
-});
-$("screenImg").addEventListener("wheel", (e) => {
-  if (!controlOn) return;
-  e.preventDefault();
-  const f = imgFraction(e); if (!f) return;
-  sendRemoteInput({kind:"scroll", x:f.x, y:f.y, dy: e.deltaY > 0 ? 3 : -3});
-}, {passive:false});
-// Windows virtual-key codes for the few non-text keys we forward.
-const VK = {Enter:13, Backspace:8, Tab:9, Escape:27, Delete:46, ArrowLeft:37, ArrowUp:38, ArrowRight:39, ArrowDown:40, Home:36, End:35};
-$("screenKbd").addEventListener("keydown", (e) => {
-  if (!controlOn) return;
-  if (VK[e.key] !== undefined){
-    e.preventDefault();
-    sendRemoteInput({kind:"key", code:VK[e.key], ctrl:e.ctrlKey, alt:e.altKey, shift:e.shiftKey, meta:e.metaKey});
-    $("screenKbd").value = "";
-  } else if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey){
-    e.preventDefault();
-    sendRemoteInput({kind:"text", text:e.key});
-    $("screenKbd").value = "";
-  }
-});
 
 // ---------------- apps ----------------
 function normalizeApps(result){
@@ -2581,7 +2359,7 @@ async function loadUsageCompare(){
 let uhScope = "all", uhRange = "7", uhData = {rows: [], stats: []}, uhLoadedAt = 0;
 const uhRangeDays = (r) => { const n = r === "1" ? 1 : (r === "30" ? 30 : 7); return Array.from({length:n}, (_,i) => dayStr(-i)); };
 const uhDow = ["أحد","اتنين","تلات","أربع","خميس","جمعة","سبت"];
-async function loadUsageHub(force = true){
+async function loadUsageHub(force = false){
   if (!session) return;
   if (!devices.length){ renderUsageHub(); return; }
   if (!force && Date.now() - uhLoadedAt < 30000 && uhData.rows.length){ renderUsageHub(); return; }

@@ -36,7 +36,6 @@ public static class Program
         try
         {
             var app = new App();
-            app.InitializeComponent();
             // After the window exists, a UI-thread error should pop a
             // message, not close the whole app.
             app.DispatcherUnhandledException += (_, e) =>
