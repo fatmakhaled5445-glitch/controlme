@@ -201,20 +201,6 @@ fun HomeScreen(
             PrimaryButton("افتحي اللياقة والتغذية", onClick = onOpenFitness)
         }
 
-        if (ui.sharingNow) {
-            AppCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(Icons.Filled.Share, Tone.Bad, 40.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("الشاشة بتتشارك دلوقتي", fontWeight = FontWeight.Bold, color = LocalStatus.current.bad)
-                        Muted("المتحكم شايف شاشتك. هتقف لوحدها خلال ${ui.sharingMinutesLeft} دقيقة.", size = 13)
-                    }
-                }
-                SecondaryButton("إيقاف المشاركة فورًا", color = LocalStatus.current.bad, onClick = onStopSharing)
-            }
-        }
-
         // Connection status
         AppCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -291,11 +277,6 @@ fun HomeScreen(
             }
         }
 
-        SectionTitle("آخر الأوامر", action = { TextButton(onClick = onOpenLog) { Text("السجل كله") } })
-        AppCard(padding = 6.dp) {
-            if (ui.recent.isEmpty()) Muted("لسه مفيش أوامر وصلت.", modifier = Modifier.padding(10.dp))
-            ui.recent.forEach { LogRow(it) }
-        }
     }
 }
 
@@ -630,7 +611,6 @@ fun SettingsScreen(
                     Notice("التحكم محتاج «إمكانية الوصول» مفعّلة.", Tone.Warn)
             }
             if (ui.sharingNow) {
-                Notice("الشاشة بتتشارك دلوقتي.", Tone.Bad)
                 SecondaryButton("إيقاف المشاركة فورًا", color = LocalStatus.current.bad, onClick = onStopSharing)
             }
             ui.lastFrame?.let { Muted("آخر صورة اتبعتت: $it", size = 12) }
@@ -660,20 +640,6 @@ fun SettingsScreen(
             Text("الجهاز", style = MaterialTheme.typography.titleMedium)
             InfoRow("مربوط بـ", ui.controller ?: "لوحة التحكم")
             InfoRow("إصدار التطبيق", ui.version)
-        }
-
-        AppCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("سجل الأوامر", style = MaterialTheme.typography.titleMedium)
-                    Muted("كل اللي اتطلب من الجهاز ده بيتسجل هنا.", size = 13)
-                }
-                TextButton(onClick = onToggleLog) { Text(if (showLog) "إخفاء" else "عرض") }
-            }
-            if (showLog) {
-                if (ui.log.isEmpty()) Muted("السجل فاضي.")
-                ui.log.forEach { LogRow(it) }
-            }
         }
 
         AppCard {
