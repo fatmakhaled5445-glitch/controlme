@@ -46,7 +46,7 @@ object UsageMath {
         for (ev in events) when (ev.type) {
             start -> if (open == null) open = Look(ev.time, 0L, "")
             RESUMED -> open?.let { if (it.first.isEmpty() && ev.pkg.isNotEmpty() && !excluded(ev.pkg)) it.first = ev.pkg }
-            SCREEN_OFF, LOCKED, SHUTDOWN, STARTUP -> open?.let { it.to = ev.time; if (ev.type != STARTUP) out.add(it); open = null }
+            SCREEN_OFF, LOCKED, SHUTDOWN, STARTUP -> open?.let { it.to = ev.time; if (ev.type != STARTUP && it.to - it.from >= 1_000L) out.add(it); open = null }
         }
         open?.let { it.to = end; if (end - it.from >= 30_000L) out.add(it) } // looking at it now: not a quick look yet
         return if (start == UNLOCKED) out else out.filter { it.first.isNotEmpty() }
