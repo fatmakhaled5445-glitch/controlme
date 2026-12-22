@@ -40,13 +40,16 @@ object UsageMath {
 
     fun looks(events: Sequence<Ev>, end: Long, excluded: (String) -> Boolean): List<Look> {
         val out = ArrayList<Look>(); var open: Look? = null
+        // A phone with no lock screen never reports an unlock: there the
+        // screen going on counts, if an app was really opened.
+        val start = if (events.any { it.type == UNLOCKED }) UNLOCKED else SCREEN_ON
         for (ev in events) when (ev.type) {
-            UNLOCKED -> if (open == null) open = Look(ev.time, 0L, "")
+            start -> if (open == null) open = Look(ev.time, 0L, "")
             RESUMED -> open?.let { if (it.first.isEmpty() && ev.pkg.isNotEmpty() && !excluded(ev.pkg)) it.first = ev.pkg }
             SCREEN_OFF, LOCKED, SHUTDOWN, STARTUP -> open?.let { it.to = ev.time; if (ev.type != STARTUP) out.add(it); open = null }
         }
         open?.let { it.to = end; if (end - it.from >= 30_000L) out.add(it) } // looking at it now: not a quick look yet
-        return out
+        return if (start == UNLOCKED) out else out.filter { it.first.isNotEmpty() }
     }
 
     /** [events] in time order; they may start before [start] so an app

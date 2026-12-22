@@ -14,7 +14,7 @@ public class P {
 }
 "@
 # Move this app out of the way and bring the other program to the front.
-foreach ($a in Get-Process ControlMe.Agent) { [void][P]::ShowWindow($a.MainWindowHandle, 6) }
+foreach ($a in Get-Process ControlMe.Agent, charmap -ErrorAction SilentlyContinue) { if ($a.ProcessName -ne $app) { [void][P]::ShowWindow($a.MainWindowHandle, 6) } }
 [void][P]::SetForegroundWindow((Get-Process $app | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle); Start-Sleep -Milliseconds 200
 "before: " + [P]::Look()
 [P]::keybd_event(0x27,0,0,[UIntPtr]::Zero); [P]::keybd_event(0x27,0,2,[UIntPtr]::Zero); Start-Sleep -Milliseconds 300
