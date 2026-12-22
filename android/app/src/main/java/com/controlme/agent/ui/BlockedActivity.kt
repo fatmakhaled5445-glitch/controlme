@@ -40,7 +40,7 @@ class BlockedActivity : ComponentActivity() {
         fun px(v: Int) = (v * d).toInt()
         val font = runCatching { Typeface.createFromAsset(assets, "native/alexandria.ttf") }.getOrDefault(Typeface.DEFAULT)
         fun text(t: String, size: Float, color: Int, bold: Boolean) = TextView(this).apply {
-            text = t; textSize = size; setTextColor(color); gravity = Gravity.CENTER; setTypeface(font, if (bold) Typeface.BOLD else Typeface.NORMAL)
+            text = t; textDirection = View.TEXT_DIRECTION_RTL; textSize = size; setTextColor(color); gravity = Gravity.CENTER; setTypeface(font, if (bold) Typeface.BOLD else Typeface.NORMAL)
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_RTL

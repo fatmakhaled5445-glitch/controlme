@@ -23,7 +23,7 @@
   const nice = (d) => d.toLocaleDateString("ar-EG-u-nu-latn", { weekday: "long", day: "numeric", month: "long" });
   const clock = (h, m) => `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "ص" : "م"}`;
   const hm = (s) => { const [h, m] = String(s).split(":").map(Number); return clock(h, m); };
-  const dur = (s) => { s = Math.round(s); if (s < 60) return s > 0 ? "أقل من دقيقة" : "0د"; const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + "س" : "") + (h && m ? " " : "") + (m ? m + "د" : ""); };
+  const dur = (s) => { s = Math.round(s); if (s < 60) return "0د"; const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + "س" : "") + (h && m ? " " : "") + (m ? m + "د" : ""); };
   const many = (n, one, two, few, lots) => n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${lots || one}`;
   function when(ts) {
     const d = new Date(ts), days = Math.round((at(iso(d)) - at(today())) / 864e5);
@@ -175,7 +175,7 @@
     if (page === "usage") render();
   }
   function usage() {
-    const who = ui.who || "all", n = ui.ago || 0, u = usageOf(n, who), wk = [6, 5, 4, 3, 2, 1, 0].map((i) => ({ i, s: usageOf(i, who).total })), max = Math.max(1, ...wk.map((x) => x.s));
+    const who = ui.who || "all", n = ui.ago || 0, u = usageOf(n, who), wk = [6, 5, 4, 3, 2, 1, 0].map((i) => ({ i, s: usageOf(i, who).total })), max = Math.max(1800, ...wk.map((x) => x.s));
     const off = need().find((p) => p.key === "usage"), locks = lockRows().length;
     return `<div class="wrap">${head("الاستخدام", n === 0 ? "النهارده" : n === 1 ? "امبارح" : nice(at(ago(n))), `<button class="sq" data-do="go" data-to="devices" aria-label="أجهزتي">${ic("devs")}</button>`)}
       ${off ? `<button class="card between warn" data-do="perm" data-key="usage"><span class="col"><b>الموبايل ده مش بيتحسب</b><span class="sub">فعّل «بيانات الاستخدام»</span></span><span class="link row">افتحه</span></button>` : ""}

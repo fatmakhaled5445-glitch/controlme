@@ -262,20 +262,6 @@ html[data-theme="dark"] .seg button.active{background:var(--surface-3)}
 
 .device-card{cursor:pointer;transition:border-color .15s,transform .15s}
 .device-card:hover{border-color:var(--primary)}
-/* Controller-only simple mode: the trusted person sees nothing but the
-   apps they can lock/unlock. The full productivity app is hidden. */
-.controller-mode .sidebar,.controller-mode .mobnav,.controller-mode #backBtn,
-.controller-mode #dtabs,.controller-mode #dtab-overview,.controller-mode #dtab-focus,
-.controller-mode #dtab-usage,.controller-mode #dtab-commands{display:none !important}
-.controller-mode .main{margin-inline-start:0 !important}
-.controller-mode .content{max-width:760px;margin:0 auto}
-#ctrlDevices{display:none}
-.controller-mode #ctrlDevices{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:var(--s4)}
-#ctrlDevices .chip{display:inline-flex;align-items:center;gap:6px}
-#ctrlDevices .chip svg{width:16px;height:16px}
-#ctrlDevices .chip.active{background:var(--primary-soft);border-color:var(--primary);color:var(--primary);font-weight:600}
-#ctrlLogout{display:none}
-.controller-mode #ctrlLogout{display:inline-flex}
 .device-card .top{display:flex;align-items:center;gap:var(--s3)}
 .device-card .ic{width:44px;height:44px;border-radius:var(--r);display:grid;place-items:center;background:var(--primary-soft);color:var(--primary)}
 .device-card .ic svg{width:22px;height:22px}
@@ -517,8 +503,7 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
     <header class="topbar">
       <div class="brand"><img src="/avatar.png" alt="" width="34" height="34" style="width:34px;height:34px"><div><b>محاميحو للإنتاجية</b></div></div>
       <div class="row" style="gap:6px"><span class="dot" id="connDotM"></span>
-      <button class="btn btn-ghost btn-sm" id="themeBtnM" type="button" aria-label="تبديل المظهر"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
-      <button class="btn btn-ghost btn-sm" id="ctrlLogout" type="button">خروج</button></div>
+      <button class="btn btn-ghost btn-sm" id="themeBtnM" type="button" aria-label="تبديل المظهر"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></div>
     </header>
 
     <main class="content">
@@ -771,12 +756,8 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
             <button class="btn btn-danger btn-sm" id="logoutBtn" type="button">تسجيل الخروج</button></div>
         </div>
         <div class="card">
-          <h3>التحكّم المشترك</h3>
-          <p class="muted small">لو حد موثوق بعتلك «كود مسؤول» على جهازه، اكتبيه هنا عشان تقدري تساعديه في قفل/فتح تطبيقاته. الجهاز هيظهرلك في «الأجهزة».</p>
-          <div class="row" style="gap:var(--s3);margin-top:var(--s3);flex-wrap:wrap">
-            <input class="input ltr" id="ctrlRedeemCode" inputmode="numeric" maxlength="6" placeholder="كود المسؤول (٦ أرقام)" style="max-width:220px;text-align:center;letter-spacing:4px" autocomplete="off">
-            <button class="btn btn-secondary" id="ctrlRedeemBtn" type="button" data-action="ctrl-redeem">تفعيل الكود</button>
-          </div>
+          <div class="row between"><div><h3>قفل تطبيقات حد تاني</h3><p class="muted small">لو حد بعتلك كود عشان تقفله تطبيقاته، افتح صفحة القفل.</p></div>
+          <a class="btn btn-secondary" href="/lock">صفحة القفل</a></div>
         </div>
         <div class="card">
           <h3>المظهر</h3>
@@ -809,8 +790,6 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
       <!-- Device page -->
       <section id="devicePage" class="hidden">
         <button class="btn btn-ghost btn-sm backbtn" id="backBtn" type="button">→ كل الأجهزة</button>
-        <div id="ctrlDevices"></div>
-        <div class="alert hidden" id="ctrlBadge" style="margin-bottom:var(--s4)"></div>
         <div class="card">
           <div class="row between">
             <div class="row" style="gap:var(--s3)">
@@ -1173,14 +1152,27 @@ $("forgotBtn").onclick = async () => {
     else showAuthMsg("مقدرناش نبعت الرابط دلوقتي: " + errText(r));
   });
 };
+// The link in the "forgot password" mail comes back here signed in, with
+// #...&type=recovery. Nothing used to ask for the new password.
+async function finishRecovery(){
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("type") !== "recovery" || !h.get("access_token")) return;
+  const token = h.get("access_token"); history.replaceState(null, "", location.pathname);
+  openModal(`<h3>باسورد جديد</h3><form id="recForm"><label class="field"><span>اكتب الباسورد الجديد (8 حروف على الأقل)</span><input class="input ltr" id="recPw" type="password" minlength="8" autocomplete="new-password" required></label><p class="muted small" id="recMsg" role="alert"></p><div class="modal-actions"><button class="btn btn-primary" type="submit">حفظ</button></div></form>`);
+  $("recForm").onsubmit = async (e) => { e.preventDefault();
+    let r; try { r = await fetch(SUPABASE_URL + "/auth/v1/user", {method:"PUT", headers:{apikey: ANON_KEY, Authorization: "Bearer " + token, "Content-Type":"application/json"}, body: JSON.stringify({password: $("recPw").value})}); } catch { r = null; }
+    if (r && r.ok){ closeModal(); toast("الباسورد اتغيّر. ادخل بيه دلوقتي.", "ok"); }
+    else $("recMsg").textContent = !r ? "مفيش نت." : r.status === 401 || r.status === 403 ? "الرابط قديم. اطلب واحد جديد من «نسيت كلمة السر»." : "ما نفعش. جرّب باسورد أقوى أو مختلف عن القديم.";
+  };
+}
+setTimeout(finishRecovery, 0);
 function doLogout(){
   confirmModal("تسجيل الخروج", "هتحتاج تسجّل الدخول تاني على المتصفح ده.", "تسجيل الخروج", () => {
     api("/auth/v1/logout", {method:"POST"}).catch(() => {});
-    clearSession(); document.body.classList.remove("controller-mode"); leaveApp();
+    clearSession(); leaveApp();
   });
 }
 $("logoutBtn").onclick = doLogout;
-$("ctrlLogout").onclick = doLogout;
 
 function enterApp(){
   $("authView").classList.add("hidden");
@@ -1292,7 +1284,6 @@ document.addEventListener("click", (e) => {
     "plan-prev": () => setPlanDay(shiftDay(planDay, -1)),
     "plan-next": () => setPlanDay(shiftDay(planDay, 1)),
     "plan-today": () => setPlanDay(dayStr(0)),
-    "ctrl-open": () => { openDevice(d.id); setDTab("apps"); renderCtrlDevices(Object.keys(myLinks).filter(id => devices.some(x => x.id === id))); if (currentDeviceId) $("appsRefreshBtn").click(); },
   };
   if (actions[a]){ e.preventDefault(); actions[a](); }
 });
@@ -1664,17 +1655,6 @@ function applyDeviceRole(d){
   if (!d) return;
   const owner = isDeviceOwner(d);
   ["deleteCard","rulesCard","modesCard"].forEach(id => { const el = $(id); if (el) el.classList.toggle("hidden", !owner || !!lockPartner); });
-  const badge = $("ctrlBadge");
-  if (badge){
-    if (owner){ badge.classList.add("hidden"); }
-    else {
-      const link = myLinks[d.id] || {permissions:[]};
-      const names = (link.permissions || []).map(t => CMD_LABEL[t] || t);
-      badge.className = "alert";
-      badge.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 6v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6l-8-4z"/></svg>`
-        + `<span>أنت مسؤول موثوق على الجهاز ده${link.label ? ` باسم «${esc(link.label)}»` : ""}. صلاحياتك: ${names.length ? esc(names.join("، ")) : "—"}. صاحب الجهاز يقدر يلغيها في أي وقت.</span>`;
-    }
-  }
   renderQuickGrid(d);
 }
 
@@ -1739,9 +1719,7 @@ async function sendCommand(type, payload = {}, quiet = false){
   const r = await api("/functions/v1/command-engine/commands", {method:"POST", body:{device_id: currentDeviceId, type, payload}});
   if (!r.ok){
     const err = r.data?.error || "";
-    if (err.includes("screen-share session"))
-      toast("مشاركة الشاشة محتاجة موافقة صاحب الجهاز: من تطبيق محاميحو للإنتاجية على جهازه ← الإعدادات ← فعّل «مشاركة الشاشة»، وبعدين جرّب تاني.", "bad");
-    else toast("مقدرناش نبعت الأمر: " + (err || errText(r)), "bad");
+    toast("مقدرناش نبعت الأمر: " + (err || errText(r)), "bad");
     return null;
   }
   if (!quiet) toast(`اتبعت «${CMD_LABEL[type] || type}» — مستنيين تأكيد الجهاز.`);
@@ -1869,7 +1847,7 @@ function renderApps(){
   const banned = new Set(rules.filter(r => r.action === "block" && !r.schedule).map(r => r.app_id || r.package_name));
   const shown = c.apps.filter(a => !q || a.label.toLowerCase().includes(q) || a.id.toLowerCase().includes(q));
   // Trusted-controller simple mode: only the lock/unlock toggle, nothing else.
-  const simple = document.body.classList.contains("controller-mode");
+  const simple = false;
   setHTML("appsList", shown.map(a => {
     const isBanned = banned.has(a.id);
     const state = isBanned ? '<span class="badge bad">موقوف دايمًا</span>' : a.blocked ? '<span class="badge warn">موقوف</span>' : '';

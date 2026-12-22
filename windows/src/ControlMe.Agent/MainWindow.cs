@@ -50,7 +50,7 @@ public sealed class MainWindow : Window
     {
         (_service, _supabase, _blocker, _alarms, _config, _log) = (service, supabase, blocker, alarms, config, log);
         Title = "محاميحو";
-        Width = 1180; Height = 780; MinWidth = 380; MinHeight = 560;
+        Width = Math.Min(1180, SystemParameters.WorkArea.Width * .96); Height = Math.Min(780, SystemParameters.WorkArea.Height * .96); MinWidth = 380; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = new SolidColorBrush(Color.FromRgb(0x14, 0x12, 0x30));
         Content = _web;
@@ -126,7 +126,11 @@ public sealed class MainWindow : Window
         {
             var ui = Path.Combine(AppFolder.Path, "ui");
             Unpack(ui);
-            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(AppFolder.Path, "view"));
+            // The robot in tests/device drives the page; only with a pretend
+            // server on this same computer, never in a real install.
+            var test = Uri.TryCreate(_config.SupabaseUrl, UriKind.Absolute, out var s) && s.IsLoopback;
+            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(AppFolder.Path, "view"),
+                test ? new CoreWebView2EnvironmentOptions("--remote-debugging-port=9222") : null);
             await _web.EnsureCoreWebView2Async(env);
             var core = _web.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;

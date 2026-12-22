@@ -28,6 +28,8 @@ class AlarmActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
         else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        @Suppress("DEPRECATION") window.statusBarColor = android.graphics.Color.parseColor("#FF5C9C")
+        @Suppress("DEPRECATION") window.navigationBarColor = android.graphics.Color.parseColor("#FFB169")
         onBackPressedDispatcher.addCallback(this) { } // not a way out
         val frame = FrameLayout(this)
         val h = WebHost(this) { name, _, reply ->

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>محاميحو: قفل التطبيقات</title>
+<link rel="icon" href="/favicon.png">
+<style>
+@font-face{font-family:Alexandria;src:url(fonts/alexandria-arabic-wght-normal.woff2) format("woff2");font-weight:100 900;unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFC,U+200C-200E}
+@font-face{font-family:Alexandria;src:url(fonts/alexandria-latin-wght-normal.woff2) format("woff2");font-weight:100 900}
+*{box-sizing:border-box}body{margin:0;background:#141230;color:#F3F2FC;font:16px/1.6 Alexandria,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:36px 20px 60px;display:flex;flex-direction:column;gap:18px}
+h1,h2,p{margin:0}h1{font-size:30px;line-height:1.4}h2{font-size:19px;font-weight:600}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0}
+:focus-visible{outline:3px solid #22E0C6;outline-offset:2px}
+.sub{color:#C0BDE8;font-size:15px}.err{color:#FF7FB2;font-weight:500;min-height:1.6em}
+.card{background:#232152;border-radius:24px;padding:20px 22px;display:flex;flex-direction:column;gap:14px}
+.btn{min-height:54px;border-radius:18px;background:#22E0C6;color:#09102E;font-size:17px;font-weight:600;padding:8px 22px}
+.btn.soft{background:#2E2B66;color:#F3F2FC;font-size:16px}.btn[disabled]{opacity:.55}
+.link{background:none;color:#22E0C6;font-weight:600;min-height:44px;padding:0}
+.in{width:100%;min-height:54px;border:2px solid #3E3A82;border-radius:16px;background:#171539;padding:10px 16px;font-size:16px}.in:focus{border-color:#22E0C6;outline:0}
+label{display:flex;flex-direction:column;gap:6px;color:#C0BDE8;font-size:14px}
+.pills{display:flex;gap:8px;flex-wrap:wrap}.pill{min-height:48px;padding:0 20px;border-radius:24px;background:#232152;color:#D9D7F2;font-size:15px;font-weight:600}.pill.on{background:#22E0C6;color:#09102E}
+.row{display:flex;align-items:center;justify-content:space-between;gap:14px}.app{min-height:76px;border-bottom:1px solid #2E2B66}.app:last-child{border:0}
+.app b{font-size:17px;font-weight:600;overflow-wrap:anywhere}.app .st{font-size:14px;color:#C0BDE8}.app.off .st{color:#FF7FB2}
+.app button{min-width:110px;min-height:50px;border-radius:16px;font-weight:700;font-size:16px;background:#22E0C6;color:#09102E;flex:none}.app.off button{background:#2E2B66;color:#F3F2FC}
+.times{display:grid;grid-template-columns:1fr 1fr;gap:12px}.toast{position:fixed;top:14px;inset-inline:16px;margin:0 auto;width:fit-content;max-width:calc(100% - 32px);background:#fff;color:#141230;border-radius:18px;padding:12px 20px;font-weight:500}
+input[type=time]{color-scheme:dark}
+</style>
+</head>
+<body><main id="m"></main>
+<script>
+"use strict";
+const LOCAL = location.hostname === "localhost", API = LOCAL ? "http://localhost:9" : "https://jjkuuxllwidurqenbnix.supabase.co", KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impqa3V1eGxsd2lkdXJxZW5ibml4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NTYyOTUsImV4cCI6MjExMjMzMjI5NX0.J4asOyJfwLhvChoNTOd-rqkUxbGpaFJ0wSRq4o4h4EI";
+const $ = (s) => document.querySelector(s), esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let S = null, devs = null, rules = [], limits = [], ui = {dur: "h1", dev: 0, q: "", up: true, from: "23:00", to: "07:00", min: 30}, err = "", busy = false;
+try { S = JSON.parse(localStorage.getItem("mh:lock")); } catch {}
+const keep = (s) => { S = s; try { s ? localStorage.setItem("mh:lock", JSON.stringify(s)) : localStorage.removeItem("mh:lock"); } catch {} };
+async function call(method, path, body, token){
+  const up = path.includes("on_conflict=") ? {Prefer: "resolution=merge-duplicates"} : {};
+  try { const r = await fetch(API + path, {method, headers: {apikey: KEY, "Content-Type": "application/json", ...up, ...(token ? {Authorization: "Bearer " + token} : {})}, body: body === undefined ? undefined : JSON.stringify(body)}); const t = await r.text(); let d = null; try { d = t ? JSON.parse(t) : null; } catch {} return {ok: r.ok, s: r.status, d}; }
+  catch { return {ok: false, s: 0}; }
+}
+const toS = (j) => ({a: j.access_token, r: j.refresh_token, u: j.user.id, e: j.user.email, x: Date.now() + (j.expires_in || 3600) * 1000});
+let ref = null;
+const refresh = () => ref || (ref = (async () => { const r = await call("POST", "/auth/v1/token?grant_type=refresh_token", {refresh_token: S.r}); if (r.ok) keep(toS(r.d)); else if (r.s >= 400 && r.s < 500 && r.s !== 429) { keep(null); draw(); } return r.ok; })().finally(() => ref = null));
+async function api(method, path, body){ if (!S) return {ok: false, s: 401}; if (S.x < Date.now() + 30000 && !(await refresh())) return {ok: false, s: 0}; let r = await call(method, path, body, S.a); if (r.s === 401 && await refresh()) r = await call(method, path, body, S.a); return r; }
+const why = (r) => r.s === 0 ? "مفيش نت. جرّب تاني." : r.s === 401 || r.s === 403 ? "صلاحيتك هنا اتلغت." : "ما نفعش. جرّب تاني.";
+const clock = (t) => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "ص" : "م"}`; };
+const when = (ms) => { const d = new Date(ms), t = clock(d.getHours() + ":" + d.getMinutes()), n = new Date(); return d.toDateString() === n.toDateString() ? t : d.toDateString() === new Date(+n + 864e5).toDateString() ? "بكرة " + t : d.toLocaleDateString("ar-EG", {weekday: "long"}) + " " + t; };
+let tt; function toast(x){ clearTimeout(tt); document.querySelector(".toast")?.remove(); const e = document.createElement("div"); e.className = "toast"; e.setAttribute("role", "status"); e.textContent = x; document.body.append(e); tt = setTimeout(() => e.remove(), 3200); }
+
+async function load(){
+  const r = await api("POST", "/rest/v1/rpc/lock_devices", {});
+  if (!r.ok) { if (devs === null && S) { err = why(r); devs = undefined; draw(); } return; }
+  devs = r.d || []; err = "";
+  if (devs.length) { const ids = devs.map((d) => d.device_id).join(","), [a, b] = await Promise.all([api("GET", `/rest/v1/app_rules?select=*&device_id=in.(${ids})`), api("GET", `/rest/v1/usage_limits?select=*&device_id=in.(${ids})`)]); if (a.ok) rules = a.d; if (b.ok) limits = b.d; }
+  if (ui.dev >= devs.length) ui.dev = 0; draw();
+}
+const col = (d) => d.platform === "windows" ? "app_id" : "package_name";
+function lockOf(d, key){
+  const l = limits.find((x) => x.device_id === d.device_id && x.app_key === key); let text = "", on = [];
+  for (const r of rules) { if (r.device_id !== d.device_id || r[col(d)] !== key || !["block", "lock"].includes(r.action)) continue; const s = r.schedule; if (s?.until && Date.parse(s.until) < Date.now()) continue; on.push(r); text = s?.until ? "مقفول لحد " + when(Date.parse(s.until)) : s?.start ? `مقفول كل يوم من ${clock(s.start)} لـ ${clock(s.end)}` : "مقفول على طول"; }
+  if (!on.length && l) text = `${l.daily_minutes} دقيقة في اليوم`;
+  return {on: on.length > 0 || !!l, text: text || "مفتوح", rules: on, l};
+}
+const DUR = [["h1", "ساعة"], ["h3", "3 ساعات"], ["night", "كل يوم في وقت"], ["limit", "وقت محدد في اليوم"], ["ever", "على طول"]];
+function draw(){
+  const f = document.activeElement, id = f && f.id, pos = f && f.selectionStart; const m = $("#m");
+  if (!S) m.innerHTML = `<h1>قفل التطبيقات</h1><p class="sub">حد بعتلك كود عشان تقفله التطبيقات اللي بتضيّع وقته. ${ui.up ? "اعمل حساب" : "ادخل"} الأول.</p><form class="card" id="auth"><label>الإيميل<input class="in" id="em" type="email" dir="ltr" autocomplete="username" required value="${esc(ui.em)}"></label><label>الباسورد<input class="in" id="pw" type="password" dir="ltr" minlength="8" autocomplete="${ui.up ? "new-password" : "current-password"}" required></label><div class="err" role="alert">${esc(err)}</div><button class="btn" ${busy ? "disabled" : ""}>${busy ? "ثواني…" : ui.up ? "اعمل حساب" : "ادخل"}</button><button type="button" class="btn soft" data-a="flip">${ui.up ? "عندي حساب" : "حساب جديد"}</button></form>`;
+  else if (devs === null) m.innerHTML = `<h1>قفل التطبيقات</h1><p class="sub">ثواني…</p>`;
+  else if (!devs || !devs.length) m.innerHTML = `<h1>اكتب الكود</h1><p class="sub">6 أرقام من الشخص اللي عاوزك تقفله. الكود شغال 15 دقيقة.</p><form class="card" id="code"><input class="in" id="cd" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" dir="ltr" autocomplete="one-time-code" aria-label="الكود" required style="font-size:32px;letter-spacing:10px;text-align:center;font-weight:700"><p class="sub">هتشوف أسماء تطبيقاته وتقفلها بس. مش هتشوف استخدامه ولا مهامه ولا نوته.</p><div class="err" role="alert">${esc(err)}</div><button class="btn" ${busy ? "disabled" : ""}>موافق</button></form>${out()}`;
+  else {
+    const d = devs[ui.dev], q = ui.q.trim().toLowerCase(), known = new Map((d.apps || []).map((a) => [a.key, a.label]));
+    rules.concat(limits.map((l) => ({...l, [col(d)]: l.app_key, action: "block"}))).forEach((r) => { if (r.device_id === d.device_id && r[col(d)] && !known.has(r[col(d)])) known.set(r[col(d)], r.app_label || r[col(d)]); });
+    const list = [...known].map(([key, label]) => ({key, label, l: lockOf(d, key)})).filter((a) => !q || a.label.toLowerCase().includes(q)).sort((a, b) => b.l.on - a.l.on || a.label.localeCompare(b.label));
+    m.innerHTML = `<div class="row"><div><h1>قفل التطبيقات</h1><p class="sub">اختار المدة، وبعدها دوس اقفل</p></div></div>
+      ${d.ends_at ? `<div class="card" style="border:2px solid #FF5C9C"><b>صلاحيتك هتنتهي ${esc(when(Date.parse(d.ends_at)))}</b><span class="sub">هو طلب الإلغاء. بعدها اللي قفلته هيتفتح.</span></div>` : ""}
+      ${devs.length > 1 ? `<div class="pills" role="group" aria-label="الجهاز">${devs.map((x, i) => `<button class="pill ${i === ui.dev ? "on" : ""}" aria-pressed="${i === ui.dev}" data-a="dev" data-v="${i}">${esc(x.name)}</button>`).join("")}</div>` : `<h2>${esc(d.name)}</h2>`}
+      <div class="pills" role="group" aria-label="المدة">${DUR.map(([k, l]) => `<button class="pill ${ui.dur === k ? "on" : ""}" aria-pressed="${ui.dur === k}" data-a="dur" data-v="${k}">${l}</button>`).join("")}</div>
+      ${ui.dur === "night" ? `<div class="times"><label>يقفل من<input class="in" id="from" type="time" value="${ui.from}" required></label><label>لحد<input class="in" id="to" type="time" value="${ui.to}" required></label></div>` : ui.dur === "limit" ? `<label>كام دقيقة في اليوم<input class="in" id="min" type="number" min="1" max="1440" inputmode="numeric" value="${ui.min}"></label>` : ""}
+      <input class="in" id="q" type="search" placeholder="دوّر على تطبيق" aria-label="دوّر على تطبيق" value="${esc(ui.q)}">
+      <div class="card" style="padding:6px 22px;gap:0">${list.map((a) => `<div class="row app ${a.l.on ? "off" : ""}"><div><b dir="auto">${esc(a.label)}</b><div class="st">${esc(a.l.text)}</div></div><button data-a="${a.l.on ? "open" : "lock"}" data-v="${esc(a.key)}" aria-label="${a.l.on ? "افتح" : "اقفل"} ${esc(a.label)}">${a.l.on ? "افتح" : "اقفل"}</button></div>`).join("") || `<p class="sub" style="padding:20px 0;text-align:center">${known.size ? "مفيش تطبيق بالاسم ده" : "لسه الجهاز ما بعتش أسماء تطبيقاته. لازم يفتح محاميحو عليه."}</p>`}</div>
+      <p class="sub">القفل بيوصل للجهاز خلال دقيقة تقريبًا لو عليه نت.</p>${out(1)}`;
+  }
+  if (id) { const e = document.getElementById(id); if (e && e !== document.activeElement) { e.focus(); try { if (pos != null) e.setSelectionRange(pos, pos); } catch {} } }
+}
+const out = (on) => `<div class="row"><button class="link" data-a="out">خروج (${esc(S.e)})</button>${on ? '<button class="link" style="color:#FF7FB2" data-a="leave">مش عاوز أقفل لحد تاني</button>' : ""}</div>`;
+async function lock(key, label){
+  const d = devs[ui.dev], base = {device_id: d.device_id, app_label: label, created_by: S.u};
+  if (ui.dur === "limit") { const n = Math.round(+ui.min); if (!(n >= 1 && n <= 1440)) return toast("اكتب دقايق من 1 لـ 1440"); return done(await api("POST", "/rest/v1/usage_limits?on_conflict=device_id,app_key", {...base, app_key: key, daily_minutes: n}), `${label}: ${n} دقيقة في اليوم`); }
+  if (ui.dur === "night" && (!ui.from || !ui.to || ui.from === ui.to)) return toast("حدد الوقت من وإلى");
+  const schedule = ui.dur === "h1" || ui.dur === "h3" ? {until: new Date(Date.now() + (ui.dur === "h1" ? 1 : 3) * 36e5).toISOString()} : ui.dur === "night" ? {type: "daily", start: ui.from, end: ui.to} : null;
+  done(await api("POST", "/rest/v1/app_rules", {...base, [col(d)]: key, action: "block", schedule}), `${label} اتقفل`);
+}
+async function open(key, label){
+  const d = devs[ui.dev], l = lockOf(d, key); let r = {ok: true};
+  // Finished one-hour rows go too, so they do not pile up.
+  const ids = rules.filter((x) => x.device_id === d.device_id && x[col(d)] === key).map((x) => x.id);
+  if (ids.length) r = await api("DELETE", `/rest/v1/app_rules?id=in.(${ids.join(",")})`);
+  if (r.ok && l.l) r = await api("DELETE", `/rest/v1/usage_limits?device_id=eq.${d.device_id}&app_key=eq.${encodeURIComponent(key)}`);
+  done(r, `${label} هيتفتح`);
+}
+async function done(r, text){ toast(r.ok ? text : why(r)); await load(); }
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-a]"); if (!b || b.disabled) return; const {a, v} = b.dataset, name = b.closest(".app")?.querySelector("b").textContent;
+  if (a === "flip") { ui.em = $("#em").value; ui.up = !ui.up; err = ""; draw(); }
+  if (a === "dev") { ui.dev = +v; draw(); } if (a === "dur") { ui.dur = v; draw(); }
+  if (a === "lock" || a === "open") { b.disabled = true; await (a === "lock" ? lock : open)(v, name); }
+  if (a === "out") { api("POST", "/auth/v1/logout?scope=local"); keep(null); devs = null; rules = []; limits = []; ui.up = false; draw(); }
+  if (a === "leave" && confirm("هتبطل تقفل، وكل اللي قفلته هيتفتح. متأكد؟")) { const r = await api("POST", "/rest/v1/rpc/leave_lock", {p_owner: devs[ui.dev].owner_id}); if (r.ok) devs = null; else toast(why(r)); draw(); load(); }
+});
+document.addEventListener("input", (e) => { const {id, value} = e.target; if (id === "q") { ui.q = value; draw(); } if (["from", "to", "min"].includes(id)) ui[id] = value; });
+document.addEventListener("submit", async (e) => {
+  e.preventDefault(); if (busy) return;
+  if (e.target.id === "auth") { ui.em = $("#em").value.trim(); const pw = $("#pw").value; busy = true; err = ""; draw(); const r = await call("POST", ui.up ? "/auth/v1/signup" : "/auth/v1/token?grant_type=password", {email: ui.em, password: pw}); busy = false;
+    if (r.ok && r.d.access_token) { keep(toS(r.d)); devs = null; draw(); return load(); }
+    const m = JSON.stringify(r.d || ""); err = r.s === 0 ? why(r) : r.ok ? "بعتنالك إيميل. دوس على اللينك اللي فيه، وبعدين ارجع هنا وادخل." : /already|exists/i.test(m) ? "الإيميل ده عليه حساب. دوس «عندي حساب»." : /confirm/i.test(m) ? "افتح إيميلك ودوس على لينك التأكيد الأول." : r.s === 429 ? "محاولات كتير. استنى دقيقة." : /weak|password should/i.test(m) ? "الباسورد ضعيف. خليه 8 حروف على الأقل." : ui.up ? "ما نفعش. راجع الإيميل." : "الإيميل أو الباسورد غلط."; if (r.ok) ui.up = false; draw(); }
+  if (e.target.id === "code") { const c = $("#cd").value.trim(); busy = true; err = ""; const r = await api("POST", "/rest/v1/rpc/redeem_lock_invite", {p_code: c}); busy = false;
+    if (r.ok && r.d?.ok) { devs = null; draw(); await load(); toast("تمام. اختار إيه يتقفل."); return; }
+    err = !r.ok ? why(r) : {code: "الكود غلط أو خلص وقته. اطلب واحد جديد.", wait: "محاولات كتير. استنى 10 دقايق.", self: "ده كودك انت. لازم حد تاني يكتبه من حسابه.", has_partner: "فيه حد تاني بيقفله فعلًا."}[r.d?.error] || "ما نفعش. جرّب تاني."; draw(); }
+});
+setInterval(() => { if (S && !document.hidden && !["q", "from", "to", "min", "cd"].includes(document.activeElement?.id)) load(); }, 30000);
+draw(); if (S) load();
+</script>
+</body>
+</html>
