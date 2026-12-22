@@ -198,7 +198,7 @@ public partial class MainWindow
                 Width = 22, Height = 22, CornerRadius = new CornerRadius(6),
                 Margin = new Thickness(0, 0, 8, 0), ClipToBounds = true,
                 Background = Brush("SurfaceMutedBrush"),
-                Child = new Image { Source = src, Width = 22, Height = 22, Stretch = Stretch.UniformToFill },
+                Child = new System.Windows.Controls.Image { Source = src, Width = 22, Height = 22, Stretch = Stretch.UniformToFill },
             });
         }
         left.Children.Add(new TextBlock
