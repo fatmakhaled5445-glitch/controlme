@@ -94,6 +94,13 @@ class MainActivity : ComponentActivity() {
             "session.set" -> { AccountStore.save(this, args.optString("session")); reply(ok()) }
             "status" -> reply(status())
             "usage" -> reply(JSONObject().put("days", usage(args.optInt("days", 7))))
+            "daily.set" -> { args.optJSONObject("daily")?.let { com.controlme.agent.service.Daily.set(this, it) }; reply(ok()) }
+            "widget.pin" -> reply(ok(com.controlme.agent.ui.DayWidget.pin(this)))
+            "update" -> {
+                com.controlme.agent.service.Updater.result = { host.event("update", JSONObject().put("state", it)) }
+                val e = runCatching { com.controlme.agent.service.Updater.run(this, args.optString("url"), args.optString("sha")) { p -> host.event("update", JSONObject().put("pct", p)) } }.getOrDefault("failed")
+                reply(ok(e.isEmpty()).put("error", e))
+            }
             "timeline" -> reply(UsageTracker.timeline(this, args.optInt("days", 7).coerceIn(1, 8)))
             "sites" -> reply(JSONObject().put("on", SiteLog.isOn(this)).put("can", AppBlocker.instance != null).put("days", SiteLog.read(this, args.optInt("days", 30))))
             "sites.set" -> { SiteLog.setOn(this, args.optBoolean("on")); reply(ok()) }
@@ -123,6 +130,7 @@ class MainActivity : ComponentActivity() {
         .put("linked", DeviceTokenStore.hasToken(this)).put("rejected", prefs.getBoolean("token_rejected", false))
         .put("device_id", prefs.getString("device_id", "")).put("perms", perms.list())
         .put("fired", JSONArray(Alarms.fired(this)))
+        .put("widget", JSONObject().put("can", com.controlme.agent.ui.DayWidget.canPin(this)).put("have", com.controlme.agent.ui.DayWidget.count(this) > 0))
 
     private fun usage(days: Int): JSONArray {
         val out = JSONArray()

@@ -38,7 +38,7 @@ class AppBlocker : AccessibilityService() {
             val pkg = lastForegroundPkg
             if (pkg != null && pkg != packageName && executor.isBlocked(pkg)) {
                 showBlockScreen(pkg)
-            }
+            } else if (pkg != null && Pauses.has(this@AppBlocker, pkg)) Pauses.ask(this@AppBlocker, pkg) // still in it: the same visit goes on
             handler.postDelayed(this, RECHECK_INTERVAL_MS)
         }
     }
@@ -100,7 +100,7 @@ class AppBlocker : AccessibilityService() {
                 runCatching { UsageTracker.recordBlockedAttempt(this, pkg) }
             }
             showBlockScreen(pkg)
-        }
+        } else if (!executor.isProtected(pkg) && Pauses.ask(this, pkg)) Pauses.show(this, pkg)
     }
 
     private fun showBlockScreen(pkg: String) {

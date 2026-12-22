@@ -50,7 +50,7 @@
   const need = () => (st.perms || []).filter((p) => !p.ok && !p.optional);
 
   function tasksCard() {
-    const list = t("tasks").filter((x) => !x.done || (x.done_at && iso(new Date(x.done_at)) === today())).sort((a, b) => a.done - b.done || (a.created_at < b.created_at ? -1 : 1));
+    const list = t("tasks").filter((x) => !x.done || (x.done_at && iso(new Date(x.done_at)) === today())).sort((a, b) => a.done - b.done || (a.sort || 0) - (b.sort || 0) || (a.created_at < b.created_at ? -1 : 1));
     const left = list.filter((x) => !x.done).length;
     return `<section class="card" style="padding-bottom:8px"><div class="between" style="padding-bottom:6px"><h2>مهام النهارده</h2><span class="sub">${left ? "باقي " + left : list.length ? "خلصت كله" : ""}</span></div>
       ${list.map((x) => `<div class="task ${x.done ? "done" : ""}"><button class="row grow" style="min-height:50px" role="checkbox" aria-checked="${!!x.done}" data-do="task" data-id="${x.id}"><span class="box ${x.done ? "on" : ""}">${ic("chk", 16, 3.2)}</span><span class="t">${esc(x.title)}</span></button><button class="more" data-do="taskEdit" data-id="${x.id}" aria-label="تعديل ${esc(x.title)}">${ic("dots", 20)}</button></div>`).join("")}
@@ -60,7 +60,9 @@
     const h = new Date().getHours(), n = nextAlarm(), g = gym(today()), f = foods(today()), u = usageOf(0, "all");
     const pc = need();
     return `<div class="wrap home">${head(h < 12 ? "صباح الخير" : "مساء الخير", nice(new Date()), `<div class="row"><button class="sq" data-do="go" data-to="devices" aria-label="أجهزتي">${ic("devs")}</button><button class="sq" data-do="go" data-to="settings" aria-label="الإعدادات">${ic("gear")}</button></div>`)}
-      ${updateTo ? `<div class="card tight between wide"><span>فيه نسخة أحدث: ${esc(updateTo)}</span><button class="link" data-do="update">نزّلها</button></div>` : ""}
+      ${updateCard()}
+      ${quietDevs().map((d) => `<button class="card tight between warn wide" data-do="go" data-to="devices"><span class="col"><b>«${esc(d.name)}» ما بعتش أرقام من يومين</b><span class="sub">افتح محاميحو عليه</span></span></button>`).join("")}
+      ${eveningNow() ? `<button class="card fire between wide" data-do="go" data-to="evening"><span class="col"><b style="font-size:18px">يومك خلص</b><span class="sub">شوف عملت إيه ورتّب بكرة</span></span>${ic("chk", 26, 2.4)}</button>` : ""}
       ${pc.length ? `<button class="card tight between warn wide" data-do="go" data-to="settings"><span class="col"><b>${pc.some((x) => x.key === "usage") ? "حساب الاستخدام واقف" : "التطبيق محتاج إذن"}</b><span class="sub">ناقص ${pc.map((x) => esc(x.title)).join("، ")}</span></span><span class="link row">كمّل</span></button>` : ""}
       ${tasksCard()}
       <div class="stack"><button class="card fire row" data-do="noteNew" data-mic="1" style="padding:16px 18px"><span class="sq" style="border-radius:50%;background:#fff;color:#4B3BD0">${ic("mic", 24, 2)}</span><span class="col"><b style="font-size:17px">قول فكرة</b><span class="sub">اتكلم وهي بتتكتب لوحدها</span></span></button>
@@ -69,6 +71,31 @@
       <button class="mini" data-do="go" data-to="food"><span class="small">الأكل</span><b>${many(f.list.filter((x) => x.log).length, "وجبة", "وجبتين", "وجبات") .replace(/^0 .*/, "لسه")}</b><span class="small">${f.list.length ? "من " + f.list.length : "ضيف أكلك"}</span></button>
       <button class="mini" data-do="go" data-to="usage"><span class="small">الشاشة</span><b>${dur(u.total)}</b><span class="small">${goal() ? (goal().minutes * 60 > u.total ? "فاضل " + dur(goal().minutes * 60 - u.total) : "عديت الهدف") : "كل أجهزتك"}</span></button></div>
       <button class="card tight between" data-do="go" data-to="notes"><b>النوت</b><span class="sub">${t("notes").length || ""}</span></button></div></div>`;
+  }
+
+  // -- the end of the day --
+  const pref = () => ({ evening_on: true, evening_min: 1320, goal_on: true, ...[...t("user_prefs")].sort((a, b) => a.created_at < b.created_at ? 1 : -1)[0] });
+  const setPref = (c) => { const p = pref(); if (p.id) patch("user_prefs", p.id, c); else { const { evening_on, evening_min, goal_on } = p; add("user_prefs", { evening_on, evening_min, goal_on, ...c }); } };
+  const eveningNow = () => { const p = pref(), d = new Date(), m = d.getHours() * 60 + d.getMinutes(); return p.evening_on && m >= p.evening_min && CM.lsGet("mh:evening") !== today(); };
+  const quietDevs = () => (CM.x.devices || []).filter((d) => d.id !== st.device_id && d.last_seen_at && Date.now() - Date.parse(d.last_seen_at) > 1728e5 && Date.now() - Date.parse(d.last_seen_at) < 12096e5);
+  const openTasks = () => t("tasks").filter((x) => !x.done).sort((a, b) => (a.sort || 0) - (b.sort || 0) || (a.created_at < b.created_at ? -1 : 1));
+  const doneToday = () => t("tasks").filter((x) => x.done && x.done_at && iso(new Date(x.done_at)) === today());
+  function evening() {
+    const left = openTasks(), done = doneToday(), g = goal(), u = usageOf(0, "all"), n = nextAlarm(), gy = gym(today()), f = foods(today()).list.filter((x) => x.log).length, first = left[0] && (left[0].sort || 0) < 0 ? left[0].id : "";
+    return `<div class="wrap">${head("يومك خلص", nice(new Date()))}
+      <section class="card stack"><h2>${done.length ? `خلصت ${many(done.length, "مهمة", "مهمتين", "مهام", "مهمة")}` : "النهارده"}</h2>${done.map((x) => `<div class="row">${`<span class="box on">${ic("chk", 16, 3.2)}</span>`}<span style="overflow-wrap:anywhere">${esc(x.title)}</span></div>`).join("")}
+        <div class="kpis"><div><b>${dur(u.total)}</b><span class="small">${g ? (u.total <= g.minutes * 60 ? "شاشة، جوه الهدف" : "شاشة، عديت الهدف") : "شاشة"}</span></div>${gy.list.length ? `<div><b>${gy.full} من ${gy.list.length}</b><span class="small">تمرين</span></div>` : ""}${f ? `<div><b>${f}</b><span class="small">${f === 1 ? "وجبة" : "وجبات"}</span></div>` : ""}</div></section>
+      ${left.length ? `<section class="card stack"><div class="col"><h2>هيستناك بكرة</h2><span class="sub">دوس على أهم حاجة تبقى أول حاجة</span></div>${left.map((x) => `<div class="task"><button class="row grow" style="min-height:50px" role="radio" aria-checked="${x.id === first}" data-do="firstTask" data-id="${x.id}"><span class="box round ${x.id === first ? "on" : ""}" style="width:26px;height:26px">${ic("chk", 14, 3.2)}</span><span class="t">${esc(x.title)}</span>${x.id === first ? '<span class="sub">أول حاجة</span>' : ""}</button><button class="more" data-do="taskEdit" data-id="${x.id}" aria-label="تعديل ${esc(x.title)}">${ic("dots", 20)}</button></div>`).join("")}<button class="link row" data-do="taskNew">${ic("plus", 26, 2.2)}ضيف مهمة لبكرة</button></section>` : `<section class="card stack"><h2>بكرة فاضي</h2><button class="link row" data-do="taskNew">${ic("plus", 26, 2.2)}ضيف مهمة لبكرة</button></section>`}
+      <button class="card tight between ${n ? "" : "warn"}" data-do="go" data-to="alarm"><span class="col"><span class="small">المنبّه</span><b style="font-size:20px">${n ? when(n.at) : "مفيش منبّه"}</b></span><span class="link row">${n ? "غيّره" : "اضبط واحد"}</span></button>
+      <button class="btn" data-do="dayDone">تمام، تصبح على خير</button></div>`;
+  }
+
+  // -- one-tap update --
+  let upd = null; // {pct} | {text}
+  function updateCard() {
+    if (!updateTo) return "";
+    const can = CM.hasNative && updateFile;
+    return `<section class="card tight stack wide" style="gap:8px"><div class="between"><span class="col"><b>فيه نسخة أحدث: ${esc(updateTo)}</b>${upd && upd.text ? `<span class="sub" role="status">${upd.text}</span>` : ""}</span>${upd && upd.pct != null ? `<b role="status">${upd.pct}%</b>` : can ? `<button class="pill on" data-do="update">حدّث</button>` : `<button class="link" data-do="updateSite">نزّلها</button>`}</div>${upd && upd.pct != null ? `<div class="bar"><i style="width:${upd.pct}%"></i></div>` : upd && upd.site ? `<button class="link" data-do="updateSite">نزّلها من الموقع</button>` : ""}</section>`;
   }
 
   // -- notes --
@@ -253,6 +280,9 @@
       const first = {}; q.forEach((x) => Object.entries(x.first).forEach(([k, n]) => { first[k] = (first[k] || 0) + n; })); const top = Object.entries(first).sort((a, b) => b[1] - a[1]).slice(0, 3), un = q.reduce((a, x) => a + x.unl, 0), qk = q.reduce((a, x) => a + x.quick, 0);
       cards.push(`<section class="card stack"><h2>فتح من غير داعي</h2><div><div style="font-size:24px;font-weight:700">${now && now.unl ? `${many(now.quick, "مرة", "مرتين", "مرات").replace(/^0 .*/, "ولا مرة")} النهارده` : `${Math.round(qk / q.length)} في اليوم`}</div><div class="sub">فتحت الموبايل وقفلته في أقل من نص دقيقة. في الأسبوع: ${qk} من ${un} (${Math.round(qk / un * 100)}%)</div></div>${top.length ? `<div class="col" style="gap:8px"><span class="sub">أول حاجة بتفتحها</span>${top.map(([k, n]) => `<div class="between"><b dir="auto">${esc(k)}</b><span>${many(n, "مرة", "مرتين", "مرات")}</span></div>`).join("")}</div>` : ""}</section>`);
     } else if ((CM.x.devices || []).some((d) => d.platform !== "windows")) wait.push(["فتح من غير داعي", "بيتحسب من الموبايل"]);
+    // pauses
+    const ps = w.concat(now || []).reduce((a, x) => { if (x.pause) { a.asked += x.pause.asked; a.left += x.pause.left; Object.entries(x.pause.why).forEach(([k, n]) => { a.why[k] = (a.why[k] || 0) + n; }); } return a; }, { asked: 0, left: 0, why: {} }), pw = Object.entries(ps.why).sort((a, b) => b[1] - a[1])[0];
+    if (ps.asked) cards.push(`<section class="card stack"><h2>الوقفة قبل ما تفتح</h2><div><div style="font-size:24px;font-weight:700">رجعت ${many(ps.left, "مرة", "مرتين", "مرات").replace(/^0 .*/, "ولا مرة")} من ${ps.asked}</div><div class="sub">في الأسبوع${pw ? `. أكتر سبب قلته: ${esc(pw[0])}` : ""}</div></div></section>`);
     // focus
     const f = now && Insights.focus(now), best = w.map((x) => ({ d: x.day, f: Insights.focus(x) })).filter((x) => x.f).sort((a, b) => b.f.min - a.f.min)[0], calm = Insights.calm(w, wk.hourly);
     if (f || best) cards.push(`<section class="card stack"><h2>أطول فترة تركيز</h2><div class="sub">من غير سوشيال ميديا ولا ألعاب</div>${f ? fact(dur(f.min * 60), `النهارده، من ${spoken(f.from)} لـ ${spoken(f.to)}`) : ""}${best ? fact(dur(best.f.min * 60), `أحسن يوم في الأسبوع، ${DAYS.find((k) => k[0] === isoDow(at(best.d)))[2]}`) : ""}${calm ? fact(`${clock(calm.h, 0).replace(":00", "")} لـ ${clock((calm.h + 2) % 24, 0).replace(":00", "")}`, "أهدى ساعتين في يومك") : ""}</section>`);
@@ -290,8 +320,10 @@
     sheet(`<div class="row">${icon(a)}<h2 class="grow" dir="auto" style="text-align:right">${esc(a.label)}</h2></div><div class="kpis">${facts.map(([v, l]) => `<div><b>${v}</b><span class="small">${l}</span></div>`).join("")}</div>
       ${names.length > 1 ? `<div class="card">${used.map((id) => { const d = devs.find((q) => q.id === id); return d ? `<div class="between"><span>${esc(d.name)}</span><b>${sec(a.devs[id])}</b></div>` : ""; }).join("")}</div>` : names.length ? `<div class="sub">على ${esc(names[0])}</div>` : ""}
       ${sites.length ? `<h2>المواقع</h2><div class="card tight">${sites.map((x) => `<button type="button" class="line" data-do="site" data-k="${esc(x.site)}"><b class="n grow" dir="ltr">${esc(x.site)}</b><b>${sec(x.sec)}</b></button>`).join("")}</div>` : web && here && CM.hasNative && log.on && !log.can ? `<button type="button" class="card between warn" data-do="perm" data-key="sites"><span class="sub">فعّل محاميحو في «إمكانية الوصول» عشان المواقع تظهر</span><span class="link row">افتح</span></button>` : ""}
-      ${titles.length ? `<h2>فتحت فيه إيه</h2><div class="card tight">${pageLines(titles.slice(0, 60))}</div>` : ""}<button class="btn soft">تمام</button>`); submit = closeSheet;
+      ${titles.length ? `<h2>فتحت فيه إيه</h2><div class="card tight">${pageLines(titles.slice(0, 60))}</div>` : ""}${`<div class="between"><span class="col grow"><b>وقفة قبل ما يفتح</b><span class="sub">10 ثواني وسؤال</span></span><button type="button" class="sw" role="switch" aria-checked="${!!pauseOf(a.keys)}" aria-label="وقفة قبل ما يفتح" data-do="pauseApp" data-id="${esc(a.key)}"><span></span></button></div>`}<button class="btn soft">تمام</button>`); submit = closeSheet;
   }
+  const pauseOf = (keys) => t("app_pauses").find((x) => x.keys.some((k) => keys.has(k)));
+  const addPause = (a) => add("app_pauses", { label: String(a.label).slice(0, 80), keys: [...a.keys].slice(0, 20) });
   function siteSheet(name) {
     const x = Stats.sites(log.days, period().days).find((q) => q.site === name); if (!x) return;
     sheet(`<h2 dir="ltr" style="text-align:right;overflow-wrap:anywhere">${esc(x.site)}</h2><div class="kpis"><div><b>${sec(x.sec)}</b><span class="small">الوقت</span></div><div><b>${x.visits || 1}</b><span class="small">مرة فتحته</span></div></div>${x.pages.length ? `<h2>الصفحات</h2><div class="card tight">${pageLines(x.pages.slice(0, 100))}</div>` : ""}<button class="btn soft">تمام</button>`); submit = closeSheet;
@@ -318,7 +350,8 @@
         <div class="sub" style="text-align:center;line-height:1.8">الفتح من عند ${name}. ولو لغيت صلاحيته، الإلغاء بيتنفذ بعد 24 ساعة.</div>`
       : `<section class="card fire stack"><div class="col" style="gap:4px"><h2>مين هيقفلك؟</h2><div class="sub" style="line-height:1.8">اختار حد تثق فيه. هيقفل التطبيقات من الموقع، ومش هتقدر تفتحها غير من عنده.</div></div><button class="btn white" data-do="invite">ادعي حد</button></section>`;
     return `<div class="wrap">${head("التطبيقات المقفولة", "على كل أجهزتك")}
-      ${rows.map((r) => `<div class="card tight row"><span class="sq" style="width:44px;height:44px;background:var(--soft);color:var(--pinkink)">${ic("lock", 22, 2)}</span><span class="col grow"><b dir="auto" style="font-size:17px;text-align:right">${esc(r.name)}</b><span class="sub">${esc(r.text)}، ${[...r.on].join(" و")}</span></span>${p ? "" : `<button class="link" data-do="unlock" data-key="${esc(r.key)}">افتح</button>`}</div>`).join("") || '<div class="card empty">مفيش حاجة مقفولة</div>'}${card}</div>`;
+      ${rows.map((r) => `<div class="card tight row"><span class="sq" style="width:44px;height:44px;background:var(--soft);color:var(--pinkink)">${ic("lock", 22, 2)}</span><span class="col grow"><b dir="auto" style="font-size:17px;text-align:right">${esc(r.name)}</b><span class="sub">${esc(r.text)}، ${[...r.on].join(" و")}</span></span>${p ? "" : `<button class="link" data-do="unlock" data-key="${esc(r.key)}">افتح</button>`}</div>`).join("") || '<div class="card empty">مفيش حاجة مقفولة</div>'}${card}
+      <section class="card stack"><div class="between"><div class="col"><h2>وقفة قبل ما تفتح</h2><span class="sub">10 ثواني وسؤال: عاوز تفتحه ليه؟ أخف من القفل</span></div>${plus("pauseNew", "تطبيق جديد بوقفة")}</div>${t("app_pauses").map((x) => `<div class="between"><b dir="auto" style="overflow-wrap:anywhere">${esc(x.label)}</b><button class="link" style="color:var(--pinkink)" data-do="pauseDel" data-id="${x.id}" aria-label="شيل ${esc(x.label)}">شيله</button></div>`).join("")}</section></div>`;
   }
 
   // -- devices, settings --
@@ -333,6 +366,11 @@
     return `<div class="wrap">${head("الإعدادات")}
       ${perms.length ? `<section class="card stack"><h2>الأذونات</h2>${perms.map((p) => `<div class="between"><span class="col grow"><b>${esc(p.title)}</b><span class="sub">${esc(p.why)}</span></span>${p.ok ? `<span class="box round on" aria-label="شغال">${ic("chk", 18, 3)}</span>` : `<button class="pill on" data-do="perm" data-key="${p.key}">افتح</button>`}</div>`).join("")}</section>` : ""}
       ${isPc() ? `<section class="card between"><b>يفتح مع الويندوز</b><button class="sw" role="switch" aria-checked="${!!st.startup}" aria-label="يفتح مع الويندوز" data-do="startup"><span></span></button></section>` : ""}
+      ${updateCard()}
+      <section class="card stack"><h2>التنبيهات</h2><div class="between"><span class="col grow"><b>قبل ما هدف اليوم يخلص</b><span class="sub">${goal() ? "قبلها بنص ساعة" : "محتاج تحدد هدف الأول"}</span></span><button class="sw" role="switch" aria-checked="${pref().goal_on}" aria-label="قبل ما هدف اليوم يخلص" data-do="goalOn"><span></span></button></div>
+        <div class="between"><span class="col grow"><b>«يومك خلص»</b><span class="sub">تقفل يومك وترتّب بكرة</span></span><button class="sw" role="switch" aria-checked="${pref().evening_on}" aria-label="يومك خلص" data-do="eveningOn"><span></span></button></div>
+        ${pref().evening_on ? `<label class="between"><span>الساعة</span><select class="in" style="width:auto" data-evening aria-label="ميعاد يومك خلص">${Array.from({ length: 13 }, (_, i) => 1080 + i * 30).map((m) => `<option value="${m}" ${m === pref().evening_min ? "selected" : ""}>${clock(Math.floor(m / 60) % 24, m % 60)}</option>`).join("")}</select></label>` : ""}<button class="link" data-do="go" data-to="evening">افتح «يومك خلص» دلوقتي</button></section>
+      ${st.widget && st.widget.can ? `<section class="card between"><span class="col grow"><b>ويدجت على شاشة الموبايل</b><span class="sub">فاضلك قد إيه، والمهمة الجاية، والمنبّه</span></span>${st.widget.have ? `<span class="box round on" aria-label="محطوط">${ic("chk", 18, 3)}</span>` : `<button class="pill on" data-do="widget">حطه</button>`}</section>` : ""}
       <section class="card stack"><h2>الشكل</h2>${themeSeg([["light", "فاتح"], ["dark", "غامق"], ["auto", "زي الجهاز"]], Theme.pref)}</section>
       ${CM.hasNative ? `<section class="card stack"><div class="between"><span class="col grow"><b>سجّل المواقع والصفحات</b><span class="sub">بيتحفظ 30 يوم على الجهاز ده بس. مش بيتبعت لأي حد، ولا للي بيقفلك.</span></span><button class="sw" role="switch" aria-checked="${!!log.on}" aria-label="سجّل المواقع والصفحات" data-do="sitesOn"><span></span></button></div>${log.days.some((d) => d.items.length) ? `<button class="btn danger" data-do="sitesClear">امسح السجل</button>` : ""}</section>` : ""}
       <section class="card stack"><h2>الحساب</h2><b dir="ltr" style="text-align:right;overflow-wrap:anywhere">${esc(CM.session.email)}</b>
@@ -354,9 +392,9 @@
   }
 
   // ---- draw ----------------------------------------------------------------------
-  const PAGES = { home, notes, alarm, gym: gymPage, food, week, usage, locked, devices, settings };
+  const PAGES = { home, evening, notes, alarm, gym: gymPage, food, week, usage, locked, devices, settings };
   const TABS = [["home", "اليوم", "home"], ["alarm", "المنبّه", "alarm"], ["gym", "التمرين", "gym"], ["food", "الأكل", "food"], ["usage", "التحليلات", "usage"], ["locked", "المقفولة", "lock", 1], ["notes", "نوت", "mic", 1], ["devices", "أجهزتي", "devs", 1], ["settings", "الإعدادات", "gear", 1]];
-  const TABOF = { week: "food" };
+  const TABOF = { week: "food", evening: "home" };
   const themeSeg = (o, now) => `<div class="seg" role="group" aria-label="الشكل">${o.map(([k, l]) => `<button type="button" class="${now === k ? "on" : ""}" aria-pressed="${now === k}" data-do="theme" data-id="${k}">${l}</button>`).join("")}</div>`;
   function render() {
     if (!CM.session || CM.session.dead) { const f = document.activeElement; if (f && f.closest && f.closest("form") && !ui.redraw) return; ui.redraw = 0; app.innerHTML = login(); return; }
@@ -373,7 +411,7 @@
   function sheet(html, after, closing) {
     closeSheet(); opener = document.activeElement;
     layer.innerHTML = `<div class="veil"><form class="sheet" role="dialog" aria-modal="true" data-form="sheet">${html}</form></div>`; onClose = closing || null;
-    const f = $(".sheet", layer), i = f.querySelector("[autofocus]"); if (i) setTimeout(() => i.focus(), 30); else { f.tabIndex = -1; f.style.outline = 0; f.focus(); }
+    const f = $(".sheet", layer), i = f.querySelector("[autofocus]"); if (i) setTimeout(() => f.contains(document.activeElement) || i.focus(), 30); else { f.tabIndex = -1; f.style.outline = 0; f.focus(); }
     if (after) after(f); return f;
   }
   function closeSheet() { if (!layer.firstChild) return false; const f = onClose; onClose = null; layer.innerHTML = ""; if (f) f(); if (app.firstChild && CM.session && !ring) { if (opener && opener.isConnected) opener.focus({ preventScroll: true }); render(); } return true; }
@@ -524,7 +562,25 @@
     sitesClear: () => confirmSheet("تمسح سجل المواقع؟", "كل المواقع والصفحات المتسجلة على الجهاز ده هتتمسح، ومش هترجع.", "امسح السجل", async () => { await native("sites.clear"); await loadLog(); toast("السجل اتمسح"); }, 1),
     perm: (d) => native("perm.open", { key: d.key }),
     async startup() { await native("startup.set", { on: !st.startup }); refreshNative(); },
-    update: () => native("open", { url: "https://" + SITE }),
+    updateSite: () => native("open", { url: "https://" + SITE }),
+    async update() {
+      if (upd && upd.pct != null) return; upd = { pct: 0 }; render();
+      const r = await native("update", { url: updateFile.url, sha: updateFile.sha }) || { error: "network" };
+      if (r.ok) upd = { text: "بيتركّب. التطبيق هيقفل ويفتح تاني" };
+      else upd = { text: { permission: "اسمح لمحاميحو يركّب التحديث، وارجع دوس «حدّث» تاني", network: "النت قطع. جرّب تاني", busy: "ثواني وجرّب تاني", file: "الملف مش سليم. نزّلها من الموقع" }[r.error] || "ما نفعش. نزّلها من الموقع", site: !["permission", "network", "busy"].includes(r.error) };
+      if (!layer.firstChild && !ring) render();
+    },
+    widget: async () => { const r = await native("widget.pin"); if (!r || !r.ok) toast("دوس مطوّلًا على الشاشة الرئيسية، وبعدين «ويدجت»، واختار محاميحو"); },
+    goalOn: () => setPref({ goal_on: !pref().goal_on }), eveningOn: () => setPref({ evening_on: !pref().evening_on }),
+    firstTask(d) { const x = find("tasks", d.id), was = (x.sort || 0) < 0; t("tasks").filter((y) => (y.sort || 0) < 0).forEach((y) => patch("tasks", y.id, { sort: 0 })); if (!was) patch("tasks", d.id, { sort: -1 }); },
+    dayDone() { CM.lsSet("mh:evening", today()); go("home"); toast("تصبح على خير"); },
+    pauseApp(d, b) { const p = period(), a = Stats.build(src(), p.days, p.who).apps.find((x) => x.key === d.id); if (!a) return; const have = pauseOf(a.keys); if (have) del("app_pauses", have.id); else addPause(a); b.setAttribute("aria-checked", String(!have)); },
+    pauseDel(d) { undo("app_pauses", del("app_pauses", d.id), "الوقفة اتشالت"); },
+    pauseNew() {
+      const skip = /launcher|settings|dialer|explorer|محاميحو/i, list = Stats.build(src(), span(0, 7), "all").apps.filter((a) => !pauseOf(a.keys) && !skip.test(a.key + a.label)).slice(0, 25);
+      sheet(`<h2>أنهي تطبيق؟</h2>${list.length ? `<div class="card tight">${list.map((a) => `<button type="button" class="line" data-pick="${esc(a.key)}">${icon(a)}<b class="n grow" dir="auto">${esc(a.label)}</b><span class="sub">${dur(a.sec)}</span></button>`).join("")}</div>` : `<p class="sub">هتلاقي تطبيقاتك هنا بعد ما تستخدم الجهاز شوية.</p>`}<button class="btn soft">رجوع</button>`, (f) => f.addEventListener("click", (e) => { const b = e.target.closest("[data-pick]"); if (!b) return; addPause(list.find((a) => a.key === b.dataset.pick)); closeSheet(); toast("الوقفة هتشتغل من المرة الجاية"); }));
+      submit = closeSheet;
+    },
     device(d) {
       const x = CM.x.devices.find((q) => q.id === d.id), here = x.id === st.device_id, p = CM.x.partner;
       sheet(`<h2>${here ? "الجهاز ده" : "الجهاز"}</h2><label class="f">الاسم<input class="in" name="v" maxlength="60" required value="${esc(x.name)}"></label><button class="btn">حفظ</button>${here ? "" : p ? `<div class="sub" style="line-height:1.8">مش هينفع تشيل جهاز طول ما ${esc(p.name || "حد")} بيقفلك.</div>` : `<button type="button" class="btn danger" data-do="deviceDel" data-id="${x.id}">شيل الجهاز</button>`}`);
@@ -662,10 +718,19 @@
     } finally { linking = 0; }
   }
   const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
-  async function checkUpdate() { try { const r = await fetch("https://api.github.com/repos/fatmakhaled5445-glitch/controlme/releases/latest"); const v = (await r.json()).tag_name.replace(/^v/, ""); if (/^[\d.]+$/.test(v) && newer(v, info.version)) { updateTo = v; if (!layer.firstChild) render(); } } catch { /* next time */ } }
-  let sent = "";
+  let updateFile = null;
+  async function checkUpdate() { try { const r = await fetch("https://api.github.com/repos/fatmakhaled5445-glitch/controlme/releases/latest"); const j = await r.json(), v = j.tag_name.replace(/^v/, ""); if (/^[\d.]+$/.test(v) && newer(v, info.version)) { updateTo = v; const f = (j.assets || []).find((x) => x.name === (isPc() ? "controlme-setup.exe" : "controlme.apk")); updateFile = f && /^sha256:[0-9a-f]{64}$/.test(f.digest || "") ? { url: f.browser_download_url, sha: f.digest.slice(7) } : null; if (!layer.firstChild) render(); } } catch { /* next time */ } }
+  let sent = "", told = "";
+  // What the phone and the computer need to remind by themselves.
+  function pushDaily() {
+    if (!CM.hasNative || !CM.session || !CM.x.at) return; const p = pref(), g = goal(), l = openTasks();
+    const others = (CM.x.usage || []).filter((u) => u.day === today() && u.device_id !== st.device_id && (CM.x.devices || []).some((d) => d.id === u.device_id)).reduce((a, u) => a + u.seconds, 0);
+    const d = { goal: g ? g.minutes : 0, others, next: l[0] ? l[0].title : "", left: l.length, done: doneToday().length, evening_on: p.evening_on, evening_min: p.evening_min, goal_on: p.goal_on, pauses: t("app_pauses").map((x) => ({ label: x.label, keys: x.keys })) }, s = JSON.stringify(d) + today();
+    if (s !== told) { told = s; native("daily.set", { daily: d }); }
+  }
   CM.changed.push(() => {
     if (CM.failed) { CM.failed = 0; toast("فيه حاجة ما اتحفظتش. راجعها."); }
+    pushDaily();
     const now = JSON.stringify(t("alarms")) + CM.pending; if (CM.session && CM.x.at && now !== sent) { sent = now; pushAlarms(); }
     if (!layer.firstChild && !ring) render();
   });
@@ -675,7 +740,10 @@
   Theme.changed = (dark) => native("theme", { dark });
   CM.on("dark", (d) => Theme.system(!!d.dark));
   CM.on("resume", () => { refreshNative(); loadLog(); CM.sync().then(link).then(saveHabits); });
-  CM.on("open", (d) => { if (PAGES[d.page]) go(d.page); });
+  const openAt = (p) => { if (p === "habits") { go("usage"); ui.view = "habits"; render(); } else if (PAGES[p]) go(p); };
+  CM.on("open", (d) => openAt(d.page));
+  CM.on("update", (d) => { if (d.pct != null) upd = { pct: d.pct }; else if (d.state === "asked") upd = { text: "وافق على التثبيت من الشاشة اللي ظهرت" }; else if (d.state === "cancelled") upd = { text: "اتلغى. دوس «حدّث» لما تحب" }; else if (d.state === "failed") upd = { text: "الموبايل رفض التثبيت", site: 1 }; if (!layer.firstChild && !ring) render(); });
+  document.addEventListener("change", (e) => { if (e.target.matches("[data-evening]")) { setPref({ evening_min: +e.target.value }); toast("تمام"); } });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { refreshNative(); CM.sync().then(link); } });
   window.addEventListener("online", () => CM.sync());
   setInterval(() => { if (!document.hidden) { refreshNative(); if (page === "usage") loadLog(); CM.sync(); } }, 60000);
@@ -684,7 +752,7 @@
     if (info.dark != null) Theme.system(!!info.dark); else Theme.changed(Theme.dark);
     await CM.start(info); render(); loadLog();
     if (info.ring) startRing(info.ring);
-    if (info.open && PAGES[info.open]) go(info.open);
+    if (info.open) openAt(info.open);
     await refreshNative();
     if (CM.session && !info.ring) { await CM.sync(); await link(); saveHabits(); }
     if (info.version && CM.hasNative) checkUpdate();

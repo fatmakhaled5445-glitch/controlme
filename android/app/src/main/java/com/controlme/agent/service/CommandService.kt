@@ -38,7 +38,6 @@ class CommandService : Service() {
          *  every poll tripled the number of server calls. The dashboard
          *  shows a device as online for 2 minutes after its last stamp. */
         const val SLOW_INTERVAL_MS = 75_000L
-        private const val USAGE_ALERT_ID = 2
         fun start(context: Context) {
             val intent = Intent(context, CommandService::class.java)
             context.startForegroundService(intent)
@@ -52,7 +51,6 @@ class CommandService : Service() {
     }
 
     private val scope = CoroutineScope(Dispatchers.IO + Job())
-    @Volatile private var shownUsageOff = false
     private var lastRulesAt = 0L
     private var lastHeartbeatAt = 0L
     private var loopJob: Job? = null
@@ -72,6 +70,7 @@ class CommandService : Service() {
         )
         executor = CommandExecutor(this)
         startForeground(1, notification())
+        runCatching { Daily.wokeUp(this) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -84,7 +83,7 @@ class CommandService : Service() {
                     // One bad cycle (no network, bad reply) must never end
                     // the loop: an exception here used to crash the app.
                     runCatching { pollOnce() }
-                    runCatching { showUsageState() }
+                    runCatching { if (client.isConfigured) { Daily.tick(this@CommandService); Daily.alive(this@CommandService) } }
                     delay(POLL_INTERVAL_MS)
                 }
             }
@@ -123,6 +122,7 @@ class CommandService : Service() {
                 sync.alarms?.let { runCatching { Alarms.fromServer(this, org.json.JSONArray(it)) } }
                 sync.deviceId?.let { if (prefs.getString("device_id", "") != it) prefs.edit().putString("device_id", it).apply() }
                 if (sync.usageReset != 0L && sync.usageReset != UsageTracker.resetDone(this)) runCatching { UsageTracker.startFrom(this, sync.usageReset, sync.usageReset) }
+                sync.daily?.let { runCatching { Daily.set(this, JSONObject(it)) } }
                 runCatching { sendApps() }
             }
         // 2. Actionable commands, oldest first.
@@ -151,34 +151,6 @@ class CommandService : Service() {
         val ok = runCatching { client.heartbeat() }.getOrDefault(false)
         if (ok) lastHeartbeatAt = now
         if (ok) prefs.edit().putLong("last_server_ok_at", System.currentTimeMillis()).apply()
-    }
-
-    /**
-     * Say it out loud when screen time is not being counted. The phone
-     * used to stay "connected" and simply never send a number, which
-     * looked like zero use.
-     */
-    private fun showUsageState() {
-        val off = client.isConfigured && !UsageTracker.hasAccess(this)
-        if (off == shownUsageOff) return
-        shownUsageOff = off
-        val nm = getSystemService(android.app.NotificationManager::class.java)
-        if (off) nm.notify(USAGE_ALERT_ID, usageOffNotification()) else nm.cancel(USAGE_ALERT_ID)
-    }
-
-    private fun usageOffNotification(): Notification {
-        val pi = PendingIntent.getActivity(
-            this, 1, Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_FIX_USAGE, true)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        return NotificationCompat.Builder(this, ControlMeApp.ALERTS_ID)
-            .setContentTitle("حساب الاستخدام واقف")
-            .setContentText("دوس هنا وفعّل «بيانات الاستخدام».")
-            .setSmallIcon(android.R.drawable.ic_dialog_alert)
-            .setContentIntent(pi)
-            .setAutoCancel(true)
-            .build()
     }
 
     /** The program names, only when they changed. */

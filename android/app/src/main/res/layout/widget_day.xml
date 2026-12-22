@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/box" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical" android:layoutDirection="rtl" android:background="@drawable/widget_dark" android:paddingStart="18dp" android:paddingEnd="18dp" android:paddingTop="12dp" android:paddingBottom="12dp">
+    <LinearLayout android:id="@+id/top" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/big" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="22sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:textColor="#F3F2FC" />
+            <TextView android:id="@+id/small" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="#C0BDE8" />
+        </LinearLayout>
+        <ProgressBar android:id="@+id/bar" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginTop="6dp" android:max="100" android:progressDrawable="@drawable/widget_bar" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="10dp" android:gravity="center_vertical">
+        <TextView android:id="@+id/task_l" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="الجاي" android:textSize="13sp" android:textColor="#C0BDE8" android:minWidth="52dp" />
+        <TextView android:id="@+id/task" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="15sp" android:maxLines="1" android:ellipsize="end" android:textColor="#F3F2FC" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/alarm_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="4dp" android:gravity="center_vertical">
+        <TextView android:id="@+id/alarm_l" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="المنبّه" android:textSize="13sp" android:textColor="#C0BDE8" android:minWidth="52dp" />
+        <TextView android:id="@+id/alarm" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="15sp" android:maxLines="1" android:textColor="#F3F2FC" />
+    </LinearLayout>
+</LinearLayout>

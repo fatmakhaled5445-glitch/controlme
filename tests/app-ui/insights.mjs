@@ -4,6 +4,7 @@ const I = globalThis.Insights, D = "2026-12-20", t = (h, m = 0, s = 0) => +new D
 const ig = "com.instagram.android", tl = { labels: { [ig]: "Instagram", w: "Word" }, stops: [t(7, 0)], segs: [[t(1), t(2), ig], [t(7, 4), t(7, 10), "w"], [t(9), t(9, 20), ig], [t(9, 21), t(9, 30), ig], [t(14), t(14, 30), ig], [t(25), t(25, 20), "w"]], sessions: [[t(7, 4), t(7, 10), "w"], [t(9), t(9, 0, 20), ig], [t(14), t(14, 30), ig]] };
 const d = I.digest(tl, D, t(40));
 ok([d.wake, d.last, d.unl, d.quick, d.alarm, d.after], [424, 1520, 3, 1, 420, 4], "day runs 4 to 4; 1:20 at night is the evening before"); ok(d.dis, [[540, 570], [840, 870]], "a minute away is the same stretch"); ok(d.first, { Word: 1, Instagram: 2 }); ok(d.done, true); ok(I.digest(tl, "2026-12-25", t(200)), null);
+const pd = I.digest({ ...tl, pauses: [[t(9), ig, 0, "زهقان"], [t(10), ig, 1, "شغل"], [t(11), ig, 0, ""], [t(40), ig, 0, ""]] }, D, t(41)); ok(pd.pause, { asked: 3, left: 2, why: { "زهقان": 1, "شغل": 1 } }); ok(I.whole([{ day: D, data: pd }, { day: D, data: pd }], D).pause.left, 4);
 const w = I.whole([{ day: D, data: d }, { day: D, data: { wake: 400, last: 1000, dis: [[600, 700]], done: true } }], D); ok([w.wake, w.last, w.after, w.dis.length], [400, 1520, 4, 3]);
 ok(I.focus(w), { from: 870, to: 1520, min: 650 }); ok(I.focus({ wake: 400, last: 410, dis: [] }), null);
 ok(I.streak({ a: 100, b: 3600, c: 3601, d: 50 }, ["a", "b", "c", "d"], 3600), 2); ok(I.streak({ a: 0 }, ["a"], 3600), 0, "no numbers is not a good day");

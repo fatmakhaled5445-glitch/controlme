@@ -871,9 +871,39 @@ async function usageReset(client: SupabaseClient, deviceId: string): Promise<num
   return Number(data?.since) || 0;
 }
 
+/** What a device needs to remind by itself during the day. */
+async function daily(client: SupabaseClient, owner: string, deviceId: string, day: string, from: number) {
+  const [goals, prefs, pauses, open, done, devs] = await Promise.all([
+    client.from("usage_goals").select("minutes, created_at").eq("owner_id", owner),
+    client.from("user_prefs").select("evening_on, evening_min, goal_on, created_at").eq("owner_id", owner),
+    client.from("app_pauses").select("label, keys").eq("owner_id", owner),
+    client.from("tasks").select("title, sort, created_at").eq("owner_id", owner).eq("done", false).limit(500),
+    client.from("tasks").select("id").eq("owner_id", owner).eq("done", true).gte("done_at", new Date(from).toISOString()).limit(500),
+    client.from("devices").select("id, name, last_seen_at").eq("owner_id", owner),
+  ]);
+  if ([goals, prefs, pauses, open, done, devs].some((r) => r.error)) return null;
+  const last = <T extends { created_at: string }>(l: T[] | null) => [...(l ?? [])].sort((a, b) => a.created_at < b.created_at ? 1 : -1)[0];
+  const others = (devs.data ?? []).filter((d) => d.id !== deviceId), ids = others.map((d) => d.id as string);
+  const used = ids.length ? await client.from("usage_daily").select("seconds").in("device_id", ids).eq("day", day) : { data: [], error: null };
+  if (used.error) return null;
+  const tasks = [...(open.data ?? [])].sort((a, b) => ((a.sort ?? 0) - (b.sort ?? 0)) || (a.created_at < b.created_at ? -1 : 1));
+  const p = last(prefs.data as { created_at: string; evening_on: boolean; evening_min: number; goal_on: boolean }[] | null), now = Date.now();
+  return {
+    goal: (last(goals.data as { created_at: string; minutes: number }[] | null))?.minutes ?? 0,
+    others: (used.data ?? []).reduce((a: number, x) => a + Number(x.seconds), 0),
+    next: tasks[0]?.title ?? "", left: tasks.length, done: (done.data ?? []).length,
+    evening_on: p?.evening_on ?? true, evening_min: p?.evening_min ?? 1320, goal_on: p?.goal_on ?? true,
+    pauses: pauses.data ?? [],
+    // Silent for two days, but not simply given up on.
+    quiet: others.filter((d) => d.last_seen_at && now - Date.parse(d.last_seen_at) > 48 * 36e5 && now - Date.parse(d.last_seen_at) < 14 * 864e5)
+      .map((d) => ({ id: d.id, name: d.name, seen: d.last_seen_at })),
+  };
+}
+
 async function deviceRules(
   client: SupabaseClient,
   device: DeviceAuth,
+  query: URLSearchParams,
 ): Promise<Response> {
   const { data: dev } = await client
     .from("devices").select("owner_id, platform").eq("id", device.deviceId).maybeSingle();
@@ -904,6 +934,10 @@ async function deviceRules(
   if (!lp.error) out.partner = lp.data ?? null;
   const reset = await usageReset(client, device.deviceId);
   if (reset) out.usage_reset = reset;
+  const day = query.get("day") ?? "", from = Number(query.get("from"));
+  if (/^\d{4}-\d{2}-\d{2}$/.test(day) && Math.abs(Date.now() - from) < 3 * 864e5) {
+    try { const d = await daily(client, dev.owner_id, device.deviceId, day, from); if (d) out.daily = d; } catch { /* next time */ }
+  }
   return json(200, out);
 }
 
@@ -1573,7 +1607,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
     if (tail[0] === "device" && tail[1] === "rules" && req.method === "GET") {
       if (!deviceAuth) return json(403, { error: "Device token required" });
-      return await deviceRules(client, deviceAuth);
+      return await deviceRules(client, deviceAuth, url.searchParams);
     }
     if (tail[0] === "device" && tail[1] === "fcm-token" && req.method === "POST") {
       if (!deviceAuth) return json(403, { error: "Device token required" });

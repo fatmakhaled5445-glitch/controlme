@@ -19,6 +19,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- One-tap updates of this app itself. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- «صوّر حاجة» and spoken notes; asked for on first use. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -63,6 +66,22 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <!-- Ten seconds and a question before chosen apps. Its own task, so closing it shows that app again. -->
+        <activity
+            android:name=".ui.PauseActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.controlme.agent.pause"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <receiver android:name=".service.UpdateReceiver" android:exported="false" />
+
+        <receiver android:name=".ui.DayWidget" android:exported="false" android:label="يومي">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_day" />
+        </receiver>
 
         <!-- The ringing alarm: its own task, so it cannot be swiped into the app's. -->
         <activity

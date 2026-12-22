@@ -210,6 +210,7 @@ public sealed class AgentService : IDisposable
                 if (sync.Alarms is not null) _alarms.FromServer(sync.Alarms);
                 if (sync.Partner is not null) LocalState.Set("partner", sync.Partner);
                 if (sync.DeviceId is not null) LocalState.Set("device_id", sync.DeviceId);
+                if (sync.Daily is not null) Daily.Set(sync.Daily);
                 if (sync.UsageReset != 0 && sync.UsageReset != UsageTracker.ResetDone) _usage.StartOver(sync.UsageReset);
                 _lastRules = Environment.TickCount64;
                 await SendAppsAsync(ct);

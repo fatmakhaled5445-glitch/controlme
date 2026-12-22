@@ -3,7 +3,7 @@
 ; Built by GitHub Actions (.github/workflows/release.yml) from the
 ; self-contained publish output in .\publish.
 #define MyAppName "محاميحو للإنتاجية"
-#define MyAppVersion "3.3.0"
+#define MyAppVersion "3.4.0"
 #define MyAppExeName "ControlMe.Agent.exe"
 
 [Setup]
@@ -48,6 +48,8 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "تشغيل محاميحو للإنتاجية دلوقتي"; Flags: nowait postinstall skipifsilent
+; After an update from inside the app: open the new copy by itself.
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait skipifnotsilent
 
 [Code]
 // Force-close a running agent before install/uninstall. The tray process

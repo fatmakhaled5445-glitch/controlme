@@ -180,7 +180,7 @@ object UsageTracker {
      *  set back to zero. [reset] is the server's number for it, 0 if ours. */
     fun startFrom(context: Context, since: Long, reset: Long = 0L) = synchronized(lock) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(PREF_SINCE, since).putLong(PREF_RESET, reset)
-            .remove("blocked_attempts_by_day").remove("alarm_stops").remove("blocked_attempts").remove("usage_final_days").remove("usage_upload_attempt_at").apply()
+            .remove("blocked_attempts_by_day").remove("alarm_stops").remove("pause_log").remove("blocked_attempts").remove("usage_final_days").remove("usage_upload_attempt_at").apply()
         cacheAt = 0L; cache = Snapshot(); pastCache.clear()
         SiteLog.clear(context)
     }
@@ -224,7 +224,7 @@ object UsageTracker {
         val looks = org.json.JSONArray()
         UsageMath.looks(list.asSequence(), now) { it in skip }.forEach { looks.put(org.json.JSONArray().put(it.from).put(it.to).put(it.first)); name(it.first) }
         val stops = org.json.JSONArray(prefs.getString("alarm_stops", "[]") ?: "[]")
-        return out.put("segs", segs).put("sessions", looks).put("labels", labels).put("stops", stops)
+        return out.put("segs", segs).put("sessions", looks).put("labels", labels).put("stops", stops).put("pauses", Pauses.log(context))
     }
 
     /** Someone switched the alarm off (it did not just give up). */

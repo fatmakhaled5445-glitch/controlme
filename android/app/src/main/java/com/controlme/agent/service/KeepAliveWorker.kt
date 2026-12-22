@@ -22,7 +22,8 @@ class KeepAliveWorker(context: Context, params: WorkerParameters) : Worker(conte
         if (!DeviceTokenStore.hasToken(ctx)) return Result.success()
         // Android 12+ may refuse a start from the background unless the
         // user allowed background running; the upload below still works.
-        runCatching { CommandService.start(ctx) }
+        // The usual service may be refused; the reminders still come.
+        if (runCatching { CommandService.start(ctx) }.isFailure) runCatching { Daily.tick(ctx) }
         val client = SupabaseClient(deviceTokenProvider = { DeviceTokenStore.load(ctx) })
         runCatching { UsageUploader.run(ctx, client) }
         return Result.success()

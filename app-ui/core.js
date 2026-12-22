@@ -12,7 +12,7 @@
     const id = ++seq;
     return new Promise((done) => {
       waiting.set(id, done);
-      setTimeout(() => { if (waiting.delete(id)) done(null); }, name === "link.finish" ? 60000 : 20000);
+      setTimeout(() => { if (waiting.delete(id)) done(null); }, name === "update" ? 9e5 : name === "link.finish" ? 60000 : 20000);
       port(JSON.stringify({ id, name, args: args || {} }));
     });
   }
@@ -102,6 +102,8 @@
     notes: () => "select=id,title,body,pinned,created_at,updated_at&order=updated_at.desc&limit=500",
     alarms: () => "select=*&order=hour,minute",
     usage_goals: () => "select=id,minutes,created_at,updated_at&order=created_at",
+    user_prefs: () => "select=id,evening_on,evening_min,goal_on,created_at&order=created_at",
+    app_pauses: () => "select=id,label,keys,created_at&order=created_at&limit=100",
     fit_workout_plans: () => "select=id,name,status&status=eq.active&order=created_at&limit=1",
     fit_workout_days: () => "select=id,plan_id,weekday,title,kind&limit=100",
     fit_workout_exercises: () => "select=id,workout_day_id,name_cache,sets,reps,weight,duration_sec,sort,created_at&order=sort,created_at&limit=500",

@@ -50,7 +50,10 @@ object LightBlocker {
         }
         val pkg = foreground ?: return
         if (pkg == context.packageName) return
-        if (!executor.isBlocked(pkg)) return
+        if (!executor.isBlocked(pkg)) {
+            if (!executor.isProtected(pkg) && Pauses.ask(context, pkg) && (previous != pkg || now - lastShownAt > 4_000L)) { lastShownAt = now; Pauses.show(context, pkg) }
+            return
+        }
         // Count a real open only (the foreground changed to this app).
         if (previous != pkg) runCatching { UsageTracker.recordBlockedAttempt(context, pkg) }
         // Don't stack the block screen: after showing it, wait for the

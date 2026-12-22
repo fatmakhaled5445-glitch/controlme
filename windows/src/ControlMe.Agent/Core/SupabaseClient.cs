@@ -336,7 +336,7 @@ public sealed class SupabaseClient : IDisposable
 
     /// <summary>Everything the server decides for this device. A null part means
     /// the server did not say: keep what is already here.</summary>
-    public sealed record Sync(List<AppRule> Rules, Dictionary<string, int>? Limits, string? Alarms, string? Partner, string? DeviceId, long UsageReset);
+    public sealed record Sync(List<AppRule> Rules, Dictionary<string, int>? Limits, string? Alarms, string? Partner, string? DeviceId, long UsageReset, string? Daily);
 
     /// <summary>Null when the fetch failed; empty lists are real answers.</summary>
     public async Task<Sync?> FetchSyncAsync(CancellationToken ct = default)
@@ -344,7 +344,7 @@ public sealed class SupabaseClient : IDisposable
         if (!IsConfigured) return null;
         try
         {
-            using var req = NewRequest(HttpMethod.Get, "device/rules");
+            using var req = NewRequest(HttpMethod.Get, $"device/rules?day={DateTime.Now:yyyy-MM-dd}&from={new DateTimeOffset(DateTime.Now.Date).ToUnixTimeMilliseconds()}");
             if (await SendJsonAsync(req, "App-rule fetch", ct) is not { } d || !d.TryGetProperty("rules", out var arr)) return null;
             Dictionary<string, int>? limits = null;
             if (d.TryGetProperty("limits", out var l) && l.ValueKind == JsonValueKind.Array)
@@ -357,7 +357,8 @@ public sealed class SupabaseClient : IDisposable
                 d.TryGetProperty("alarms", out var a) ? a.GetRawText() : null,
                 d.TryGetProperty("partner", out var p) ? p.GetRawText() : null,
                 d.TryGetProperty("device_id", out var i) ? i.GetString() : null,
-                d.TryGetProperty("usage_reset", out var z) && z.ValueKind == JsonValueKind.Number ? z.GetInt64() : 0);
+                d.TryGetProperty("usage_reset", out var z) && z.ValueKind == JsonValueKind.Number ? z.GetInt64() : 0,
+                d.TryGetProperty("daily", out var dl) && dl.ValueKind == JsonValueKind.Object ? dl.GetRawText() : null);
         }
         catch (Exception ex) { _log.Error($"App-rule fetch failed: {ex.Message}"); return null; }
     }

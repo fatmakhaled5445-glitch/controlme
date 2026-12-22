@@ -225,6 +225,19 @@ test("usage upload: validation, clamping, limits ride along with rules", async (
   assert.equal((await call("POST", "/device/usage", { auth: owner, body: { day: today, items: [] } })).status, 403);
 });
 
+test("the day's facts ride along: goal, other devices, tasks, pauses, a quiet device", async () => {
+  const owner = user("u1", "o@x"); user("u2", "p@x");
+  const { deviceId, token } = await pair(owner), today = new Date().toISOString().slice(0, 10), from = Date.now() - 36e5, ask = async () => (await call("GET", `/device/rules?day=${today}&from=${from}`, { auth: token })).body.daily;
+  assert.equal((await call("GET", "/device/rules", { auth: token })).body.daily, undefined);
+  assert.deepEqual(await ask(), { goal: 0, others: 0, next: "", left: 0, done: 0, evening_on: true, evening_min: 1320, goal_on: true, pauses: [], quiet: [] });
+  db.tables.devices.push({ id: "d-tab", owner_id: "u1", name: "Tab", last_seen_at: new Date(Date.now() - 60 * 36e5).toISOString() }, { id: "d-new", owner_id: "u1", name: "PC", last_seen_at: new Date().toISOString() }, { id: "d-x", owner_id: "u2", name: "X", last_seen_at: new Date(Date.now() - 60 * 36e5).toISOString() });
+  db.tables.usage_daily = [{ device_id: "d-new", day: today, app_key: "a", seconds: 100 }, { device_id: deviceId, day: today, app_key: "a", seconds: 7 }, { device_id: "d-x", day: today, app_key: "a", seconds: 9 }, { device_id: "d-new", day: "2020-01-01", app_key: "a", seconds: 5 }];
+  db.tables.usage_goals = [{ owner_id: "u1", minutes: 240, created_at: "2026-01-01" }, { owner_id: "u2", minutes: 1, created_at: "2027-01-01" }];
+  db.tables.app_pauses = [{ owner_id: "u1", label: "Instagram", keys: ["ig"] }, { owner_id: "u2", label: "no", keys: ["x"] }];
+  db.tables.tasks = [{ id: "1", owner_id: "u1", title: "b", done: false, sort: 0, created_at: "1" }, { id: "2", owner_id: "u1", title: "first", done: false, sort: -1, created_at: "2" }, { id: "3", owner_id: "u1", title: "c", done: true, done_at: new Date().toISOString(), created_at: "3" }, { id: "4", owner_id: "u2", title: "x", done: false, created_at: "0" }];
+  const d = await ask(); assert.deepEqual([d.goal, d.others, d.next, d.left, d.done, d.pauses.map((x) => x.label), d.quiet.map((x) => x.name)], [240, 100, "first", 2, 1, ["Instagram"], ["Tab"]]);
+});
+
 test("usage set back to zero: old numbers do not come back", async () => {
   const owner = user("u1", "o@x");
   const { deviceId, token } = await pair(owner);

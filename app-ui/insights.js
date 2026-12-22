@@ -19,16 +19,18 @@
     const sess = (tl.sessions || []).filter((s) => s[0] >= a && s[0] < b), first = {};
     sess.forEach((s) => { if (s[2]) first[name(s[2])] = (first[name(s[2])] || 0) + 1; });
     const stop = (tl.stops || []).find((t) => t >= a && t < a + 10 * 60 * MIN), after = stop && segs.find((s) => s[0] >= stop - 5000);
+    const asked = (tl.pauses || []).filter((p) => p[0] >= a && p[0] < b), why = {}; asked.forEach((p) => { if (p[3]) why[p[3]] = (why[p[3]] || 0) + 1; });
     const dis = segs.filter((s) => s[1] - s[0] >= 5000 && ["social", "games"].includes(Stats.groupOf(s[2], name(s[2]))[0])).map((s) => [m(s[0]), m(s[1])]);
     return { wake: m(Math.min(...segs.map((s) => s[0]))), last: m(Math.max(...segs.map((s) => Math.min(s[1], b)))), unl: sess.length, quick: sess.filter((s) => s[1] - s[0] < 30000).length, first,
-      ...(stop ? { alarm: m(stop), after: after ? Math.max(0, m(after[0]) - m(stop)) : null } : {}), dis: join(dis, 2).slice(0, 300), done: now >= b };
+      ...(stop ? { alarm: m(stop), after: after ? Math.max(0, m(after[0]) - m(stop)) : null } : {}), ...(asked.length ? { pause: { asked: asked.length, left: asked.filter((p) => !p[2]).length, why } } : {}), dis: join(dis, 2).slice(0, 300), done: now >= b };
   }
   // The same day on all devices.
   function whole(rows, day) {
     const l = rows.filter((r) => r.day === day && r.data && r.data.wake != null).map((r) => r.data); if (!l.length) return null;
     const first = {}; l.forEach((x) => Object.entries(x.first || {}).forEach(([k, n]) => { first[k] = (first[k] || 0) + n; }));
+    const pause = { asked: 0, left: 0, why: {} }; l.forEach((x) => { if (x.pause) { pause.asked += x.pause.asked; pause.left += x.pause.left; Object.entries(x.pause.why || {}).forEach(([k, n]) => { pause.why[k] = (pause.why[k] || 0) + n; }); } });
     const rang = l.find((x) => x.after != null);
-    return { day, wake: Math.min(...l.map((x) => x.wake)), last: Math.max(...l.map((x) => x.last)), unl: l.reduce((a, x) => a + (x.unl || 0), 0), quick: l.reduce((a, x) => a + (x.quick || 0), 0), first, after: rang ? rang.after : null, dis: join(l.flatMap((x) => x.dis || []), 0), done: l.every((x) => x.done) };
+    return { day, wake: Math.min(...l.map((x) => x.wake)), last: Math.max(...l.map((x) => x.last)), pause, unl: l.reduce((a, x) => a + (x.unl || 0), 0), quick: l.reduce((a, x) => a + (x.quick || 0), 0), first, after: rang ? rang.after : null, dis: join(l.flatMap((x) => x.dis || []), 0), done: l.every((x) => x.done) };
   }
   // Longest stretch between first and last use without social media or games.
   function focus(w) {

@@ -90,11 +90,11 @@ class SupabaseClient(
 
     /** Everything the server decides for this device. A null part means the
      *  server did not say: keep what is already here. */
-    class Sync(val rules: List<AppRule>, val limits: List<UsageLimit>?, val alarms: String?, val partner: String?, val deviceId: String?, val usageReset: Long)
+    class Sync(val rules: List<AppRule>, val limits: List<UsageLimit>?, val alarms: String?, val partner: String?, val deviceId: String?, val usageReset: Long, val daily: String?)
 
     /** Null on failure; empty lists are real answers. */
     fun fetchSync(): Sync? {
-        val doc = executeJson(request("device/rules").get().build()) ?: return null
+        val doc = executeJson(request("device/rules?day=${com.controlme.agent.service.UsageTracker.todayString()}&from=${com.controlme.agent.service.UsageTracker.dayBounds(0).first}").get().build()) ?: return null
         val rules = doc["rules"]?.jsonArray?.mapNotNull {
             runCatching { json.decodeFromJsonElement(AppRule.serializer(), it) }.getOrNull()
         } ?: return null
@@ -104,7 +104,7 @@ class SupabaseClient(
         return Sync(rules, limits, (doc["alarms"] as? kotlinx.serialization.json.JsonArray)?.toString(),
             if ("partner" in doc) (doc["partner"] as? JsonObject)?.toString() ?: "" else null,
             (doc["device_id"] as? JsonPrimitive)?.contentOrNull,
-            (doc["usage_reset"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L)
+            (doc["usage_reset"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L, (doc["daily"] as? JsonObject)?.toString())
     }
 
     /** Names of the programs on this phone, for whoever locks them. */

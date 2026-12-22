@@ -204,7 +204,7 @@ public sealed class UsageTracker : IDisposable
             var labels = new Dictionary<string, string>();
             foreach (var a in list.SelectMany(x => x.Apps)) labels[a.Key] = a.Value.Label;
             var stops = LocalState.Get("alarm_stops").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToArray();
-            return new { now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), segs = list.SelectMany(x => x.Segs).Select(x => new object[] { x.S, x.E, x.K }).ToList(), sessions = Array.Empty<object>(), labels, stops };
+            return new { now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), segs = list.SelectMany(x => x.Segs).Select(x => new object[] { x.S, x.E, x.K }).ToList(), sessions = Array.Empty<object>(), labels, stops, pauses = JsonSerializer.Deserialize<JsonElement>(Daily.PauseLog()) };
         }
     }
 
@@ -333,6 +333,7 @@ public sealed class UsageTracker : IDisposable
         Sites.Clear();
         LocalState.Set("usage_reset", reset.ToString());
         LocalState.Set("alarm_stops", "");
+        LocalState.Set("pause_log", "");
     }
 
     public void MarkFinalized(string day)

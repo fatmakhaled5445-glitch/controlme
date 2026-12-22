@@ -99,6 +99,7 @@ public sealed class MainWindow : Window
         _tray.Text = "محاميحو";
         _tray.Visible = true;
         _tray.DoubleClick += (_, _) => BringUp();
+        _tray.BalloonTipClicked += (_, _) => { BringUp(); if (_noteOpens.Length > 0) Event("open", new { page = _noteOpens }); _noteOpens = ""; };
         var menu = new System.Windows.Forms.ContextMenuStrip { RightToLeft = System.Windows.Forms.RightToLeft.Yes };
         menu.Items.Add("افتح محاميحو", null, (_, _) => BringUp());
         menu.Items.Add("إنهاء", null, (_, _) => { if (_ringing is not null) return; _exit = true; _service.Usage.Dispose(); _tray.Dispose(); Application.Current.Shutdown(); });
@@ -233,6 +234,14 @@ public sealed class MainWindow : Window
                     }),
                 };
             }
+            case "daily.set": Daily.Set(a.GetProperty("daily").GetRawText()); return Ok;
+            case "update":
+            {
+                if (_ringing is not null) return new { ok = false, error = "busy" };
+                _service.Usage.Flush();
+                var e = await Updater.RunAsync(Str(a, "url"), Str(a, "sha"), p => Dispatcher.BeginInvoke(() => Event("update", new { pct = p })));
+                return new { ok = e.Length == 0, error = e };
+            }
             case "timeline": return _service.Usage.Timeline(a.TryGetProperty("days", out var td) ? Math.Clamp(td.GetInt32(), 1, 8) : 7);
             case "sites": return new { on = SiteLog.On, can = true, days = _service.Usage.Sites.Days(a.TryGetProperty("days", out var sd) ? sd.GetInt32() : 30) };
             case "sites.set": SiteLog.On = Bool(a, "on"); return Ok;
@@ -309,8 +318,40 @@ public sealed class MainWindow : Window
 
     private object Ring() => new { alarm = Json(_ringing!), snoozes = _snoozes, test = _test };
 
+    private int _ticks;
+    private string _noteOpens = "";
+
+    /// <summary>Reminders and the pause before chosen programs.</summary>
+    private void Remind()
+    {
+        if (_ringing is not null || PauseNotice.Open) return;
+        var hwnd = NativeMethods.GetForegroundWindow();
+        if (hwnd != IntPtr.Zero)
+        {
+            NativeMethods.GetWindowThreadProcessId(hwnd, out var pid);
+            var exe = "";
+            try { using var p = System.Diagnostics.Process.GetProcessById((int)pid); exe = p.ProcessName.ToLowerInvariant() + ".exe"; } catch { }
+            if (exe.Length > 4 && !AppBlocker.IsProtected(exe) && !_blocker.IsBlocked(exe) && Daily.Ask(exe, DateTime.Now) is { } label)
+            {
+                PauseNotice.Show(label, hwnd, (open, why) =>
+                {
+                    Daily.Answered(exe, open, why, DateTime.Now);
+                    if (open) NativeMethods.SetForegroundWindow(hwnd); else NativeMethods.ShowWindow(hwnd, 6);
+                });
+                return;
+            }
+        }
+        if (++_ticks % 15 != 0 || UserPresence.IdleMs() > UsageClock.IdleLimitMs && !UserPresence.DisplayKeptOn()) return;
+        if (Daily.Due(_service.Usage.TotalSeconds(_service.Usage.TodayKey()), DateTime.Now) is { } note)
+        {
+            _noteOpens = note.Page;
+            _tray.ShowBalloonTip(8000, note.Title, note.Text, System.Windows.Forms.ToolTipIcon.None);
+        }
+    }
+
     private void Second()
     {
+        try { Remind(); } catch (Exception ex) { _log.Warn($"Reminder failed: {ex.Message}"); }
         if (_alarms.Due(DateTime.Now) is { } due)
         {
             // Two in the same minute: one task is enough for both.
@@ -374,6 +415,61 @@ internal static class LockedNotice
         gone.Tick += (_, _) => { gone.Stop(); if (_open == w) w.Close(); };
         gone.Start();
         _open = w; w.Show();
+    }
+}
+
+/// <summary>«وقفة قبل ما تفتح»: ten seconds and a question over a chosen program.</summary>
+internal static class PauseNotice
+{
+    public const int Seconds = 10;
+    public static readonly string[] Why = { "حد باعتلي", "شغل", "زهقان", "من غير سبب" };
+    private static Window? _open;
+    public static bool Open => _open is not null;
+
+    public static void Show(string label, IntPtr over, Action<bool, string> answer)
+    {
+        var dark = MainWindow.Dark; static Color C(uint v) => Color.FromRgb((byte)(v >> 16), (byte)(v >> 8), (byte)v);
+        SolidColorBrush B(uint d, uint l) => new(C(dark ? d : l));
+        var (ink, card, teal, on) = (B(0xF3F2FC, 0x2A2E43), B(0x2E2B66, 0xE9EBF8), B(0x22E0C6, 0x4C5BDC), B(0x09102E, 0xFFFFFF));
+        var why = ""; var done = false; Window? w = null;
+        void Answer(bool open) { if (done) return; done = true; _open = null; w!.Close(); answer(open, why); }
+        TextBlock Text(string t, double size, Brush c, FontWeight f) => new() { Text = t, FontSize = size, Foreground = c, FontWeight = f, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        Button Key(string t, Brush back, Brush fore)
+        {
+            var b = new Button { Content = Text(t, 17, fore, FontWeights.SemiBold), Background = back, BorderThickness = new Thickness(0), Margin = new Thickness(5), MinHeight = 54, Cursor = System.Windows.Input.Cursors.Hand };
+            var tpl = new ControlTemplate(typeof(Button)); var bd = new FrameworkElementFactory(typeof(Border)); bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(16));
+            bd.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+            var cp = new FrameworkElementFactory(typeof(ContentPresenter)); cp.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center); cp.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            bd.AppendChild(cp); tpl.VisualTree = bd; b.Template = tpl; return b;
+        }
+        var count = Text(Seconds.ToString(), 60, ink, FontWeights.Bold);
+        var box = new StackPanel { Width = 460, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, FlowDirection = FlowDirection.RightToLeft };
+        box.Children.Add(count); var q = Text($"عاوز تفتح «{label}» ليه؟", 26, ink, FontWeights.Bold); q.Margin = new Thickness(0, 14, 0, 18); box.Children.Add(q);
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 }; var keys = new List<Button>();
+        foreach (var t in Why)
+        {
+            var b = Key(t, card, ink); keys.Add(b); grid.Children.Add(b);
+            b.Click += (_, _) => { why = t; foreach (var k in keys) { k.Background = k == b ? teal : card; ((TextBlock)k.Content).Foreground = k == b ? on : ink; } };
+        }
+        box.Children.Add(grid);
+        var no = Key("مش دلوقتي", teal, on); no.Margin = new Thickness(5, 28, 5, 5); no.Click += (_, _) => Answer(false); box.Children.Add(no);
+        var yes = Key("استنى شوية", card, ink); yes.IsEnabled = false; yes.Opacity = .5; yes.Click += (_, _) => Answer(true); box.Children.Add(yes);
+        // The screen the program is on, in WPF's own units.
+        var area = System.Windows.Forms.Screen.FromHandle(over).Bounds;
+        w = new Window { Title = "وقفة", WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Topmost = true, Background = B(0x141230, 0xF3F4FB), Content = box, FontFamily = new FontFamily("Segoe UI"),
+            WindowStartupLocation = WindowStartupLocation.Manual, Left = area.Left, Top = area.Top, Width = 600, Height = 600 };
+        w.Closing += (_, e) => { if (!done) { e.Cancel = true; w.Dispatcher.BeginInvoke(() => Answer(false)); } };
+        w.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) Answer(false); };
+        _open = w; w.Show(); w.WindowState = WindowState.Maximized; w.Activate();
+        var left = Seconds; var tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        tick.Tick += (_, _) =>
+        {
+            if (done) { tick.Stop(); return; }
+            count.Text = (--left).ToString();
+            if (left > 0) return;
+            tick.Stop(); count.Visibility = Visibility.Hidden; yes.IsEnabled = true; yes.Opacity = 1; ((TextBlock)yes.Content).Text = "افتحه";
+        };
+        tick.Start();
     }
 }
 

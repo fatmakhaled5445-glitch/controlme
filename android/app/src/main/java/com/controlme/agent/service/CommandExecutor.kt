@@ -218,6 +218,9 @@ class CommandExecutor(private val context: Context) {
         return runCatching { java.time.OffsetDateTime.parse(o.getString("ends_at")).toInstant().toEpochMilli() }.getOrDefault(0L) > System.currentTimeMillis()
     }
 
+    /** Is anything locked or limited on this phone? */
+    fun hasLocks(): Boolean = backendRules().isNotEmpty() || usageLimits().isNotEmpty() || !prefs.getStringSet(COMMAND_LOCKS, emptySet()).isNullOrEmpty()
+
     /** When this app opens again, or null (for good / unknown). */
     fun opensAt(pkg: String): Long? {
         if (prefs.getStringSet(COMMAND_LOCKS, emptySet())!!.contains(pkg) || prefs.getStringSet(LOCAL_BLOCKS, emptySet())!!.contains(pkg)) return null
