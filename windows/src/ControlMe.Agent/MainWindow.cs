@@ -336,7 +336,7 @@ public sealed class MainWindow : Window
                 PauseNotice.Show(label, hwnd, (open, why) =>
                 {
                     Daily.Answered(exe, open, why, DateTime.Now);
-                    if (open) NativeMethods.SetForegroundWindow(hwnd); else NativeMethods.ShowWindow(hwnd, 6);
+                    if (open) { NativeMethods.ShowWindow(hwnd, 9); NativeMethods.SetForegroundWindow(hwnd); }
                 });
                 return;
             }
@@ -460,7 +460,10 @@ internal static class PauseNotice
             WindowStartupLocation = WindowStartupLocation.Manual, Left = area.Left, Top = area.Top, Width = 600, Height = 600 };
         w.Closing += (_, e) => { if (!done) { e.Cancel = true; w.Dispatcher.BeginInvoke(() => Answer(false)); } };
         w.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) Answer(false); };
-        _open = w; w.Show(); w.WindowState = WindowState.Maximized; w.Activate();
+        _open = w; w.Show(); w.WindowState = WindowState.Maximized;
+        // Out of the way at once: otherwise the keyboard still types into it.
+        NativeMethods.ShowWindow(over, 6);
+        w.Activate(); NativeMethods.SetForegroundWindow(new WindowInteropHelper(w).Handle);
         var left = Seconds; var tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         tick.Tick += (_, _) =>
         {
