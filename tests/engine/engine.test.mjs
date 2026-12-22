@@ -225,6 +225,17 @@ test("usage upload: validation, clamping, limits ride along with rules", async (
   assert.equal((await call("POST", "/device/usage", { auth: owner, body: { day: today, items: [] } })).status, 403);
 });
 
+test("usage set back to zero: old numbers do not come back", async () => {
+  const owner = user("u1", "o@x");
+  const { deviceId, token } = await pair(owner);
+  const today = new Date().toISOString().slice(0, 10), send = (more) => call("POST", "/device/usage", { auth: token, body: { day: today, items: [{ app_key: "com.a", seconds: 300 }], ...more } });
+  assert.equal((await call("GET", "/device/rules", { auth: token })).body.usage_reset, undefined);
+  db.tables.usage_resets = [{ device_id: deviceId, since: 1797965000000 }];
+  assert.equal((await call("GET", "/device/rules", { auth: token })).body.usage_reset, 1797965000000);
+  assert.deepEqual([(await send()).body.ok, (await send()).body.stored], [true, 0]);
+  assert.equal((await send({ usage_reset: 1797965000000 })).body.stored, 1);
+});
+
 test("screen sharing and remote control are gone, and old apps are answered calmly", async () => {
   const owner = user("u1", "o@x");
   const { deviceId, token } = await pair(owner);

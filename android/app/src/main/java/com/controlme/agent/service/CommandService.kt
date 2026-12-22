@@ -122,6 +122,7 @@ class CommandService : Service() {
                 sync.partner?.let { runCatching { executor.syncPartner(it) } }
                 sync.alarms?.let { runCatching { Alarms.fromServer(this, org.json.JSONArray(it)) } }
                 sync.deviceId?.let { if (prefs.getString("device_id", "") != it) prefs.edit().putString("device_id", it).apply() }
+                if (sync.usageReset != 0L && sync.usageReset != UsageTracker.resetDone(this)) runCatching { UsageTracker.startFrom(this, sync.usageReset, sync.usageReset) }
                 runCatching { sendApps() }
             }
         // 2. Actionable commands, oldest first.

@@ -210,6 +210,7 @@ public sealed class AgentService : IDisposable
                 if (sync.Alarms is not null) _alarms.FromServer(sync.Alarms);
                 if (sync.Partner is not null) LocalState.Set("partner", sync.Partner);
                 if (sync.DeviceId is not null) LocalState.Set("device_id", sync.DeviceId);
+                if (sync.UsageReset != 0 && sync.UsageReset != UsageTracker.ResetDone) _usage.StartOver(sync.UsageReset);
                 _lastRules = Environment.TickCount64;
                 await SendAppsAsync(ct);
             }
@@ -361,6 +362,9 @@ public sealed class AgentService : IDisposable
     {
         _blocker.ClearAll();
         LocalState.Set("partner", "");
+        // Another account: what the last one did here is not theirs to see.
+        var before = LocalState.Get("device_id");
+        if (before.Length > 0 && before != deviceId) _usage.StartOver();
         LocalState.Set("device_id", deviceId ?? "");
         DeviceTokenStore.Save(token);
         _authRejectStreak = 0;

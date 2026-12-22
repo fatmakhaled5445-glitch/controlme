@@ -155,6 +155,9 @@ class MainActivity : ComponentActivity() {
             val s = runCatching { client.pairStatus(p.pairingId, p.pairSecret) }.getOrNull()
             if (s?.token != null) {
                 CommandExecutor(this).clearAll()
+                // Another account: what the last one did here is not theirs to see.
+                val before = prefs.getString("device_id", "").orEmpty()
+                if (before.isNotEmpty() && before != s.deviceId) UsageTracker.startFrom(this, System.currentTimeMillis())
                 DeviceTokenStore.save(this, s.token)
                 prefs.edit().putString("device_id", s.deviceId ?: "").putBoolean("token_rejected", false).remove("usage_upload_attempt_at").remove("apps_hash").apply()
                 pairing = null

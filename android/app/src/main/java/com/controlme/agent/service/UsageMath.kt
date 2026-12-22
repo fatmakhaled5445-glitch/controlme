@@ -37,7 +37,7 @@ object UsageMath {
 
     /** [events] in time order; they may start before [start] so an app
      *  already open at midnight counts from midnight. */
-    fun compute(events: Sequence<Ev>, start: Long, end: Long, excluded: (String) -> Boolean): Result {
+    fun compute(events: Sequence<Ev>, start: Long, end: Long, excluded: (String) -> Boolean, midnight: Long = start): Result {
         val screens = HashMap<String, MutableSet<String>>() // pkg -> resumed screens
         val openAt = HashMap<String, Long>()
         val lastCloseAt = HashMap<String, Long>()
@@ -52,7 +52,7 @@ object UsageMath {
 
         fun addHours(from: Long, to: Long) {
             for (h in 0 until 24) {
-                val hs = start + h * 3_600_000L
+                val hs = midnight + h * 3_600_000L
                 val overlap = minOf(to, hs + 3_600_000L) - maxOf(from, hs)
                 if (overlap > 0) hourlyMs[h] += overlap
             }

@@ -170,7 +170,24 @@ object UsageTracker {
             setOf("android", "com.android.systemui", context.packageName)
     }
 
-    private fun compute(context: Context, start: Long, end: Long): Snapshot {
+    private const val PREF_SINCE = "usage_since"
+    private const val PREF_RESET = "usage_reset"
+
+    /** The server's last "start from zero" that this phone has carried out. */
+    fun resetDone(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(PREF_RESET, 0L)
+
+    /** Count from [since] on; what came before belongs to someone else or was
+     *  set back to zero. [reset] is the server's number for it, 0 if ours. */
+    fun startFrom(context: Context, since: Long, reset: Long = 0L) = synchronized(lock) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(PREF_SINCE, since).putLong(PREF_RESET, reset)
+            .remove("blocked_attempts_by_day").remove("blocked_attempts").remove("usage_final_days").remove("usage_upload_attempt_at").apply()
+        cacheAt = 0L; cache = Snapshot(); pastCache.clear()
+        SiteLog.clear(context)
+    }
+
+    private fun compute(context: Context, midnight: Long, end: Long): Snapshot {
+        val start = maxOf(midnight, context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(PREF_SINCE, 0L))
+        if (start >= end) return Snapshot()
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val skip = systemSurfaces(context)
         // Start reading 3 h early so an app that was already open at
@@ -183,7 +200,7 @@ object UsageTracker {
                 yield(UsageMath.Ev(ev.timeStamp, ev.eventType, ev.packageName ?: "", ev.className ?: ""))
             }
         }
-        val r = UsageMath.compute(stream, start, end) { it in skip }
+        val r = UsageMath.compute(stream, start, end, { it in skip }, midnight)
         return Snapshot(
             seconds = r.seconds, opens = r.opens, hourly = r.hourly,
             unlocks = r.unlocks, screenOns = r.screenOns,

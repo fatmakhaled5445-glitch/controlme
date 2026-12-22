@@ -186,7 +186,7 @@ public sealed class SupabaseClient : IDisposable
     // -----------------------------------------------------------------
 
     public sealed record PairStartResult(string PairingId, string Code, string PairSecret, string ExpiresAt);
-    public sealed record PairStatusResult(string Status, string? ControllerEmail, string? DeviceName, string? Token, string? DeviceId);
+    public sealed record PairStatusResult(string Status, string? ControllerEmail, string? DeviceName, string? Token, string? DeviceId, long UsageReset);
 
     private HttpRequestMessage NewPairRequest(HttpMethod method, string path, string? pairSecret, object? body = null)
     {
@@ -336,7 +336,7 @@ public sealed class SupabaseClient : IDisposable
 
     /// <summary>Everything the server decides for this device. A null part means
     /// the server did not say: keep what is already here.</summary>
-    public sealed record Sync(List<AppRule> Rules, Dictionary<string, int>? Limits, string? Alarms, string? Partner, string? DeviceId);
+    public sealed record Sync(List<AppRule> Rules, Dictionary<string, int>? Limits, string? Alarms, string? Partner, string? DeviceId, long UsageReset);
 
     /// <summary>Null when the fetch failed; empty lists are real answers.</summary>
     public async Task<Sync?> FetchSyncAsync(CancellationToken ct = default)
@@ -356,7 +356,8 @@ public sealed class SupabaseClient : IDisposable
             return new Sync(arr.Deserialize<List<AppRule>>(_json) ?? new(), limits,
                 d.TryGetProperty("alarms", out var a) ? a.GetRawText() : null,
                 d.TryGetProperty("partner", out var p) ? p.GetRawText() : null,
-                d.TryGetProperty("device_id", out var i) ? i.GetString() : null);
+                d.TryGetProperty("device_id", out var i) ? i.GetString() : null,
+                d.TryGetProperty("usage_reset", out var z) && z.ValueKind == JsonValueKind.Number ? z.GetInt64() : 0);
         }
         catch (Exception ex) { _log.Error($"App-rule fetch failed: {ex.Message}"); return null; }
     }

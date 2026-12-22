@@ -28,7 +28,7 @@ object UsageUploader {
             val apps = UsageTracker.todayApps(context, forceFresh = true)
             val snap = UsageTracker.snapshot(context)
             val landed = runCatching {
-                client.uploadUsage(UsageTracker.todayString(), apps, snap, UsageTracker.blockedToday(context))
+                client.uploadUsage(UsageTracker.todayString(), apps, snap, UsageTracker.blockedToday(context), UsageTracker.resetDone(context))
             }.getOrDefault(false)
             // "Uploaded at" is stored only once the server confirmed.
             if (landed) {
@@ -47,7 +47,7 @@ object UsageUploader {
                 if (day in finished) continue
                 val past = UsageTracker.snapshotFor(context, daysAgo)
                 val ok = runCatching {
-                    client.uploadUsage(day, UsageTracker.appsOf(context, past), past, UsageTracker.blockedOn(context, day))
+                    client.uploadUsage(day, UsageTracker.appsOf(context, past), past, UsageTracker.blockedOn(context, day), UsageTracker.resetDone(context))
                 }.getOrDefault(false)
                 if (ok) { finished.add(day); changed = true }
             }

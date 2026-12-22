@@ -865,6 +865,12 @@ function isRuleOver(schedule: unknown, nowMs: number): boolean {
   return Number.isFinite(t) && t <= nowMs;
 }
 
+/** When this device's usage was last set back to zero (ms), or 0. */
+async function usageReset(client: SupabaseClient, deviceId: string): Promise<number> {
+  const { data } = await client.from("usage_resets").select("since").eq("device_id", deviceId).maybeSingle();
+  return Number(data?.since) || 0;
+}
+
 async function deviceRules(
   client: SupabaseClient,
   device: DeviceAuth,
@@ -896,6 +902,8 @@ async function deviceRules(
   const lp = await client
     .from("lock_partners").select("name, ends_at").eq("owner_id", dev.owner_id).maybeSingle();
   if (!lp.error) out.partner = lp.data ?? null;
+  const reset = await usageReset(client, device.deviceId);
+  if (reset) out.usage_reset = reset;
   return json(200, out);
 }
 
@@ -955,6 +963,9 @@ async function deviceUsageUpload(
   if (!Number.isFinite(dayMs) || Math.abs(dayMs - Date.now()) > 3 * 86_400_000) {
     return json(400, { error: "day is out of range" });
   }
+  // Set back to zero, and the device has not heard yet: its numbers are old.
+  const reset = await usageReset(client, device.deviceId);
+  if (reset && Number(body.usage_reset) !== reset) return json(200, { ok: true, stored: 0, stats_stored: false });
   const items = Array.isArray(body.items) ? body.items : [];
   if (items.length > 300) return json(400, { error: "Too many items (max 300)" });
   const rows: Record<string, unknown>[] = [];

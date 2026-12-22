@@ -90,7 +90,7 @@ class SupabaseClient(
 
     /** Everything the server decides for this device. A null part means the
      *  server did not say: keep what is already here. */
-    class Sync(val rules: List<AppRule>, val limits: List<UsageLimit>?, val alarms: String?, val partner: String?, val deviceId: String?)
+    class Sync(val rules: List<AppRule>, val limits: List<UsageLimit>?, val alarms: String?, val partner: String?, val deviceId: String?, val usageReset: Long)
 
     /** Null on failure; empty lists are real answers. */
     fun fetchSync(): Sync? {
@@ -103,7 +103,8 @@ class SupabaseClient(
         }
         return Sync(rules, limits, (doc["alarms"] as? kotlinx.serialization.json.JsonArray)?.toString(),
             if ("partner" in doc) (doc["partner"] as? JsonObject)?.toString() ?: "" else null,
-            (doc["device_id"] as? JsonPrimitive)?.contentOrNull)
+            (doc["device_id"] as? JsonPrimitive)?.contentOrNull,
+            (doc["usage_reset"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L)
     }
 
     /** Names of the programs on this phone, for whoever locks them. */
@@ -124,10 +125,12 @@ class SupabaseClient(
         day: String,
         apps: List<com.controlme.agent.service.UsageTracker.AppUsage>,
         snap: com.controlme.agent.service.UsageTracker.Snapshot? = null,
-        blocked: Map<String, Int> = emptyMap()
+        blocked: Map<String, Int> = emptyMap(),
+        reset: Long = 0L
     ): Boolean {
         val obj = buildJsonObject {
             put("day", day)
+            if (reset != 0L) put("usage_reset", reset)
             if (snap != null) put("stats", buildJsonObject {
                 put("unlocks", snap.unlocks)
                 put("screen_ons", snap.screenOns)

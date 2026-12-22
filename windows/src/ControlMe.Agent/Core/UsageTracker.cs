@@ -302,6 +302,18 @@ public sealed class UsageTracker : IDisposable
         return result;
     }
 
+    /// <summary>The server's last "start from zero" that this computer has carried out.</summary>
+    public static long ResetDone => long.TryParse(LocalState.Get("usage_reset"), out var v) ? v : 0;
+
+    /// <summary>Forget everything counted so far. What came before belongs to
+    /// another account or was set back to zero.</summary>
+    public void StartOver(long reset = 0)
+    {
+        lock (_lock) { _days.Clear(); _finalized.Clear(); _lastKey = null; Save(); }
+        Sites.Clear();
+        LocalState.Set("usage_reset", reset.ToString());
+    }
+
     public void MarkFinalized(string day)
     {
         lock (_lock) { _finalized.Add(day); Save(); }
@@ -317,6 +329,7 @@ public sealed class UsageTracker : IDisposable
             return new Dictionary<string, object>
             {
                 ["day"] = day,
+                ["usage_reset"] = ResetDone,
                 ["stats"] = new Dictionary<string, object>
                 {
                     ["unlocks"] = d.Unlocks,
