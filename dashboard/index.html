@@ -937,7 +937,7 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
 
 <script>
 "use strict";
-const APP_VERSION = "3.1.1";
+const APP_VERSION = "3.2.0";
 const SUPABASE_URL = "https://jjkuuxllwidurqenbnix.supabase.co";
 const ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impqa3V1eGxsd2lkdXJxZW5ibml4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NTYyOTUsImV4cCI6MjExMjMzMjI5NX0.J4asOyJfwLhvChoNTOd-rqkUxbGpaFJ0wSRq4o4h4EI";
 
@@ -1669,7 +1669,13 @@ async function loadPartner(){
   if (r.ok) lockPartner = r.data || null;
   const el = $("partnerCard"); if (!el) return;
   el.classList.toggle("hidden", !lockPartner);
-  if (lockPartner) setHTML("partnerCard", `<h3>${esc(lockPartner.name || "حد")} هو اللي بيقفل التطبيقات</h3><p class="muted">القفل والفتح من عنده بس.${lockPartner.ends_at ? " الإلغاء هيتنفذ " + esc(new Date(lockPartner.ends_at).toLocaleString("ar-EG", {weekday:"long", hour:"numeric", minute:"2-digit"})) + "." : " تقدر تلغي ده من التطبيق، والإلغاء بيتنفذ بعد 24 ساعة."}</p>`);
+  if (lockPartner) setHTML("partnerCard", `<h3>${esc(lockPartner.name || "حد")} هو اللي بيقفل التطبيقات</h3><p class="muted">القفل والفتح من عنده بس.${lockPartner.ends_at ? " الإلغاء هيتنفذ " + esc(new Date(lockPartner.ends_at).toLocaleString("ar-EG", {weekday:"long", hour:"numeric", minute:"2-digit"})) + "." : " تقدر تلغي ده من التطبيق، والإلغاء بيتنفذ بعد 24 ساعة."}</p><p class="muted">${lockPartner.share_stats ? "بيشوف تحليلاتك (وقت التطبيقات، من غير المواقع)." : "مش بيشوف تحليلاتك."}</p><button class="btn btn-secondary btn-sm" id="shareStatsBtn" type="button">${lockPartner.share_stats ? "اقفل التحليلات عنه" : "خليه يشوف تحليلاتي"}</button>`);
+  const share = $("shareStatsBtn");
+  if (share) share.onclick = async () => {
+    const on = !lockPartner.share_stats;
+    if (on && !confirm(`${lockPartner.name || "الشخص ده"} هيشوف وقت كل تطبيق وساعات اليوم وآخر 30 يوم على كل أجهزتك. موافق؟`)) return;
+    share.disabled = true; await api("/rest/v1/rpc/set_share_stats", {method:"POST", body:{p_on: on}}); loadPartner();
+  };
 }
 $("backBtn").onclick = () => showPage(currentPage === "home" ? "home" : "devices");
 document.querySelectorAll("[data-dtab]").forEach(b => b.onclick = () => setDTab(b.dataset.dtab));

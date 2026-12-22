@@ -26,14 +26,22 @@ label{display:flex;flex-direction:column;gap:6px;color:#C0BDE8;font-size:14px}
 .app button{min-width:110px;min-height:50px;border-radius:16px;font-weight:700;font-size:16px;background:#22E0C6;color:#09102E;flex:none}.app.off button{background:#2E2B66;color:#F3F2FC}
 .times{display:grid;grid-template-columns:1fr 1fr;gap:12px}.toast{position:fixed;top:14px;inset-inline:16px;margin:0 auto;width:fit-content;max-width:calc(100% - 32px);background:#fff;color:#141230;border-radius:18px;padding:12px 20px;font-weight:500}
 input[type=time]{color-scheme:dark}
+.seg{display:flex;background:#2E2B66;border-radius:16px;padding:4px;gap:4px}.seg button{flex:1;min-height:46px;border-radius:12px;background:none;color:#D9D7F2;font-weight:600}.seg button.on{background:#141230;color:#22E0C6}
+.big{font-size:44px;font-weight:700;line-height:1.3}.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px}.kpis b{display:block;font-size:19px}
+.cols{display:flex;align-items:flex-end;gap:4px;height:130px}.cols button{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;background:none;padding:0;font-size:12px;color:#C0BDE8}.cols i{width:100%;max-width:42px;border-radius:6px;background:#4C478F}.cols .on i{background:#22E0C6}
+.hours{direction:ltr;gap:2px}.axis{direction:ltr;display:flex;justify-content:space-between;font-size:12px;color:#C0BDE8}
+.bar{height:8px;border-radius:4px;background:#2E2B66;margin-top:6px}.bar i{display:block;height:8px;border-radius:4px;background:#22E0C6}.first .bar i{background:#FF5C9C}
+.stats{display:grid;gap:18px}@media(min-width:760px){.stats{grid-template-columns:1fr 1fr;align-items:start}}
 </style>
 </head>
 <body><main id="m"></main>
+<script src="/lock/stats.js"></script>
 <script>
 "use strict";
 const LOCAL = location.hostname === "localhost", API = LOCAL ? "http://localhost:9" : "https://jjkuuxllwidurqenbnix.supabase.co", KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impqa3V1eGxsd2lkdXJxZW5ibml4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NTYyOTUsImV4cCI6MjExMjMzMjI5NX0.J4asOyJfwLhvChoNTOd-rqkUxbGpaFJ0wSRq4o4h4EI";
 const $ = (s) => document.querySelector(s), esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let S = null, devs = null, rules = [], limits = [], ui = {dur: "h1", dev: 0, q: "", up: true, from: "23:00", to: "07:00", min: 30}, err = "", busy = false;
+let st = null, stOwner = "", stAt = 0;
+let S = null, devs = null, rules = [], limits = [], ui = {dur: "h1", dev: 0, q: "", up: true, from: "23:00", to: "07:00", min: 30, tab: "lock", range: "day", ago: 0, who: "all"}, err = "", busy = false;
 try { S = JSON.parse(localStorage.getItem("mh:lock")); } catch {}
 const keep = (s) => { S = s; try { s ? localStorage.setItem("mh:lock", JSON.stringify(s)) : localStorage.removeItem("mh:lock"); } catch {} };
 async function call(method, path, body, token){
@@ -55,7 +63,39 @@ async function load(){
   if (!r.ok) { if (devs === null && S) { err = why(r); devs = undefined; draw(); } return; }
   devs = r.d || []; err = "";
   if (devs.length) { const ids = devs.map((d) => d.device_id).join(","), [a, b] = await Promise.all([api("GET", `/rest/v1/app_rules?select=*&device_id=in.(${ids})`), api("GET", `/rest/v1/usage_limits?select=*&device_id=in.(${ids})`)]); if (a.ok) rules = a.d; if (b.ok) limits = b.d; }
-  if (ui.dev >= devs.length) ui.dev = 0; draw();
+  if (ui.dev >= devs.length) ui.dev = 0; draw(); if (ui.tab === "stats") loadStats();
+}
+async function loadStats(force){
+  const o = devs && devs[ui.dev]?.owner_id; if (!o || (!force && stOwner === o && Date.now() - stAt < 55000)) return;
+  const r = await api("POST", "/rest/v1/rpc/lock_stats", {p_owner: o}); if (r.ok) { st = r.d; stOwner = o; stAt = Date.now(); } else if (stOwner !== o) st = {error: why(r)};
+  if (ui.tab === "stats") draw();
+}
+const ago = (n) => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const span = (from, n) => Array.from({length: n}, (_, i) => ago(from + n - 1 - i));
+const dur = (s) => { s = Math.round(s); if (s < 60) return s + "ث"; const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + "س" : "") + (h && m ? " " : "") + (m ? m + "د" : ""); };
+const times = (n) => n === 1 ? "مرة" : n === 2 ? "مرتين" : n <= 10 ? n + " مرات" : n + " مرة";
+const hourOf = (h) => `${h % 12 || 12} ${h < 12 ? "ص" : "م"}`;
+function statsView(d){
+  if (!st || (stOwner !== d.owner_id && !st.error)) return `<p class="sub">ثواني…</p>`;
+  if (st.error) return `<div class="card"><p class="err" role="alert">${esc(st.error)}</p></div>`;
+  if (!st.shared) return `<div class="card"><h2>محتاجة موافقته</h2><p class="sub">يفتح محاميحو عنده ← التطبيقات المقفولة ← يشغّل «يشوف تحليلاتي». وهتظهر هنا لوحدها.</p></div>`;
+  const mineDevs = devs.filter((x) => x.owner_id === d.owner_id), src = {me: "", mine: [], devices: mineDevs.map((x) => ({id: x.device_id})), usage: st.usage, stats: st.stats};
+  const k = ui.range, n = {day: 1, week: 7, month: 30}[k], one = k === "day", from = one ? ui.ago : 0, days = span(from, n), who = mineDevs.some((x) => x.device_id === ui.who) ? ui.who : "all";
+  const u = Stats.build(src, days, who), before = Stats.build(src, span(from + n, n), who).total, shown = one ? span(from <= 6 ? 0 : from - 3, 7) : days, all = Stats.build(src, shown, who), top = Math.max(1800, ...shown.map((x) => all.perDay[x])), peak = Math.max(...u.hourly), ph = u.hourly.indexOf(peak), at = (ms) => { const x = new Date(ms); return clock(x.getHours() + ":" + x.getMinutes()); };
+  const dayOf = (day) => new Date(day + "T12:00:00"), name = from === 0 ? "النهارده" : from === 1 ? "امبارح" : dayOf(ago(from)).toLocaleDateString("ar-EG-u-nu-latn", {weekday: "long", day: "numeric", month: "long"});
+  const kp = [[u.unlocks, "مرة فتح الجهاز"], [u.opens, "مرة فتح تطبيق"], [u.apps.length, "تطبيق"], ...(one ? [[u.first ? at(u.first) : "", "أول استخدام"], [u.last ? at(u.last) : "", "آخر استخدام"]] : [[u.active ? dur(u.total / u.active) : 0, "متوسط اليوم"]]), [u.blocked, "محاولة فتح المقفول"]].filter((x) => x[0]);
+  const seg = (a, now, o, l) => `<div class="seg" role="group" aria-label="${l}">${o.map(([v, t]) => `<button class="${now === v ? "on" : ""}" aria-pressed="${now === v}" data-a="${a}" data-v="${v}">${t}</button>`).join("")}</div>`;
+  const line = (label, right, w, i, sub) => `<div class="${i ? "" : "first"}"><div class="row"><span style="min-width:0"><b dir="auto" style="font-weight:600;overflow-wrap:anywhere">${esc(label)}</b>${sub ? `<br><span class="sub">${sub}</span>` : ""}</span><b style="flex:none">${right}</b></div><div class="bar"><i style="width:${Math.max(2, w * 100)}%"></i></div></div>`;
+  const list = u.apps.slice(0, ui.all ? 300 : 10), perDev = mineDevs.map((x) => [x.name, u.apps.reduce((a, y) => a + (y.devs[x.device_id] || 0), 0)]).filter((x) => x[1] >= 60);
+  return `${seg("range", k, [["day", "يوم"], ["week", "7 أيام"], ["month", "30 يوم"]], "المدة")}
+    ${mineDevs.length > 1 ? `<div class="pills" role="group" aria-label="الجهاز">${[["all", "كل الأجهزة"], ...mineDevs.map((x) => [x.device_id, x.name])].map(([v, t]) => `<button class="pill ${who === v ? "on" : ""}" aria-pressed="${who === v}" data-a="who" data-v="${v}">${esc(t)}</button>`).join("")}</div>` : ""}
+    <div class="stats"><section class="card"><div><h2>${one ? name : k === "week" ? "آخر 7 أيام" : "آخر 30 يوم"}</h2><div class="big" data-total>${u.total ? dur(u.total) : "0د"}</div>${before >= 60 ? `<p class="sub">${one ? "اليوم اللي قبله كله" : "المدة اللي قبلها"}: ${dur(before)}</p>` : ""}</div>${u.total ? `<div class="kpis">${kp.map(([v, l]) => `<div><b>${v}</b><span class="sub">${l}</span></div>`).join("")}</div>` : `<p class="sub">لسه مفيش أرقام للوقت ده</p>`}</section>
+    <section class="card"><h2>الأيام</h2><div class="cols">${shown.map((x) => { const i = Math.round((dayOf(ago(0)) - dayOf(x)) / 864e5), dt = dayOf(x), v = all.perDay[x]; return `<button class="${one && i === from ? "on" : ""}" data-a="ago" data-v="${i}" aria-label="${dt.toLocaleDateString("ar-EG-u-nu-latn", {weekday: "long", day: "numeric"})} ${v ? dur(v) : "0"}">${n === 30 || v < 60 ? "" : `<span>${v >= 3600 ? Math.floor(v / 3600) + "س" : Math.floor(v / 60) + "د"}</span>`}<i style="height:${Math.round(v / top * 78) + 4}px"></i><span>${n === 30 ? (dt.getDate() % 5 ? "&nbsp;" : dt.getDate()) : ["ح", "ن", "ث", "ر", "خ", "ج", "س"][dt.getDay()]}</span></button>`; }).join("")}</div></section>
+    ${peak >= 60 ? `<section class="card"><div class="row"><h2>ساعات اليوم</h2><span class="sub">أكتر ساعة ${hourOf(ph)}: ${dur(peak)}</span></div><div class="cols hours" style="height:100px" aria-hidden="true">${u.hourly.map((v, i) => `<button tabindex="-1" class="${i === ph ? "on" : ""}" title="${hourOf(i)}: ${v ? dur(v) : 0}"><i style="height:${Math.max(3, v / peak * 96)}px"></i></button>`).join("")}</div><div class="axis"><span>12 ص</span><span>6 ص</span><span>12 م</span><span>6 م</span><span>12 ص</span></div></section>` : ""}
+    ${u.groups.length ? `<section class="card"><h2>الوقت راح في إيه</h2>${u.groups.map((g, i) => line(g.l, `${dur(g.sec)} <span class="sub">${Math.round(g.sec / u.total * 100)}%</span>`, g.sec / u.groups[0].sec, i)).join("")}</section>` : ""}
+    ${u.apps.length ? `<section class="card"><h2>التطبيقات</h2>${list.map((a, i) => line(a.label, dur(a.sec), a.sec / u.apps[0].sec, i, [a.opens ? "فتحه " + times(a.opens) : "", a.blocked ? "حاول وهو مقفول " + times(a.blocked) : ""].filter(Boolean).join("، "))).join("")}${u.apps.length > list.length ? `<button class="link" data-a="all">كل التطبيقات (${u.apps.length})</button>` : ""}</section>` : ""}
+    ${perDev.length > 1 ? `<section class="card"><h2>الأجهزة</h2>${perDev.map(([x, v]) => `<div class="row"><span>${esc(x)}</span><b>${dur(v)}</b></div>`).join("")}</section>` : ""}</div>
+    <p class="sub">الأرقام بتوصل من أجهزته كل كام دقيقة. المواقع اللي بيفتحها محفوظة على جهازه بس ومش بتظهر هنا.</p>`;
 }
 const col = (d) => d.platform === "windows" ? "app_id" : "package_name";
 function lockOf(d, key){
@@ -69,12 +109,14 @@ function draw(){
   const f = document.activeElement, id = f && f.id, pos = f && f.selectionStart; const m = $("#m");
   if (!S) m.innerHTML = `<h1>قفل التطبيقات</h1><p class="sub">حد بعتلك كود عشان تقفله التطبيقات اللي بتضيّع وقته. ${ui.up ? "اعمل حساب" : "ادخل"} الأول.</p><form class="card" id="auth"><label>الإيميل<input class="in" id="em" type="email" dir="ltr" autocomplete="username" required value="${esc(ui.em)}"></label><label>الباسورد<input class="in" id="pw" type="password" dir="ltr" minlength="8" autocomplete="${ui.up ? "new-password" : "current-password"}" required></label><div class="err" role="alert">${esc(err)}</div><button class="btn" ${busy ? "disabled" : ""}>${busy ? "ثواني…" : ui.up ? "اعمل حساب" : "ادخل"}</button><button type="button" class="btn soft" data-a="flip">${ui.up ? "عندي حساب" : "حساب جديد"}</button></form>`;
   else if (devs === null) m.innerHTML = `<h1>قفل التطبيقات</h1><p class="sub">ثواني…</p>`;
-  else if (!devs || !devs.length) m.innerHTML = `<h1>اكتب الكود</h1><p class="sub">6 أرقام من الشخص اللي عاوزك تقفله. الكود شغال 15 دقيقة.</p><form class="card" id="code"><input class="in" id="cd" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" dir="ltr" autocomplete="one-time-code" aria-label="الكود" required style="font-size:32px;letter-spacing:10px;text-align:center;font-weight:700"><p class="sub">هتشوف أسماء تطبيقاته وتقفلها بس. مش هتشوف استخدامه ولا مهامه ولا نوته.</p><div class="err" role="alert">${esc(err)}</div><button class="btn" ${busy ? "disabled" : ""}>موافق</button></form>${out()}`;
+  else if (!devs || !devs.length) m.innerHTML = `<h1>اكتب الكود</h1><p class="sub">6 أرقام من الشخص اللي عاوزك تقفله. الكود شغال 15 دقيقة.</p><form class="card" id="code"><input class="in" id="cd" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" dir="ltr" autocomplete="one-time-code" aria-label="الكود" required style="font-size:32px;letter-spacing:10px;text-align:center;font-weight:700"><p class="sub">هتشوف أسماء تطبيقاته وتقفلها. تحليلاته مش هتظهرلك غير لو هو شغّلها. ومش هتشوف مهامه ولا نوته ولا المواقع اللي بيفتحها.</p><div class="err" role="alert">${esc(err)}</div><button class="btn" ${busy ? "disabled" : ""}>موافق</button></form>${out()}`;
   else {
     const d = devs[ui.dev], q = ui.q.trim().toLowerCase(), known = new Map((d.apps || []).map((a) => [a.key, a.label]));
     rules.concat(limits.map((l) => ({...l, [col(d)]: l.app_key, action: "block"}))).forEach((r) => { if (r.device_id === d.device_id && r[col(d)] && !known.has(r[col(d)])) known.set(r[col(d)], r.app_label || r[col(d)]); });
     const list = [...known].map(([key, label]) => ({key, label, l: lockOf(d, key)})).filter((a) => !q || a.label.toLowerCase().includes(q)).sort((a, b) => b.l.on - a.l.on || a.label.localeCompare(b.label));
-    m.innerHTML = `<div class="row"><div><h1>قفل التطبيقات</h1><p class="sub">اختار المدة، وبعدها دوس اقفل</p></div></div>
+    const tabs = `<div class="seg" role="tablist">${[["lock", "القفل"], ["stats", "التحليلات"]].map(([v, t]) => `<button role="tab" aria-selected="${ui.tab === v}" class="${ui.tab === v ? "on" : ""}" data-a="tab" data-v="${v}">${t}</button>`).join("")}</div>`;
+    if (ui.tab === "stats") m.innerHTML = `<h1>التحليلات</h1>${tabs}${statsView(d)}${out(1)}`;
+    else m.innerHTML = `<h1>قفل التطبيقات</h1>${tabs}<p class="sub">اختار المدة، وبعدها دوس اقفل</p>
       ${d.ends_at ? `<div class="card" style="border:2px solid #FF5C9C"><b>صلاحيتك هتنتهي ${esc(when(Date.parse(d.ends_at)))}</b><span class="sub">هو طلب الإلغاء. بعدها اللي قفلته هيتفتح.</span></div>` : ""}
       ${devs.length > 1 ? `<div class="pills" role="group" aria-label="الجهاز">${devs.map((x, i) => `<button class="pill ${i === ui.dev ? "on" : ""}" aria-pressed="${i === ui.dev}" data-a="dev" data-v="${i}">${esc(x.name)}</button>`).join("")}</div>` : `<h2>${esc(d.name)}</h2>`}
       <div class="pills" role="group" aria-label="المدة">${DUR.map(([k, l]) => `<button class="pill ${ui.dur === k ? "on" : ""}" aria-pressed="${ui.dur === k}" data-a="dur" data-v="${k}">${l}</button>`).join("")}</div>
@@ -105,9 +147,11 @@ async function done(r, text){ toast(r.ok ? text : why(r)); await load(); }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-a]"); if (!b || b.disabled) return; const {a, v} = b.dataset, name = b.closest(".app")?.querySelector("b").textContent;
   if (a === "flip") { ui.em = $("#em").value; ui.up = !ui.up; err = ""; draw(); }
+  if (a === "tab") { ui.tab = v; draw(); if (v === "stats") loadStats(1); }
+  if (a === "range") { ui.range = v; ui.ago = 0; ui.all = 0; draw(); } if (a === "ago") { ui.range = "day"; ui.ago = +v; draw(); } if (a === "who") { ui.who = v; draw(); } if (a === "all") { ui.all = 1; draw(); }
   if (a === "dev") { ui.dev = +v; draw(); } if (a === "dur") { ui.dur = v; draw(); }
   if (a === "lock" || a === "open") { b.disabled = true; await (a === "lock" ? lock : open)(v, name); }
-  if (a === "out") { api("POST", "/auth/v1/logout?scope=local"); keep(null); devs = null; rules = []; limits = []; ui.up = false; draw(); }
+  if (a === "out") { api("POST", "/auth/v1/logout?scope=local"); keep(null); devs = null; st = null; stOwner = ""; ui.tab = "lock"; rules = []; limits = []; ui.up = false; draw(); }
   if (a === "leave" && confirm("هتبطل تقفل، وكل اللي قفلته هيتفتح. متأكد؟")) { const r = await api("POST", "/rest/v1/rpc/leave_lock", {p_owner: devs[ui.dev].owner_id}); if (r.ok) devs = null; else toast(why(r)); draw(); load(); }
 });
 document.addEventListener("input", (e) => { const {id, value} = e.target; if (id === "q") { ui.q = value; draw(); } if (["from", "to", "min"].includes(id)) ui[id] = value; });

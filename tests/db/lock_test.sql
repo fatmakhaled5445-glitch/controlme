@@ -26,6 +26,19 @@ begin
   select count(*) into n from tasks; if n <> 0 then raise exception 'partner reads tasks'; end if;
   insert into app_rules (device_id, package_name, action, created_by) values (dev, 'com.instagram.android', 'block', b::uuid);
   insert into usage_limits (device_id, app_key, daily_minutes, created_by) values (dev, 'com.tiktok', 20, b::uuid);
+  -- usage: only once the owner says so
+  if (lock_stats(a::uuid)->>'shared')::boolean then raise exception 'usage shared without asking'; end if;
+  if (set_share_stats(true)->>'ok')::boolean then raise exception 'partner switched it on'; end if;
+  perform set_config('request.jwt.claim.sub', a, false);
+  if not (set_share_stats(true)->>'ok')::boolean or not (my_lock()->>'share_stats')::boolean then raise exception 'owner cannot share'; end if;
+  perform set_config('request.jwt.claim.sub', b, false);
+  if not (lock_stats(a::uuid)->>'shared')::boolean then raise exception 'shared but not seen'; end if;
+  perform set_config('request.jwt.claim.sub', c, false);
+  if (lock_stats(a::uuid)->>'shared')::boolean then raise exception 'stranger sees usage'; end if;
+  perform set_config('request.jwt.claim.sub', a, false); perform set_share_stats(false);
+  perform set_config('request.jwt.claim.sub', b, false);
+  if (lock_stats(a::uuid)->>'shared')::boolean then raise exception 'still shared after off'; end if;
+  perform set_config('request.jwt.claim.sub', a, false); perform set_share_stats(true); perform set_config('request.jwt.claim.sub', b, false);
   -- owner cannot open, delete the device, or revoke its token
   perform set_config('request.jwt.claim.sub', a, false);
   delete from app_rules where device_id = dev; get diagnostics n = row_count; if n <> 0 then raise exception 'owner opened a lock'; end if;
@@ -54,6 +67,7 @@ set role authenticated;
 do $$ declare n int; dev uuid := '10000000-0000-0000-0000-00000000000a'; begin
   perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
   select count(*) into n from lock_devices(); if n <> 0 then raise exception 'partner still in after 24 h'; end if;
+  if (lock_stats('00000000-0000-0000-0000-00000000000a')->>'shared')::boolean then raise exception 'usage still seen after 24 h'; end if;
   perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
   if my_lock() is not null then raise exception 'still locked'; end if;
   select count(*) into n from app_rules where device_id = dev; if n <> 1 then raise exception 'partner rules not opened / own rule lost: %', n; end if;

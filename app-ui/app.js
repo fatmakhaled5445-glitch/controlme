@@ -248,7 +248,8 @@
   }
   function locked() {
     const p = CM.x.partner, rows = lockRows(), name = p && esc(p.name || "الشخص ده");
-    const card = p ? `<section class="card fire stack"><div class="col" style="gap:4px"><h2>مين بيقفلك؟</h2><b>${name}، من موقع الويب</b><div class="sub" style="line-height:1.8">بيشوف أسماء التطبيقات ويقفلها بس. مش بيشوف مهامك ولا النوت ولا استخدامك.</div></div>
+    const card = p ? `<section class="card fire stack"><div class="col" style="gap:4px"><h2>مين بيقفلك؟</h2><b>${name}، من موقع الويب</b><div class="sub" style="line-height:1.8">بيشوف أسماء التطبيقات ويقفلها بس. مش بيشوف مهامك ولا النوت ولا المواقع اللي بتفتحها.</div></div>
+        <div class="between"><span class="col grow"><b>يشوف تحليلاتي</b><span class="sub">وقت كل تطبيق وساعات اليوم، من غير المواقع</span></span><button class="sw" role="switch" aria-checked="${!!p.share_stats}" aria-label="يشوف تحليلاتي" data-do="shareStats"><span></span></button></div>
         ${p.ends_at ? `<div style="font-weight:600">الإلغاء هيتنفذ ${when(Date.parse(p.ends_at))}</div><button class="btn white" data-do="keepPartner">ارجع في الإلغاء</button>` : `<button class="btn white" data-do="endPartner">إلغاء صلاحية ${name}</button>`}</section>
         <div class="sub" style="text-align:center;line-height:1.8">الفتح من عند ${name}. ولو لغيت صلاحيته، الإلغاء بيتنفذ بعد 24 ساعة.</div>`
       : `<section class="card fire stack"><div class="col" style="gap:4px"><h2>مين هيقفلك؟</h2><div class="sub" style="line-height:1.8">اختار حد تثق فيه. هيقفل التطبيقات من الموقع، ومش هتقدر تفتحها غير من عنده.</div></div><button class="btn white" data-do="invite">ادعي حد</button></section>`;
@@ -468,6 +469,7 @@
         const poll = setInterval(async () => { if (!$(".code", layer)) return clearInterval(poll); await CM.sync(); if (CM.x.partner) { clearInterval(poll); closeSheet(); toast(`${n} وافق`); } }, 5000); };
     },
     endPartner() { const p = CM.x.partner; confirmSheet(`تلغي صلاحية ${esc(p.name || "الشخص ده")}؟`, "الإلغاء هيتنفذ بعد 24 ساعة. لحد وقتها كل حاجة هتفضل مقفولة، وتقدر ترجع في كلامك.", "ابدأ الإلغاء", () => online(() => CM.rpc("cancel_lock_partner", { p_cancel: true })), 1); },
+    shareStats() { const p = CM.x.partner, on = !p.share_stats, go = () => online(() => CM.rpc("set_share_stats", { p_on: on })); if (on) confirmSheet(`${esc(p.name || "الشخص ده")} يشوف تحليلاتك؟`, "هيشوف من الموقع وقت كل تطبيق وساعات اليوم وآخر 30 يوم على كل أجهزتك. تقدر توقفها في أي وقت.", "شغّلها", go); else go(); },
     keepPartner: () => online(() => CM.rpc("cancel_lock_partner", { p_cancel: false })),
     signOut() { confirmSheet("تخرج من حسابك؟", CM.pending ? "فيه حاجات لسه ما اتبعتتش وهتضيع لو خرجت دلوقتي." : "كل حاجة محفوظة على حسابك. القفل وحساب الاستخدام هيفضلوا شغالين على الجهاز.", "اخرج", () => { CM.signOut(); native("alarms.set", { alarms: [], pending: false }); page = "home"; stack = []; ui = {}; render(); }, 1); },
   };
