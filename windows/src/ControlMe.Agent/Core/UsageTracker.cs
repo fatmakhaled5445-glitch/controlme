@@ -19,12 +19,11 @@ namespace ControlMe.Agent.Core;
 /// opens). Data is sampled every few seconds, kept per day in a small
 /// JSON file next to the agent, and uploaded to the same usage tables.
 ///
-/// It reads the foreground window's process name, a friendly label, and
-/// the window's title-bar text (e.g. "Facebook - Google Chrome"), so the
-/// analytics can show not just "Chrome" but roughly what was open in it.
-/// It never reads the page/document content itself — only the title the
-/// program already shows on its own title bar. The per-activity detail is
-/// kept on this computer for your own analytics and is not uploaded.
+/// It reads the foreground program's process name and a friendly label
+/// only. Window titles and content are never read.
+///
+/// Time counts only while someone is really using the computer: see
+/// <see cref="UsageClock"/>.
 /// </summary>
 public sealed class UsageTracker : IDisposable
 {
@@ -37,6 +36,9 @@ public sealed class UsageTracker : IDisposable
     private readonly System.Threading.Timer _timer;
     private readonly Dictionary<string, DayData> _days;
     private HashSet<string> _finalized;
+
+    private readonly UsageClock _clock = new();
+    private int _sampling;
 
     private string? _lastKey;
     private bool _locked;
@@ -79,12 +81,23 @@ public sealed class UsageTracker : IDisposable
 
     private void SafeSample()
     {
-        try { Sample(); } catch (Exception ex) { _log.Warn($"Usage sample failed: {ex.Message}"); }
+        // The timer does not wait for a slow sample; two at once would
+        // count the same seconds twice.
+        if (System.Threading.Interlocked.Exchange(ref _sampling, 1) == 1) return;
+        try { Sample(); }
+        catch (Exception ex) { _log.Warn($"Usage sample failed: {ex.Message}"); }
+        finally { System.Threading.Interlocked.Exchange(ref _sampling, 0); }
     }
 
     private void Sample()
     {
-        lock (_lock) { if (_locked) return; }
+        bool locked;
+        lock (_lock) locked = _locked;
+        // Always advance the clock, so time spent locked, away or on a
+        // system screen is dropped and not added to the next program.
+        var step = _clock.Advance(Environment.TickCount64, UserPresence.IdleMs(),
+            UserPresence.DisplayKeptOn(), locked);
+        if (locked || step == 0) return;
 
         var hwnd = NativeMethods.GetForegroundWindow();
         if (hwnd == IntPtr.Zero) return;
@@ -98,9 +111,9 @@ public sealed class UsageTracker : IDisposable
             using var p = Process.GetProcessById((int)pid);
             var name = p.ProcessName;
             if (string.IsNullOrEmpty(name)) return;
-            // Don't count ourselves (the status window / tray).
-            if (name.Equals("ControlMe.Agent", StringComparison.OrdinalIgnoreCase)) return;
             key = name.ToLowerInvariant() + ".exe";
+            // Our own window and Windows' own screens are not app use.
+            if (UsageClock.IsSystemSurface(key)) return;
             label = FriendlyLabel(p, name);
             // Full path, for extracting the program's real icon (best effort).
             exePath = null;
@@ -114,14 +127,14 @@ public sealed class UsageTracker : IDisposable
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             if (d.FirstMs == 0) d.FirstMs = now;
             d.LastMs = now;
-            d.Hourly[DateTime.Now.Hour] += SampleSeconds;
+            d.Hourly[DateTime.Now.Hour] += step;
 
             if (!d.Apps.TryGetValue(key, out var app))
             {
                 app = new AppAgg { Label = label };
                 d.Apps[key] = app;
             }
-            app.Seconds += SampleSeconds;
+            app.Seconds += step;
             if (!string.IsNullOrEmpty(label)) app.Label = label;
             if (string.IsNullOrEmpty(app.Path) && !string.IsNullOrEmpty(exePath)) app.Path = exePath;
 
@@ -371,5 +384,42 @@ public sealed class UsageTracker : IDisposable
         public double Seconds { get; set; }
         // Per-activity seconds from the window title (local only, not uploaded).
         public Dictionary<string, double> Details { get; set; } = new();
+    }
+}
+
+/// <summary>Is someone at the computer?</summary>
+internal static class UserPresence
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo { public uint Size; public uint Time; }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetLastInputInfo(ref LastInputInfo info);
+
+    // Level 16 = SystemExecutionState: what running programs asked Windows
+    // to keep awake. Video players and calls keep the display on.
+    [DllImport("powrprof.dll")]
+    private static extern uint CallNtPowerInformation(int level, IntPtr input, uint inputSize,
+        out uint output, uint outputSize);
+
+    private const uint DisplayRequired = 0x2;
+
+    /// <summary>Milliseconds since the last mouse/keyboard input.</summary>
+    public static long IdleMs()
+    {
+        var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        if (!GetLastInputInfo(ref info)) return 0; // unknown: keep counting
+        // Both are 32-bit counters that wrap together after 49 days.
+        return unchecked((uint)Environment.TickCount - info.Time);
+    }
+
+    public static bool DisplayKeptOn()
+    {
+        try
+        {
+            return CallNtPowerInformation(16, IntPtr.Zero, 0, out var state, sizeof(uint)) == 0 &&
+                   (state & DisplayRequired) != 0;
+        }
+        catch { return false; }
     }
 }

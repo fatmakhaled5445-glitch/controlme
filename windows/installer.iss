@@ -3,7 +3,7 @@
 ; Built by GitHub Actions (.github/workflows/release.yml) from the
 ; self-contained publish output in .\publish.
 #define MyAppName "محاميحو للإنتاجية"
-#define MyAppVersion "2.3.0"
+#define MyAppVersion "2.4.1"
 #define MyAppExeName "ControlMe.Agent.exe"
 
 [Setup]

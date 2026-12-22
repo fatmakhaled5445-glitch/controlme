@@ -36,6 +36,17 @@ public sealed class AgentService : IDisposable
     private volatile bool _sawAuthReject;
     private int _authRejectStreak;
 
+    // Commands are asked for often; rules, the "online" stamp and usage
+    // change slowly. Sending all four every 5 s was about 40,000 server
+    // calls a day from one laptop (measured 2026-12-22).
+    private const int MinPollSeconds = 20;
+    private static readonly TimeSpan SlowInterval = TimeSpan.FromSeconds(75);
+    private static readonly TimeSpan UsageInterval = TimeSpan.FromMinutes(5);
+    private long _lastRules, _lastHeartbeat, _lastUsage; // TickCount64; 0 = never
+    private int PollSeconds => Math.Max(MinPollSeconds, _config.PollIntervalSeconds);
+    private static bool Due(long last, TimeSpan every)
+        => last == 0 || Environment.TickCount64 - last >= (long)every.TotalMilliseconds;
+
     public event Action<AgentStatus>? StatusChanged;
 
     /// <summary>Raised once per cycle in which the backend rejected this
@@ -115,7 +126,7 @@ public sealed class AgentService : IDisposable
 
     private async Task RunLoopAsync(CancellationToken ct)
     {
-        _log.Info($"Agent started on {_config.DeviceName} (poll every {_config.PollIntervalSeconds}s).");
+        _log.Info($"Agent started on {_config.DeviceName} (poll every {PollSeconds}s).");
         var warnedNotLinked = false;
         while (!ct.IsCancellationRequested)
         {
@@ -146,7 +157,7 @@ public sealed class AgentService : IDisposable
                 // cycle's poll and heartbeat — not merely that no
                 // exception escaped. A poll returning [] under RLS used
                 // to show Connected while nothing could ever land.
-                var healthy = await SyncOnceAsync(ct);
+                var healthy = await SyncOnceAsync(ct, full: false);
                 if (_sawAuthReject)
                     SetStatus(AgentStatus.AuthRejected);
                 else
@@ -168,14 +179,14 @@ public sealed class AgentService : IDisposable
                 _authRejectStreak = Math.Min(_authRejectStreak + 1, 5);
                 DeviceTokenRejected?.Invoke();
                 delaySeconds = Math.Min(
-                    _config.PollIntervalSeconds * (1 << _authRejectStreak), 300);
+                    PollSeconds * (1 << _authRejectStreak), 300);
             }
             else
             {
                 _authRejectStreak = 0;
                 // While the screen is shared, poll fast so REMOTE_INPUT
                 // lands in ~1s instead of waiting out the normal cycle.
-                delaySeconds = _executor.IsScreenSharing ? 1 : _config.PollIntervalSeconds;
+                delaySeconds = _executor.IsScreenSharing ? 1 : PollSeconds;
             }
             try { await Task.Delay(TimeSpan.FromSeconds(delaySeconds), ct); }
             catch (TaskCanceledException) { break; }
@@ -186,17 +197,25 @@ public sealed class AgentService : IDisposable
     /// now"). Returns true only when the backend accepted the cycle
     /// (rules fetched, commands fetched, heartbeat row landed), which is
     /// what the Connected status now means.</summary>
-    public async Task<bool> SyncOnceAsync(CancellationToken ct = default)
+    public async Task<bool> SyncOnceAsync(CancellationToken ct = default, bool full = true)
     {
         var healthy = true;
+        if (full) _lastRules = _lastHeartbeat = _lastUsage = 0;
 
         // 1. App rules (backend is source of truth; local SQLite keeps
         // enforcing offline). A failed fetch (null) keeps the local set;
         // a successful empty fetch replaces it, so deleting the last
         // rule in the dashboard really unblocks the app here.
-        var rules = await _supabase.FetchAppRulesAsync(ct);
-        if (rules is null) healthy = false;
-        else _blocker.SyncRules(rules);
+        if (Due(_lastRules, SlowInterval))
+        {
+            var rules = await _supabase.FetchAppRulesAsync(ct);
+            if (rules is null) healthy = false;
+            else
+            {
+                _blocker.SyncRules(rules);
+                _lastRules = Environment.TickCount64;
+            }
+        }
 
         // 2. Actionable commands, oldest first.
         var commands = await _supabase.FetchActionableCommandsAsync(ct);
@@ -204,6 +223,8 @@ public sealed class AgentService : IDisposable
         else
         {
             LastPendingCommandCount = commands.Count;
+            // A command may have changed the rules: read them next cycle.
+            if (commands.Count > 0) _lastRules = 0;
             foreach (var cmd in commands)
             {
                 if (ct.IsCancellationRequested) break;
@@ -262,45 +283,56 @@ public sealed class AgentService : IDisposable
             }
         }
 
-        // 3. Usage: upload today's numbers each cycle, and finalize the
+        // 3. Usage: upload today's numbers every few minutes, and finalize the
         // previous days once (the phone does the same, so a day that
         // ended while offline is not lost). Best-effort: a failed upload
         // never fails the cycle.
-        var today = _usage.TodayPayload();
-        if (today is not null) await _supabase.UploadUsageAsync(today, ct);
         _usage.Flush(); // persist locally each cycle: a kill must not roll back today's numbers
-        foreach (var day in _usage.PendingFinalPayloads())
+        if (Due(_lastUsage, UsageInterval))
         {
-            if (await _supabase.UploadUsageAsync(day, ct) &&
-                day is Dictionary<string, object> dd && dd.TryGetValue("day", out var dk))
-                _usage.MarkFinalized((string)dk);
-        }
-
-        // 3b. App icons (cosmetic): send the real icon for programs we haven't
-        // sent this run, so the analytics show it instead of a letter. Best
-        // effort — never fails the cycle, bounded per cycle to save bandwidth.
-        try
-        {
-            var toSend = new List<(string Key, string Png)>();
-            var marked = new List<string>();
-            foreach (var (key, path) in _usage.TodayAppPaths())
+            var today = _usage.TodayPayload();
+            if (today is null || await _supabase.UploadUsageAsync(today, ct))
+                _lastUsage = Environment.TickCount64;
+            foreach (var day in _usage.PendingFinalPayloads())
             {
-                if (_iconsSent.Contains(key)) continue;
-                marked.Add(key);
-                var png = WinAppIcons.PngFor(path);
-                if (png is not null) toSend.Add((key, png));
-                if (marked.Count >= 25) break;      // cap per cycle
+                if (await _supabase.UploadUsageAsync(day, ct) &&
+                    day is Dictionary<string, object> dd && dd.TryGetValue("day", out var dk))
+                    _usage.MarkFinalized((string)dk);
             }
-            if (toSend.Count > 0 && await _supabase.UploadIconsAsync(toSend, ct))
-                foreach (var k in marked) _iconsSent.Add(k);
+
+            // 3b. App icons (cosmetic): send the real icon for programs we haven't
+            // sent this run, so the analytics show it instead of a letter. Best
+            // effort — never fails the cycle, bounded per cycle to save bandwidth.
+            try
+            {
+                var toSend = new List<(string Key, string Png)>();
+                var marked = new List<string>();
+                foreach (var (key, path) in _usage.TodayAppPaths())
+                {
+                    if (_iconsSent.Contains(key)) continue;
+                    marked.Add(key);
+                    var png = WinAppIcons.PngFor(path);
+                    if (png is not null) toSend.Add((key, png));
+                    if (marked.Count >= 25) break;      // cap per cycle
+                }
+                if (toSend.Count > 0 && await _supabase.UploadIconsAsync(toSend, ct))
+                    foreach (var k in marked) _iconsSent.Add(k);
+            }
+            catch { /* cosmetic; ignore */ }
         }
-        catch { /* cosmetic; ignore */ }
 
         // 4. Heartbeat so the dashboard shows last_seen_at. A heartbeat
         // that updated no row means the backend does not recognise this
         // agent — Connected would be a lie.
-        if (!await _supabase.HeartbeatAsync(ct)) healthy = false;
-        else LastHeartbeatOkAt = DateTimeOffset.Now;
+        if (Due(_lastHeartbeat, SlowInterval))
+        {
+            if (!await _supabase.HeartbeatAsync(ct)) healthy = false;
+            else
+            {
+                LastHeartbeatOkAt = DateTimeOffset.Now;
+                _lastHeartbeat = Environment.TickCount64;
+            }
+        }
 
         // 5. While sharing, keep the consented session alive (and the
         // remote-control flag in sync) so a reconnect re-opens it, and make
@@ -378,6 +410,7 @@ public sealed class AgentService : IDisposable
     {
         DeviceTokenStore.Clear();
         _cts?.Cancel();
+        _blocker.ClearAll();
         _log.Info("Unlinked: device token removed from this device. " +
                   "Revoke it in the Dashboard too, so a copy cannot be reused.");
     }

@@ -381,6 +381,18 @@ class CommandExecutor(private val context: Context) {
         if (set.remove(value)) prefs.edit().putStringSet(key, set).apply()
     }
 
+    /** Unlinking: forget every lock, rule and limit. The confirmation
+     *  text promises this; before, they stayed enforced with nobody left
+     *  who could lift them. */
+    fun clearAll() {
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith(TEMP_PREFIX) }.forEach { editor.remove(it) }
+        listOf(LEGACY_BLOCKED, COMMAND_LOCKS, LOCAL_BLOCKS, BACKEND_RULES, USAGE_LIMITS).forEach { editor.remove(it) }
+        editor.apply()
+        cachedRulesRaw = null; cachedRules = emptyList()
+        cachedLimitsRaw = null; cachedLimits = emptyList()
+    }
+
     /** One thing that currently stops an app, for the device owner's
      *  own home screen (transparency: they always see what is locked
      *  and why, and until when). */

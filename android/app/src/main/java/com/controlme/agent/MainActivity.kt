@@ -117,6 +117,11 @@ import java.util.Locale
  */
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        /** Opened from the "usage counting is off" notification. */
+        const val EXTRA_FIX_USAGE = "fix_usage"
+    }
+
     private lateinit var executor: CommandExecutor
     private val pairClient = SupabaseClient(deviceTokenProvider = { null })
     // Optional owner-account layer — kept entirely separate from the
@@ -154,6 +159,23 @@ class MainActivity : ComponentActivity() {
         }
         themeId = com.controlme.agent.ui.AppThemeId.from(prefs.getString("cm_theme", null))
         setContent { AppTheme(themeId) { Root() } }
+        if (savedInstanceState == null) handleFixUsage(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleFixUsage(intent)
+    }
+
+    private fun handleFixUsage(i: Intent?) {
+        if (i?.getBooleanExtra(EXTRA_FIX_USAGE, false) == true && !hasUsageAccess()) openUsageAccess()
+    }
+
+    /** Straight to this app's own switch where the phone supports it,
+     *  otherwise the list of apps. */
+    private fun openUsageAccess() {
+        val direct = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, android.net.Uri.parse("package:$packageName"))
+        if (runCatching { startActivity(direct) }.isFailure) openSettings(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
     }
 
     @Composable
@@ -283,7 +305,7 @@ class MainActivity : ComponentActivity() {
     /** The big button of a step: take the user to the right place. */
     private fun doStep(step: SetupStep) {
         when (step.key) {
-            "usage" -> openSettings(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            "usage" -> openUsageAccess()
             "access" -> openSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             "overlay" -> openSettings(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
             "screen" -> setConsent(true)
@@ -648,6 +670,7 @@ class MainActivity : ComponentActivity() {
                             onStopSharing = ::stopSharing,
                             onContinueSetup = { tab = 2; permFlow = true; permStep = null },
                             onOpenUsage = { tab = 1 },
+                            onFixUsage = { openUsageAccess() },
                             onOpenLog = { tab = 3; showLog = true },
                             onOpenTools = {
                                 startActivity(Intent(this@MainActivity, com.controlme.agent.ui.ToolsActivity::class.java))
@@ -669,7 +692,7 @@ class MainActivity : ComponentActivity() {
                     1 -> UsageScreen(
                         hasAccess = hasUsageAccess(), days = days,
                         uploadedAt = prefs.getLong("usage_uploaded_at", 0L).takeIf { it > 0 }?.let { fmtClock(it) },
-                        onGrantAccess = { openSettings(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                        onGrantAccess = { openUsageAccess() }
                     )
                     2 -> {
                         val justDone = rememberJustDone(steps)
@@ -744,6 +767,13 @@ class MainActivity : ComponentActivity() {
                 confirmButton = {
                     TextButton(onClick = {
                         DeviceTokenStore.clear(this@MainActivity)
+                        executor.clearAll()
+                        prefs.edit().putBoolean("screen_share_consent", false)
+                            .putBoolean("screen_remote_input", false)
+                            .putBoolean("screen_sharing", false)
+                            .remove("screen_consent_synced_state")
+                            .remove("usage_final_days").remove("usage_upload_attempt_at")
+                            .remove("usage_uploaded_at").remove("icons_uploaded").apply()
                         stopService(Intent(this@MainActivity, CommandService::class.java))
                         confirmUnlink = false
                         onUnlinked()

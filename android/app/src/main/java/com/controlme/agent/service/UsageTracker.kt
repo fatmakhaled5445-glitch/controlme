@@ -35,7 +35,7 @@ object UsageTracker {
         val lastUseMs: Long = 0L
     )
 
-    private const val MIN_SECONDS = 30L
+    private const val MIN_SECONDS = 10L
     private const val CACHE_MS = 30_000L
 
     @Volatile private var cacheAt = 0L
@@ -52,7 +52,32 @@ object UsageTracker {
         // Without this the app kept asking for a permission already given.
         return mode == AppOpsManager.MODE_ALLOWED || (mode == AppOpsManager.MODE_DEFAULT &&
             context.checkCallingOrSelfPermission(android.Manifest.permission.PACKAGE_USAGE_STATS) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED)
+                android.content.pm.PackageManager.PERMISSION_GRANTED) || canReallyRead(context)
+    }
+
+    // The permission flag can be wrong on some phones (Xiaomi above all).
+    // The honest test is whether the system hands over other apps' events:
+    // without the permission it returns none.
+    @Volatile private var probeAt = 0L
+    @Volatile private var probeOk = false
+    private fun canReallyRead(context: Context): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - probeAt < 30_000L) return probeOk
+        probeAt = now
+        probeOk = runCatching {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            val events = usm.queryEvents(now - 6 * 3_600_000L, now)
+            val ev = UsageEvents.Event()
+            var found = false
+            while (!found && events.hasNextEvent()) {
+                events.getNextEvent(ev)
+                val pkg = ev.packageName
+                found = ev.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND &&
+                    pkg != null && pkg != context.packageName
+            }
+            found
+        }.getOrDefault(false)
+        return probeOk
     }
 
     /** Today's snapshot, cached for 30 s so frequent checks stay cheap. */
@@ -132,87 +157,37 @@ object UsageTracker {
     fun todayApps(context: Context, forceFresh: Boolean = false): List<AppUsage> =
         appsOf(context, snapshot(context, forceFresh))
 
-    @Suppress("DEPRECATION")
+    /** Launchers and system surfaces: being on them is not using an app. */
+    private fun systemSurfaces(context: Context): Set<String> {
+        val homes = runCatching {
+            context.packageManager.queryIntentActivities(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
+            ).mapNotNull { it.activityInfo?.packageName }
+        }.getOrDefault(emptyList())
+        // Settings also answers the HOME intent (its fallback screen), but
+        // time spent in Settings is real use.
+        return (homes - "com.android.settings").toSet() +
+            setOf("android", "com.android.systemui", context.packageName)
+    }
+
     private fun compute(context: Context, start: Long, end: Long): Snapshot {
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val home = context.packageManager.resolveActivity(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
-        )?.activityInfo?.packageName
-        fun excluded(pkg: String) = pkg == context.packageName || pkg == home
-
+        val skip = systemSurfaces(context)
         // Start reading 3 h early so an app that was already open at
         // midnight counts from midnight, not from its next switch.
         val events = usm.queryEvents(start - 3 * 3_600_000L, end)
-        val ev = UsageEvents.Event()
-        val openAt = HashMap<String, Long>()   // pkg -> time it came to foreground
-        val totals = HashMap<String, Long>()   // pkg -> millis
-        val opens = HashMap<String, Int>()
-        val hourlyMs = LongArray(24)
-        var unlocks = 0
-        var screenOns = 0
-        var first = 0L
-        var last = 0L
-
-        fun addHours(from: Long, to: Long) {
-            for (h in 0 until 24) {
-                val hs = start + h * 3_600_000L
-                val overlap = minOf(to, hs + 3_600_000L) - maxOf(from, hs)
-                if (overlap > 0) hourlyMs[h] += overlap
+        val stream = sequence {
+            val ev = UsageEvents.Event()
+            while (events.hasNextEvent()) {
+                events.getNextEvent(ev)
+                yield(UsageMath.Ev(ev.timeStamp, ev.eventType, ev.packageName ?: "", ev.className ?: ""))
             }
         }
-        val lastCloseAt = HashMap<String, Long>() // pkg -> last time it left foreground
-        fun close(pkg: String, at: Long) {
-            val from = maxOf(openAt.remove(pkg) ?: return, start)
-            lastCloseAt[pkg] = at
-            if (at <= from || excluded(pkg)) return
-            totals[pkg] = (totals[pkg] ?: 0L) + (at - from)
-            addHours(from, at)
-            if (at > last) last = at
-            if (first == 0L || from < first) first = from
-        }
-        while (events.hasNextEvent()) {
-            events.getNextEvent(ev)
-            val inDay = ev.timeStamp >= start
-            // Screen/keyguard events are counted before the package check:
-            // they do not always carry a package name, and skipping them
-            // would leave "screen-ons / unlocks" stuck at zero.
-            when (ev.eventType) {
-                15 -> { if (inDay) screenOns++; continue } // SCREEN_INTERACTIVE (API 28+)
-                18 -> { if (inDay) unlocks++; continue } // KEYGUARD_HIDDEN (API 28+): phone unlocked
-                // 16 = SCREEN_NON_INTERACTIVE, 17 = KEYGUARD_SHOWN: whatever
-                // was open stopped.
-                16, 17 -> { openAt.keys.toList().forEach { close(it, ev.timeStamp) }; continue }
-            }
-            val pkg = ev.packageName ?: continue
-            when (ev.eventType) {
-                UsageEvents.Event.MOVE_TO_FOREGROUND -> if (!openAt.containsKey(pkg)) {
-                    openAt[pkg] = ev.timeStamp
-                    if (inDay && !excluded(pkg)) {
-                        // Moving between screens inside one app pauses and
-                        // resumes it within a moment; that is the same
-                        // opening, not a new one. Count a new open only
-                        // when the app was really away for a bit.
-                        val awayMs = ev.timeStamp - (lastCloseAt[pkg] ?: 0L)
-                        if (lastCloseAt[pkg] == null || awayMs > 2_000L) {
-                            opens[pkg] = (opens[pkg] ?: 0) + 1
-                        }
-                        if (first == 0L) first = ev.timeStamp
-                    }
-                }
-                UsageEvents.Event.MOVE_TO_BACKGROUND -> close(pkg, ev.timeStamp)
-            }
-        }
-        // Apps still in the foreground right now count up to "now".
-        openAt.keys.toList().forEach { close(it, end) }
-
+        val r = UsageMath.compute(stream, start, end) { it in skip }
         return Snapshot(
-            seconds = totals.mapValues { it.value / 1000L },
-            opens = opens,
-            hourly = hourlyMs.map { (it / 1000L).toInt().coerceIn(0, 3600) },
-            unlocks = unlocks,
-            screenOns = screenOns,
-            firstUseMs = first,
-            lastUseMs = last
+            seconds = r.seconds, opens = r.opens, hourly = r.hourly,
+            unlocks = r.unlocks, screenOns = r.screenOns,
+            firstUseMs = r.firstUseMs, lastUseMs = r.lastUseMs
         )
     }
 

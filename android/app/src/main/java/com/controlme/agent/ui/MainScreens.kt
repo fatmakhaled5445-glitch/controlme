@@ -147,6 +147,7 @@ fun HomeScreen(
     onStopSharing: () -> Unit,
     onContinueSetup: () -> Unit,
     onOpenUsage: () -> Unit,
+    onFixUsage: () -> Unit = onOpenUsage,
     onOpenLog: () -> Unit,
     onOpenTools: () -> Unit,
     onOpenFitness: () -> Unit = onOpenTools,
@@ -162,6 +163,13 @@ fun HomeScreen(
                 Muted(ui.controller?.let { "مربوط بـ $it" } ?: "مربوط بلوحة التحكم", size = 13)
             }
             if (ui.connected) Pill("متصل", Tone.Ok) else Pill("مش متصل", Tone.Bad)
+        }
+
+        if (!ui.hasUsageAccess) {
+            AppCard {
+                Notice("حساب الاستخدام واقف. مفيش أرقام بتتسجل لحد ما تفعّل «بيانات الاستخدام».", Tone.Bad)
+                PrimaryButton("فعّلها دلوقتي", onClick = onFixUsage)
+            }
         }
 
         // The full console inside the app: link devices, see each device's
@@ -214,7 +222,7 @@ fun HomeScreen(
                     if (ui.connected) Tone.Ok else Tone.Bad)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(if (ui.connected) "كل حاجة شغالة" else "مش واصل للخادم", style = MaterialTheme.typography.titleMedium)
+                    Text(if (ui.connected && !ui.hasUsageAccess) "متصل، بس مش بيحسب الاستخدام" else if (ui.connected) "كل حاجة شغالة" else "مش واصل للخادم", style = MaterialTheme.typography.titleMedium)
                     Muted(
                         if (ui.connected) "الأوامر والقواعد بتوصل للجهاز تلقائيًا."
                         else "اتأكد إن النت شغال. هنحاول تاني لوحدنا كل شوية.",

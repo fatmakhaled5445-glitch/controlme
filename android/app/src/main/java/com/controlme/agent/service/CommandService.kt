@@ -33,7 +33,12 @@ import java.time.Instant
 class CommandService : Service() {
 
     companion object {
-        const val POLL_INTERVAL_MS = 15_000L
+        const val POLL_INTERVAL_MS = 20_000L
+        /** Rules and the "online" stamp change rarely; asking for them on
+         *  every poll tripled the number of server calls. The dashboard
+         *  shows a device as online for 2 minutes after its last stamp. */
+        const val SLOW_INTERVAL_MS = 75_000L
+        private const val USAGE_ALERT_ID = 2
         fun start(context: Context) {
             val intent = Intent(context, CommandService::class.java)
             context.startForegroundService(intent)
@@ -46,6 +51,9 @@ class CommandService : Service() {
 
     private val scope = CoroutineScope(Dispatchers.IO + Job())
     @Volatile private var shownSharing = false
+    @Volatile private var shownUsageOff = false
+    private var lastRulesAt = 0L
+    private var lastHeartbeatAt = 0L
     private var loopJob: Job? = null
     private var frameJob: Job? = null
     private var watchJob: Job? = null
@@ -72,7 +80,10 @@ class CommandService : Service() {
         if (loopJob?.isActive != true) {
             loopJob = scope.launch {
                 while (isActive) {
-                    pollOnce()
+                    // One bad cycle (no network, bad reply) must never end
+                    // the loop: an exception here used to crash the app.
+                    runCatching { pollOnce() }
+                    runCatching { showUsageState() }
                     // While the screen is shared, poll fast so REMOTE_INPUT
                     // taps land in ~1s instead of waiting out the 15s cycle.
                     delay(if (prefs.getBoolean("screen_sharing", false)) 1_000 else POLL_INTERVAL_MS)
@@ -130,15 +141,19 @@ class CommandService : Service() {
         // persists them so enforcement survives offline periods).
         // A failed fetch (null) keeps the last synced rules; a
         // successful empty fetch replaces them.
-        runCatching { client.fetchRulesAndLimits() }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastRulesAt == 0L || now - lastRulesAt >= SLOW_INTERVAL_MS) runCatching { client.fetchRulesAndLimits() }
             .getOrNull()?.let { (rules, limits) ->
+                lastRulesAt = now
                 runCatching { executor.syncBackendRules(rules) }
                 runCatching { executor.syncUsageLimits(limits) }
             }
         // 2. Actionable commands, oldest first.
         val commands = runCatching { client.fetchActionableCommands() }
             .getOrElse { emptyList() }
-        for (cmd in commands) execute(cmd)
+        for (cmd in commands) runCatching { execute(cmd) }
+        // A command may have changed the rules: read them again next cycle.
+        if (commands.isNotEmpty()) lastRulesAt = 0L
         // 3. FCM token upload (best-effort): command-engine can only
         // wake this device once devices.fcm_token holds the token
         // FcmService stored. Marked uploaded only when the PATCH
@@ -176,58 +191,41 @@ class CommandService : Service() {
             captureAndUploadFrame()
             prefs.edit().putBoolean("screenshot_once", false).apply()
         }
-        // 5b. Usage upload (every 5 min, only with Usage Access). The
-        // "uploaded at" time is stored only after the engine confirmed,
-        // so the in-app screen never claims a send that did not land.
-        val sinceUsage = System.currentTimeMillis() - prefs.getLong("usage_upload_attempt_at", 0L)
-        if (sinceUsage > 5 * 60_000L && UsageTracker.hasAccess(this)) {
-            prefs.edit().putLong("usage_upload_attempt_at", System.currentTimeMillis()).apply()
-            val apps = UsageTracker.todayApps(this, forceFresh = true)
-            val snap = UsageTracker.snapshot(this)
-            val blocked = UsageTracker.blockedToday(this)
-            val landed = runCatching { client.uploadUsage(UsageTracker.todayString(), apps, snap, blocked) }
-                .getOrDefault(false)
-            if (landed) {
-                prefs.edit().putLong("usage_uploaded_at", System.currentTimeMillis()).apply()
-                // Upload each app's real icon once per install (cosmetic; the
-                // dashboard/Windows analytics show it instead of a letter).
-                runCatching {
-                    val sent = prefs.getStringSet("icons_uploaded", emptySet())!!.toMutableSet()
-                    val todo = apps.map { it.pkg }.distinct().filter { it !in sent }.take(40)
-                    if (todo.isNotEmpty()) {
-                        val payload = todo.mapNotNull { pkg -> AppIcons.pngFor(this, pkg)?.let { pkg to it } }
-                        if (payload.isNotEmpty() && client.uploadIcons(payload)) {
-                            payload.forEach { sent.add(it.first) }
-                            prefs.edit().putStringSet("icons_uploaded", sent).apply()
-                        }
-                    }
-                }
-            }
-            // Finish the previous days: today's last upload happens
-            // minutes before midnight (or not at all when the phone was
-            // off), so send each of the last 2 days once more after it
-            // ended, with its final numbers. The server accepts up to
-            // 3 days back.
-            val finished = prefs.getStringSet("usage_final_days", emptySet())!!.toMutableSet()
-            var changed = false
-            for (daysAgo in 1..2) {
-                val day = UsageTracker.dayString(daysAgo)
-                if (day in finished) continue
-                val past = UsageTracker.snapshotFor(this, daysAgo)
-                val ok = runCatching {
-                    client.uploadUsage(day, UsageTracker.appsOf(this, past), past, UsageTracker.blockedOn(this, day))
-                }.getOrDefault(false)
-                if (ok) { finished.add(day); changed = true }
-            }
-            if (changed) {
-                // remember only the last week of finished days
-                val keep = (0..7).map { UsageTracker.dayString(it) }.toSet()
-                prefs.edit().putStringSet("usage_final_days", finished.filter { it in keep }.toSet()).apply()
-            }
-        }
+        // 5b. Usage upload (every 5 min, only with Usage Access).
+        runCatching { UsageUploader.run(this, client) }
         // 6. Heartbeat last, so last_seen_at reflects a completed cycle.
+        if (lastHeartbeatAt != 0L && now - lastHeartbeatAt < SLOW_INTERVAL_MS) return
         val ok = runCatching { client.heartbeat() }.getOrDefault(false)
+        if (ok) lastHeartbeatAt = now
         if (ok) prefs.edit().putLong("last_server_ok_at", System.currentTimeMillis()).apply()
+    }
+
+    /**
+     * Say it out loud when screen time is not being counted. The phone
+     * used to stay "connected" and simply never send a number, which
+     * looked like zero use.
+     */
+    private fun showUsageState() {
+        val off = client.isConfigured && !UsageTracker.hasAccess(this)
+        if (off == shownUsageOff) return
+        shownUsageOff = off
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        if (off) nm.notify(USAGE_ALERT_ID, usageOffNotification()) else nm.cancel(USAGE_ALERT_ID)
+    }
+
+    private fun usageOffNotification(): Notification {
+        val pi = PendingIntent.getActivity(
+            this, 1, Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_FIX_USAGE, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        return NotificationCompat.Builder(this, ControlMeApp.ALERTS_ID)
+            .setContentTitle("حساب الاستخدام واقف")
+            .setContentText("دوس هنا وفعّل «بيانات الاستخدام».")
+            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
     }
 
     private fun captureAndUploadFrame() {
@@ -261,9 +259,11 @@ class CommandService : Service() {
             return
         }
         if (expired) {
-            client.ackCommand(cmd.id, CommandAck(
-                CommandStatus.Expired.wire,
-                error = "Command expired before execution."))
+            runCatching {
+                client.ackCommand(cmd.id, CommandAck(
+                    CommandStatus.Expired.wire,
+                    error = "Command expired before execution."))
+            }
             return
         }
         if (cmd.status == CommandStatus.Pending.wire) {
@@ -277,7 +277,7 @@ class CommandService : Service() {
             }.getOrDefault(false)
             if (!delivered) return
         }
-        client.ackCommand(cmd.id, CommandAck(CommandStatus.Executing.wire))
+        runCatching { client.ackCommand(cmd.id, CommandAck(CommandStatus.Executing.wire)) }
         val result = runCatching { executor.execute(cmd) }
         val ack = result.fold(
             onSuccess = { CommandAck(CommandStatus.Success.wire, result = it) },

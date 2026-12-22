@@ -1,0 +1,110 @@
+package com.controlme.agent.service
+
+/**
+ * The screen-time arithmetic, with no Android types in it, so it can be
+ * unit-tested on any machine (tests/android/UsageMathTest.kt).
+ *
+ * An app is "in use" while at least one of its screens (activities) is
+ * resumed and the display is on and unlocked. Screens are tracked one by
+ * one: moving from screen A to screen B of the same app can report
+ * "B resumed" before "A paused", and counting per app alone then stopped
+ * the clock while the user was still inside the app.
+ */
+object UsageMath {
+
+    // android.app.usage.UsageEvents.Event values (stable public API).
+    const val RESUMED = 1
+    const val PAUSED = 2
+    const val SCREEN_ON = 15
+    const val SCREEN_OFF = 16
+    const val LOCKED = 17
+    const val UNLOCKED = 18
+    const val STOPPED = 23
+    const val SHUTDOWN = 26
+    const val STARTUP = 27
+
+    data class Ev(val time: Long, val type: Int, val pkg: String = "", val cls: String = "")
+
+    data class Result(
+        val seconds: Map<String, Long>,
+        val opens: Map<String, Int>,
+        val hourly: List<Int>,
+        val unlocks: Int,
+        val screenOns: Int,
+        val firstUseMs: Long,
+        val lastUseMs: Long
+    )
+
+    /** [events] in time order; they may start before [start] so an app
+     *  already open at midnight counts from midnight. */
+    fun compute(events: Sequence<Ev>, start: Long, end: Long, excluded: (String) -> Boolean): Result {
+        val screens = HashMap<String, MutableSet<String>>() // pkg -> resumed screens
+        val openAt = HashMap<String, Long>()
+        val lastCloseAt = HashMap<String, Long>()
+        val totals = HashMap<String, Long>()
+        val opens = HashMap<String, Int>()
+        val hourlyMs = LongArray(24)
+        var unlocks = 0
+        var screenOns = 0
+        var first = 0L
+        var last = 0L
+        var prevTime = 0L
+
+        fun addHours(from: Long, to: Long) {
+            for (h in 0 until 24) {
+                val hs = start + h * 3_600_000L
+                val overlap = minOf(to, hs + 3_600_000L) - maxOf(from, hs)
+                if (overlap > 0) hourlyMs[h] += overlap
+            }
+        }
+        fun close(pkg: String, at: Long) {
+            screens.remove(pkg)
+            val from = maxOf(openAt.remove(pkg) ?: return, start)
+            val to = minOf(at, end)
+            lastCloseAt[pkg] = to
+            if (to <= from || excluded(pkg)) return
+            totals[pkg] = (totals[pkg] ?: 0L) + (to - from)
+            addHours(from, to)
+            if (to > last) last = to
+            if (first == 0L || from < first) first = from
+        }
+        fun closeAll(at: Long) = openAt.keys.toList().forEach { close(it, at) }
+
+        for (ev in events) {
+            val inDay = ev.time >= start
+            when (ev.type) {
+                SCREEN_ON -> if (inDay) screenOns++
+                UNLOCKED -> if (inDay) unlocks++
+                SCREEN_OFF, LOCKED, SHUTDOWN -> closeAll(ev.time)
+                // The phone went off without a goodbye (empty battery):
+                // whatever was open ended at the last sign of life, not now.
+                STARTUP -> closeAll(prevTime)
+                RESUMED -> if (ev.pkg.isNotEmpty()) {
+                    screens.getOrPut(ev.pkg) { mutableSetOf() }.add(ev.cls)
+                    if (!openAt.containsKey(ev.pkg)) {
+                        openAt[ev.pkg] = ev.time
+                        if (inDay && !excluded(ev.pkg)) {
+                            // Leaving for under 2 s is the same opening.
+                            val away = lastCloseAt[ev.pkg]?.let { ev.time - it }
+                            if (away == null || away > 2_000L) opens[ev.pkg] = (opens[ev.pkg] ?: 0) + 1
+                        }
+                    }
+                }
+                PAUSED, STOPPED -> {
+                    val open = screens[ev.pkg]
+                    if (open != null && open.remove(ev.cls) && open.isEmpty()) close(ev.pkg, ev.time)
+                }
+            }
+            prevTime = ev.time
+        }
+        closeAll(end)
+
+        return Result(
+            seconds = totals.mapValues { it.value / 1000L },
+            opens = opens,
+            hourly = hourlyMs.map { (it / 1000L).toInt().coerceIn(0, 3600) },
+            unlocks = unlocks, screenOns = screenOns,
+            firstUseMs = first, lastUseMs = last
+        )
+    }
+}

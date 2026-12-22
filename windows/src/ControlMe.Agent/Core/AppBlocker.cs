@@ -140,6 +140,20 @@ public sealed class AppBlocker : IDisposable
         _log.Info($"Rule added: allow {executable}");
     }
 
+    /// <summary>Unlinking: forget every rule and lock, so nothing stays
+    /// blocked with nobody left who could lift it.</summary>
+    public void ClearAll()
+    {
+        lock (_lock)
+        {
+            _rules = new();
+            _commandLocks.Clear();
+            SaveRules();
+            SaveCommandLocks();
+        }
+        _log.Info("All app rules and locks cleared.");
+    }
+
     public void SyncRules(IEnumerable<AppRule> rules)
     {
         lock (_lock)
