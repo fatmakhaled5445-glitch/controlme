@@ -17,7 +17,7 @@ const DEFAULTS = {
   app_rules: () => ({ created_at: new Date().toISOString(), schedule: null, mode: null }),
 };
 const UNIQUE = { pairing_codes: (r, rows) => ["waiting", "claimed"].includes(r.status) && rows.some((x) => x.code_hash === r.code_hash && ["waiting", "claimed"].includes(x.status)) };
-const PK = { usage_daily: ["device_id", "day", "app_key"], usage_day_stats: ["device_id", "day"], screen_frames: ["device_id"] };
+const PK = { usage_daily: ["device_id", "day", "app_key"], usage_day_stats: ["device_id", "day"], screen_frames: ["device_id"], device_apps: ["device_id"] };
 
 class Q {
   constructor(table) { this.t = table; this.f = []; this.op = "select"; this.cols = "*"; this.mode = "many"; this.ord = null; this.lim = null; this.opts = {}; this.ret = false; }

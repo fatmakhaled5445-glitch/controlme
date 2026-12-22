@@ -18,7 +18,8 @@ if command -v psql >/dev/null && psql -lqt >/dev/null 2>&1; then
     p(){ psql -q -v ON_ERROR_STOP=1 -d $db -f "$1" >/dev/null 2>&1 || { psql -v ON_ERROR_STOP=1 -d $db -f "$1"; exit 1; }; }
     p tests/db/auth_stub.sql
     for i in 1 2; do p backend/supabase/schema.sql; for f in backend/supabase/migrations/*.sql; do p "$f"; done; done
-    psql -q -v ON_ERROR_STOP=1 -d $db -f tests/db/rls_test.sql 2>&1 | grep -q "RLS OK"'
+    psql -q -v ON_ERROR_STOP=1 -d $db -f tests/db/rls_test.sql 2>&1 | grep -q "RLS OK"
+    psql -q -v ON_ERROR_STOP=1 -d $db -f tests/db/lock_test.sql 2>&1 | grep -q "LOCK OK"'
 else skipped "Database tests" "no reachable PostgreSQL (psql)"; fi
 
 if node -e "require('playwright')" 2>/dev/null; then

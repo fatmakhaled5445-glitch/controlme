@@ -131,13 +131,13 @@ test("backward transition refused; forward jump allowed; late progress ack expir
   assert.equal((await call("POST", `/commands/${c3}/ack`, { auth: token, body: { status: "delivered" } })).body.command.status, "expired");
 });
 
-test("every command type the dashboard sends is accepted (incl. TAKE_SCREENSHOT)", async () => {
+test("every command type the dashboard sends is accepted", async () => {
   const owner = user("u1", "o@x");
   const { deviceId } = await pair(owner);
   const app = { package_name: "com.example" };
   const sends = [
-    ["PING", {}], ["LOCK_DEVICE", {}], ["PRESS_HOME", {}], ["PRESS_BACK", {}], ["TAKE_SCREENSHOT", {}],
-    ["GET_INSTALLED_APPS", {}], ["GET_USAGE", {}], ["STOP_SCREEN_SHARE", {}],
+    ["PING", {}], ["LOCK_DEVICE", {}], ["PRESS_HOME", {}], ["PRESS_BACK", {}],
+    ["GET_INSTALLED_APPS", {}], ["GET_USAGE", {}],
     ["LOCK_APP", app], ["UNLOCK_APP", app], ["BLOCK_APP", app], ["ALLOW_APP", app],
     ["TEMP_LOCK", { ...app, duration_seconds: 600 }],
   ];
@@ -173,7 +173,6 @@ test("isolation: another account and device tokens cannot command a device", asy
   const id = (await call("POST", "/commands", { auth: owner, body: { device_id: deviceId, type: "PING" } })).body.command.id;
   assert.equal((await call("POST", `/commands/${id}/ack`, { auth: other, body: { status: "success" } })).status, 403);
   assert.equal((await call("POST", `/commands/${id}/cancel`, { auth: other })).status, 403);
-  assert.equal((await call("GET", `/device/screen-frame?device_id=${deviceId}`, { auth: other })).status, 403);
   // a second device's token cannot touch the first device's commands
   const second = await pair(owner, "windows", "Laptop");
   assert.equal((await call("POST", `/commands/${id}/ack`, { auth: second.token, body: { status: "success" } })).status, 403);
@@ -226,48 +225,104 @@ test("usage upload: validation, clamping, limits ride along with rules", async (
   assert.equal((await call("POST", "/device/usage", { auth: owner, body: { day: today, items: [] } })).status, 403);
 });
 
-test("screen share needs on-device consent; revoking deletes frames", async () => {
+test("screen sharing and remote control are gone, and old apps are answered calmly", async () => {
   const owner = user("u1", "o@x");
   const { deviceId, token } = await pair(owner);
-  assert.equal((await call("POST", "/commands", { auth: owner, body: { device_id: deviceId, type: "START_SCREEN_SHARE" } })).status, 409);
-  assert.equal((await call("POST", "/device/screen-frame", { auth: token, body: { jpeg_base64: "x".repeat(200) } })).status, 409);
-  // the owner cannot grant consent on the device's behalf
-  assert.equal((await call("POST", "/device/screen-consent", { auth: owner, body: { granted: true } })).status, 403);
-  assert.equal((await call("POST", "/device/screen-consent", { auth: token, body: { granted: true } })).status, 200);
-  assert.equal((await call("POST", "/commands", { auth: owner, body: { device_id: deviceId, type: "START_SCREEN_SHARE" } })).status, 201);
-  assert.equal((await call("POST", "/device/screen-frame", { auth: token, body: { jpeg_base64: "x".repeat(200) } })).status, 200);
-  const f = await call("GET", `/device/screen-frame?device_id=${deviceId}`, { auth: owner });
-  assert.equal(f.body.sharing, true);
-  assert.ok(f.body.jpeg_base64);
-  await call("POST", "/device/screen-consent", { auth: token, body: { granted: false } });
-  const g = await call("GET", `/device/screen-frame?device_id=${deviceId}`, { auth: owner });
-  assert.equal(g.body.sharing, false);
-  assert.equal(g.body.jpeg_base64, null);
+  for (const type of ["START_SCREEN_SHARE", "TAKE_SCREENSHOT", "REMOTE_INPUT"]) {
+    assert.equal((await call("POST", "/commands", { auth: owner, body: { device_id: deviceId, type, payload: { kind: "click" } } })).status, 400);
+  }
+  assert.equal((await call("POST", "/device/screen-frame", { auth: token, body: { jpeg_base64: "x".repeat(200) } })).status, 410);
+  const r = await call("POST", "/device/screen-consent", { auth: token, body: { granted: true } });
+  assert.equal(r.status, 200);
+  assert.equal((db.tables.screen_sessions ?? []).filter((x) => x.status === "active").length, 0);
 });
 
-test("remote input: needs a consented session with remote_input; owner can't self-grant", async () => {
+test("lock partner: the owner cannot open apps or revoke the device until it ends", async () => {
+  const owner = user("u1", "o@x");
+  const { deviceId } = await pair(owner);
+  const cmd = (type) => call("POST", "/commands", { auth: owner, body: { device_id: deviceId, type, payload: { package_name: "com.x" } } });
+  assert.equal((await cmd("ALLOW_APP")).status, 201);
+  db.tables.lock_partners = [{ owner_id: "u1", partner_id: "u2", name: "أحمد", ends_at: null }];
+  assert.equal((await cmd("ALLOW_APP")).status, 423);
+  assert.equal((await cmd("UNLOCK_APP")).status, 423);
+  const tokenId = db.tables.device_tokens[0].id;
+  assert.equal((await call("POST", `/device/tokens/${tokenId}/revoke`, { auth: owner })).status, 423);
+  db.tables.lock_partners[0].ends_at = new Date(Date.now() + 3600e3).toISOString(); // cancelled, still inside 24 h
+  assert.equal((await cmd("ALLOW_APP")).status, 423);
+  db.tables.lock_partners[0].ends_at = new Date(Date.now() - 1000).toISOString();
+  assert.equal((await cmd("ALLOW_APP")).status, 201);
+});
+
+test("the partner is never allowed to send commands", async () => {
+  const owner = user("u1", "o@x"); const partner = user("u2", "p@x");
+  const { deviceId } = await pair(owner);
+  db.tables.lock_partners = [{ owner_id: "u1", partner_id: "u2", name: "", ends_at: null }];
+  assert.equal((await call("POST", "/commands", { auth: partner, body: { device_id: deviceId, type: "LOCK_DEVICE" } })).status, 403);
+});
+
+test("rules sync: alarms for this platform, partner name, and a finished timed lock is dropped", async () => {
   const owner = user("u1", "o@x");
   const { deviceId, token } = await pair(owner);
-  const click = { device_id: deviceId, type: "REMOTE_INPUT", payload: { kind: "click", x: 0.5, y: 0.5 } };
-  // no session at all -> refused
-  assert.equal((await call("POST", "/commands", { auth: owner, body: click })).status, 409);
-  // screen-share consent WITHOUT remote input -> input still refused
-  assert.equal((await call("POST", "/device/screen-consent", { auth: token, body: { granted: true } })).status, 200);
-  assert.equal((await call("POST", "/commands", { auth: owner, body: click })).status, 409);
-  // the owner cannot raise remote-input consent on the device's behalf
-  assert.equal((await call("POST", "/device/screen-consent", { auth: owner, body: { granted: true, remote_input: true } })).status, 403);
-  // the device grants remote input -> now input is accepted
-  assert.equal((await call("POST", "/device/screen-consent", { auth: token, body: { granted: true, remote_input: true } })).status, 200);
-  // bad action shape is rejected
-  assert.equal((await call("POST", "/commands", { auth: owner, body: { device_id: deviceId, type: "REMOTE_INPUT", payload: { kind: "nonsense" } } })).status, 400);
-  // a valid click is queued
-  assert.equal((await call("POST", "/commands", { auth: owner, body: click })).status, 201);
-  // the owner sees remote_input is on
-  const f = await call("GET", `/device/screen-frame?device_id=${deviceId}`, { auth: owner });
-  assert.equal(f.body.remote_input, true);
-  // revoking all consent cuts input off again
-  await call("POST", "/device/screen-consent", { auth: token, body: { granted: false } });
-  assert.equal((await call("POST", "/commands", { auth: owner, body: click })).status, 409);
+  db.tables.alarms = [
+    { id: "a1", owner_id: "u1", hour: 7, minute: 0, on_phone: true, on_pc: false },
+    { id: "a2", owner_id: "u1", hour: 8, minute: 0, on_phone: false, on_pc: true },
+    { id: "a3", owner_id: "u9", hour: 9, minute: 0, on_phone: true, on_pc: true }];
+  db.tables.lock_partners = [{ owner_id: "u1", partner_id: "u2", name: "أحمد", ends_at: null }];
+  const at = (ms) => new Date(Date.now() + ms).toISOString();
+  db.tables.app_rules = [
+    { id: "r1", device_id: deviceId, package_name: "a", action: "block", schedule: { until: at(-1000) }, created_at: at(0) },
+    { id: "r2", device_id: deviceId, package_name: "b", action: "block", schedule: { until: at(60000) }, created_at: at(1) },
+    { id: "r3", device_id: deviceId, package_name: "c", action: "block", schedule: { start: "22:00", end: "07:00" }, created_at: at(2) }];
+  const r = await call("GET", "/device/rules", { auth: token });
+  assert.deepEqual(r.body.rules.map((x) => x.id), ["r2", "r3"]);
+  assert.deepEqual(r.body.alarms.map((x) => x.id), ["a1"]);
+  assert.equal(r.body.partner.name, "أحمد");
+});
+
+test("a plain block or allow leaves timed rules alone", async () => {
+  const owner = user("u1", "o@x");
+  const { deviceId } = await pair(owner);
+  db.tables.app_rules = [{ id: "night", device_id: deviceId, package_name: "com.x", action: "block", schedule: { start: "22:00", end: "07:00" }, created_at: "2026" }];
+  for (const type of ["BLOCK_APP", "ALLOW_APP"]) {
+    assert.equal((await call("POST", "/commands", { auth: owner, body: { device_id: deviceId, type, payload: { package_name: "com.x" } } })).status, 201);
+    assert.equal(db.tables.app_rules.find((r) => r.id === "night").schedule.start, "22:00");
+  }
+  assert.equal(db.tables.app_rules.length, 1);
+});
+
+test("installed apps list is stored once per device, cleaned", async () => {
+  const owner = user("u1", "o@x");
+  const { deviceId, token } = await pair(owner);
+  const r = await call("POST", "/device/apps", { auth: token, body: { apps: [{ key: "com.a", label: "A" }, { key: "com.a", label: "A2" }, { key: "" }, { key: "com.b" }] } });
+  assert.equal(r.body.stored, 2);
+  assert.deepEqual(db.tables.device_apps[0].apps, [{ key: "com.a", label: "A" }, { key: "com.b", label: "com.b" }]);
+  assert.equal(db.tables.device_apps[0].device_id, deviceId);
+  assert.equal((await call("POST", "/device/apps", { auth: owner, body: { apps: [] } })).status, 403);
+});
+
+test("linking the same machine again keeps its row and retires the old token", async () => {
+  const owner = user("u1", "o@x");
+  const link = async (hw) => {
+    const s = await call("POST", "/pair/start", { body: { platform: "windows", device_info: { model: "PC", hw } } });
+    const hdr = { "x-pair-secret": s.body.pair_secret };
+    await call("POST", "/pair/claim", { auth: owner, body: { code: s.body.code, device_name: "اللابتوب" } });
+    await call("POST", "/pair/approve", { headers: hdr, body: { pairing_id: s.body.pairing_id } });
+    return (await call("GET", `/pair/status?pairing_id=${s.body.pairing_id}`, { headers: hdr })).body;
+  };
+  const a = await link("h1"); const b = await link("h1"); const c = await link("h2");
+  assert.equal(a.device_id, b.device_id);
+  assert.notEqual(a.device_id, c.device_id);
+  assert.equal(db.tables.devices.length, 2);
+  assert.equal((await call("GET", "/device/rules", { auth: a.token })).status, 401);
+  assert.equal((await call("GET", "/device/rules", { auth: b.token })).status, 200);
+  // another account linking the same machine gets its own row
+  const other = user("u3", "z@x");
+  const s = await call("POST", "/pair/start", { body: { platform: "windows", device_info: { model: "PC", hw: "h1" } } });
+  const hdr = { "x-pair-secret": s.body.pair_secret };
+  await call("POST", "/pair/claim", { auth: other, body: { code: s.body.code, device_name: "x" } });
+  await call("POST", "/pair/approve", { headers: hdr, body: { pairing_id: s.body.pairing_id } });
+  const d = (await call("GET", `/pair/status?pairing_id=${s.body.pairing_id}`, { headers: hdr })).body;
+  assert.notEqual(d.device_id, a.device_id);
 });
 
 test("token revoke cuts the device off immediately", async () => {

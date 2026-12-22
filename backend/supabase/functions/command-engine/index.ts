@@ -96,10 +96,6 @@ const COMMAND_TYPES = new Set([
   "PRESS_BACK",
   "GET_INSTALLED_APPS",
   "GET_USAGE",
-  "START_SCREEN_SHARE",
-  "STOP_SCREEN_SHARE",
-  "TAKE_SCREENSHOT",
-  "REMOTE_INPUT",
   "PING",
 ]);
 
@@ -120,17 +116,6 @@ const REQUIRED_PAYLOAD: Record<string, string[]> = {
   UNLOCK_DEVICE: [],
   PRESS_HOME: [],
   PRESS_BACK: [],
-  START_SCREEN_SHARE: [],
-  STOP_SCREEN_SHARE: [],
-  TAKE_SCREENSHOT: [],
-  // REMOTE_INPUT: one input action during a consented remote-input session.
-  //   kind: "click" | "key" | "text" | "scroll"
-  //   click/scroll carry x,y as 0..1 fractions of the shared frame (so the
-  //     agent maps them to its own resolution). button: 0=left 1=right 2=middle.
-  //     scroll adds dy (+down / -up).
-  //   key:  code (platform virtual-key) and optional mods [ctrl,alt,shift,meta]
-  //   text: text (a short string to type)
-  REMOTE_INPUT: ["kind"],
   PING: [],
 };
 
@@ -414,12 +399,14 @@ async function applyRuleCommand(
   const column = platform === "windows" ? "app_id" : "package_name";
   const { data: rows, error: selErr } = await client
     .from("app_rules")
-    .select("id, action")
+    .select("id, action, schedule")
     .eq("device_id", deviceId)
     .eq(column, appId)
     .order("created_at", { ascending: true });
   if (selErr) return { error: `Failed to read app rules: ${selErr.message}` };
-  const existing = rows ?? [];
+  // Timed rules (every night, study hours…) belong to someone's schedule:
+  // a plain block/allow must not erase them.
+  const existing = (rows ?? []).filter((r) => r.schedule == null);
 
   if (type === "ALLOW_APP") {
     const blocking = existing.filter((r) => r.action === "block" || r.action === "lock");
@@ -534,70 +521,13 @@ async function createCommand(
     .single();
   if (deviceErr || !device) return json(404, { error: "Device not found" });
 
-  // 2. Caller must be the owner, or an approved controller link that
-  //    explicitly grants this command type.
-  let permitted = device.owner_id === userId;
-  if (!permitted) {
-    const { data: link } = await client
-      .from("device_links")
-      .select("permissions")
-      .eq("device_id", deviceId)
-      .eq("user_id", userId)
-      .eq("status", "approved")
-      .single();
-    const permissions = (link?.permissions ?? []) as string[];
-    permitted = permissions.includes(type);
-  }
-  if (!permitted) {
+  // 2. Only the owner. While another person holds the lock, the owner may
+  //    not send anything that opens an app.
+  if (device.owner_id !== userId) {
     return json(403, { error: "Not permitted to issue this command for this device" });
   }
-
-  // 3. Screen-share commands additionally require an approved session
-  //    record; the agent only starts sharing after on-device consent.
-  //    (The session itself is created/consented via the screen_sessions
-  //    table; here we just refuse to queue a start without one.)
-  if (type === "START_SCREEN_SHARE") {
-    const { data: session } = await client
-      .from("screen_sessions")
-      .select("id")
-      .eq("device_id", deviceId)
-      .eq("status", "active")
-      .not("consent_granted_at", "is", null)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .single();
-    if (!session) {
-      return json(409, {
-        error: "No active consented screen-share session for this device",
-      });
-    }
-  }
-
-  // 3b. REMOTE_INPUT additionally requires that the active, consented
-  //     session has remote_input granted on the device itself. The agent
-  //     is the final gate (it refuses injection unless its own toggle is
-  //     on), but we refuse to even queue input without a consented
-  //     input-enabled session, and we validate the action shape.
-  if (type === "REMOTE_INPUT") {
-    const kind = String(payload.kind || "");
-    if (!["click", "key", "text", "scroll"].includes(kind)) {
-      return json(400, { error: `Invalid REMOTE_INPUT kind: ${kind}` });
-    }
-    const { data: session } = await client
-      .from("screen_sessions")
-      .select("id, remote_input")
-      .eq("device_id", deviceId)
-      .eq("status", "active")
-      .eq("remote_input", true)
-      .not("consent_granted_at", "is", null)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .single();
-    if (!session) {
-      return json(409, {
-        error: "No active consented session with remote input for this device",
-      });
-    }
+  if ((type === "UNLOCK_APP" || type === "ALLOW_APP") && await lockHeld(client, userId)) {
+    return json(423, { error: "Locked by your partner", reason: "locked" });
   }
 
   // 4. BLOCK_APP / ALLOW_APP are persistent policy, not just device
@@ -685,17 +615,8 @@ async function listCommands(
   if (!device) return json(404, { error: "Device not found" });
 
   if ("userId" in auth) {
-    // User JWT (owner or approved link holder).
-    let permitted = device.owner_id === auth.userId;
-    if (!permitted) {
-      const { count } = await client
-        .from("device_links")
-        .select("id", { count: "exact", head: true })
-        .eq("device_id", deviceId)
-        .eq("user_id", auth.userId)
-        .eq("status", "approved");
-      permitted = (count ?? 0) > 0;
-    }
+    // User JWT: the owner.
+    const permitted = device.owner_id === auth.userId;
     if (!permitted) return json(403, { error: "Not permitted for this device" });
   }
 
@@ -902,6 +823,13 @@ async function ackCommand(
 // Device routes (device token only) + token management (owner only)
 // ---------------------------------------------------------------------------
 
+/** Is another person holding the lock for this owner right now? */
+async function lockHeld(client: SupabaseClient, ownerId: string): Promise<boolean> {
+  const { data } = await client
+    .from("lock_partners").select("ends_at").eq("owner_id", ownerId).maybeSingle();
+  return !!data && (!data.ends_at || new Date(data.ends_at as string).getTime() > Date.now());
+}
+
 async function deviceHeartbeat(
   req: Request,
   client: SupabaseClient,
@@ -928,25 +856,79 @@ async function deviceHeartbeat(
   return json(200, { ok: true });
 }
 
+/** A rule "for an hour" carries schedule.until; drop it once passed, so
+ *  even older apps that do not know the field open the app on time. */
+function isRuleOver(schedule: unknown, nowMs: number): boolean {
+  const until = (schedule as { until?: unknown } | null)?.until;
+  if (typeof until !== "string") return false;
+  const t = Date.parse(until);
+  return Number.isFinite(t) && t <= nowMs;
+}
+
 async function deviceRules(
   client: SupabaseClient,
   device: DeviceAuth,
 ): Promise<Response> {
+  const { data: dev } = await client
+    .from("devices").select("owner_id, platform").eq("id", device.deviceId).maybeSingle();
+  if (!dev) return json(404, { error: "Device not found" });
+  // A cancelled partner's 24 hours may have run out: open what they locked.
+  try { await client.rpc("settle_lock_partner", { p_owner: dev.owner_id }); } catch { /* next time */ }
   const { data, error } = await client
     .from("app_rules")
     .select("*")
     .eq("device_id", device.deviceId)
     .order("created_at", { ascending: true });
   if (error) return json(500, { error: error.message });
-  // Daily limits ride along (older agents ignore the extra key). A
-  // missing table (migration not run yet) must not break rule sync.
-  let limits: unknown[] = [];
+  const rules = (data ?? []).filter((r) => !isRuleOver(r.schedule, Date.now()));
+  // Extras older agents ignore. A failed read leaves the key out, and the
+  // agent then keeps what it had instead of clearing it.
+  const out: Record<string, unknown> = { rules };
   const lim = await client
     .from("usage_limits")
     .select("app_key, app_label, daily_minutes")
     .eq("device_id", device.deviceId);
-  if (!lim.error && lim.data) limits = lim.data;
-  return json(200, { rules: data ?? [], limits });
+  if (!lim.error) out.limits = lim.data ?? [];
+  const al = await client
+    .from("alarms").select("*").eq("owner_id", dev.owner_id)
+    .eq(dev.platform === "windows" ? "on_pc" : "on_phone", true);
+  if (!al.error) out.alarms = al.data ?? [];
+  const lp = await client
+    .from("lock_partners").select("name, ends_at").eq("owner_id", dev.owner_id).maybeSingle();
+  if (!lp.error) out.partner = lp.data ?? null;
+  return json(200, out);
+}
+
+// ---------------------------------------------------------------------------
+// Route: POST /device/apps — installed programs (names only), so the person
+// who locks can pick from a list. Body: { apps: [{ key, label }] }
+// ---------------------------------------------------------------------------
+
+async function deviceApps(
+  req: Request,
+  client: SupabaseClient,
+  device: DeviceAuth,
+): Promise<Response> {
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json(400, { error: "Invalid JSON body" });
+  }
+  const seen = new Set<string>();
+  const apps: { key: string; label: string }[] = [];
+  for (const a of (Array.isArray(body.apps) ? body.apps : []).slice(0, 500) as Record<string, unknown>[]) {
+    const key = typeof a?.key === "string" ? a.key.trim().slice(0, 200) : "";
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    apps.push({ key, label: typeof a.label === "string" && a.label.trim() ? a.label.trim().slice(0, 120) : key });
+  }
+  const { error } = await client.from("device_apps").upsert(
+    { device_id: device.deviceId, apps, updated_at: new Date().toISOString() },
+    { onConflict: "device_id" },
+  );
+  if (error) return json(500, { error: "Apps upload failed", detail: error.message });
+  return json(200, { ok: true, stored: apps.length });
 }
 
 // ---------------------------------------------------------------------------
@@ -1069,143 +1051,13 @@ async function deviceFcmToken(
   return json(200, { ok: true });
 }
 
-// ---------------------------------------------------------------------
-// Screen sharing. Consent is recorded ONLY by the managed device
-// (its in-app switch calls /device/screen-consent with its device
-// token). Frames flow device -> engine -> owner dashboard while a
-// consented session is active; only the latest frame is kept.
-// ---------------------------------------------------------------------
-
-async function activeConsentedSession(client: SupabaseClient, deviceId: string) {
-  const { data } = await client
-    .from("screen_sessions")
-    .select("id, remote_input")
-    .eq("device_id", deviceId)
-    .eq("status", "active")
-    .not("consent_granted_at", "is", null)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  return data;
-}
-
-async function deviceScreenConsent(
-  req: Request,
-  client: SupabaseClient,
-  device: DeviceAuth,
-): Promise<Response> {
-  let body: Record<string, unknown>;
-  try {
-    body = await req.json();
-  } catch {
-    return json(400, { error: "Invalid JSON body" });
-  }
-  const granted = body.granted === true;
-  // Remote mouse/keyboard control is a SECOND, separate consent the device
-  // grants (default off). The owner can never set it — only the device's own
-  // token call carries it here. The agent is still the final gate.
-  const remoteInput = body.remote_input === true;
-  const now = new Date().toISOString();
-  if (granted) {
-    const existing = await activeConsentedSession(client, device.deviceId);
-    if (existing) {
-      // Let the device raise/lower remote-input consent within a live session.
-      await client
-        .from("screen_sessions")
-        .update({ remote_input: remoteInput })
-        .eq("id", existing.id);
-      return json(200, { ok: true, session_id: existing.id, remote_input: remoteInput });
-    }
-    const { data: dev } = await client
-      .from("devices").select("owner_id").eq("id", device.deviceId).single();
-    if (!dev) return json(404, { error: "Device not found" });
-    const { data, error } = await client
-      .from("screen_sessions")
-      .insert({
-        device_id: device.deviceId,
-        requested_by: dev.owner_id,
-        status: "active",
-        consent_required: true,
-        remote_input: remoteInput,
-        consent_granted_at: now,
-        started_at: now,
-      })
-      .select("id")
-      .single();
-    if (error || !data) return json(500, { error: "Consent record failed", detail: error?.message });
-    return json(200, { ok: true, session_id: data.id });
-  }
-  const { error } = await client
-    .from("screen_sessions")
-    .update({ status: "ended", ended_at: now })
-    .eq("device_id", device.deviceId)
-    .eq("status", "active");
-  if (error) return json(500, { error: "Consent revoke failed", detail: error.message });
-  await client.from("screen_frames").delete().eq("device_id", device.deviceId);
-  return json(200, { ok: true });
-}
-
-async function deviceScreenFrameUpload(
-  req: Request,
-  client: SupabaseClient,
-  device: DeviceAuth,
-): Promise<Response> {
-  const session = await activeConsentedSession(client, device.deviceId);
-  if (!session) return json(409, { error: "No active consented screen-share session for this device" });
-  let body: Record<string, unknown>;
-  try {
-    body = await req.json();
-  } catch {
-    return json(400, { error: "Invalid JSON body" });
-  }
-  const jpeg = body.jpeg_base64 as string | undefined;
-  if (!jpeg || jpeg.length < 100 || jpeg.length > 2_000_000) {
-    return json(400, { error: "jpeg_base64 missing or too large" });
-  }
-  const { error } = await client
-    .from("screen_frames")
-    .upsert({ device_id: device.deviceId, jpeg_base64: jpeg, updated_at: new Date().toISOString() });
-  if (error) return json(500, { error: "Frame store failed", detail: error.message });
-  return json(200, { ok: true });
-}
-
-async function deviceScreenFrameRead(
-  req: Request,
-  client: SupabaseClient,
-  userId: string,
-): Promise<Response> {
-  const url = new URL(req.url);
-  const deviceId = url.searchParams.get("device_id") ?? "";
-  const since = url.searchParams.get("since") ?? "";
-  if (!deviceId) return json(400, { error: "device_id is required" });
-  const { data: dev } = await client
-    .from("devices").select("id").eq("id", deviceId).eq("owner_id", userId).maybeSingle();
-  if (!dev) return json(403, { error: "Not your device" });
-  const session = await activeConsentedSession(client, deviceId);
-  // Cheap first pass: read only the timestamp. The dashboard polls every
-  // ~1.5s, so when the frame hasn't changed since the caller's last one we
-  // return `unchanged` and skip re-sending the whole base64 JPEG (which is
-  // the same bytes the caller already has). That is T3 from the audit: it
-  // cuts the steady-state bandwidth of an open screen view to near zero.
-  const { data: meta } = await client
-    .from("screen_frames").select("updated_at").eq("device_id", deviceId).maybeSingle();
-  const updatedAt = meta?.updated_at ?? null;
-  if (since && updatedAt && since === updatedAt) {
-    return json(200, {
-      sharing: !!session,
-      remote_input: !!session?.remote_input,
-      unchanged: true,
-      updated_at: updatedAt,
-    });
-  }
-  const { data } = await client
-    .from("screen_frames").select("jpeg_base64, updated_at").eq("device_id", deviceId).maybeSingle();
-  return json(200, {
-    sharing: !!session,
-    remote_input: !!session?.remote_input,
-    jpeg_base64: data?.jpeg_base64 ?? null,
-    updated_at: data?.updated_at ?? null,
-  });
+// Screen sharing was removed. Apps older than 3.0 still report their old
+// switch here; answer "ok" so they stop asking, and store nothing.
+async function screenConsentGone(client: SupabaseClient, device: DeviceAuth): Promise<Response> {
+  await client.from("screen_sessions")
+    .update({ status: "ended", ended_at: new Date().toISOString() })
+    .eq("device_id", device.deviceId).eq("status", "active");
+  return json(200, { ok: true, removed: true });
 }
 
 async function requireOwnedDevice(
@@ -1291,6 +1143,9 @@ async function revokeDeviceToken(
   if (!row) return json(404, { error: "Token not found" });
   if (!(await requireOwnedDevice(client, userId, row.device_id as string))) {
     return json(403, { error: "Only the device owner may revoke tokens" });
+  }
+  if (await lockHeld(client, userId)) {
+    return json(423, { error: "Locked by your partner", reason: "locked" });
   }
   if (!row.revoked_at) {
     const { error } = await client
@@ -1541,18 +1396,30 @@ async function pairStatus(req: Request, client: SupabaseClient): Promise<Respons
   if (!decideDeliverToken(row)) {
     return json(200, { status: "approved", delivered: true, device_id: row.device_id });
   }
-  const { data: device, error: devErr } = await client
-    .from("devices")
-    .insert({
+  // The same machine linked again keeps its row, so its history, rules and
+  // locks stay with it instead of a second copy appearing in the list.
+  const text = (v: unknown) => (typeof v === "string" && v ? v.slice(0, 200) : null);
+  const hw = text(row.device_info?.hw);
+  const model = text(row.device_info?.model);
+  const facts = { model, os_version: text(row.device_info?.os_version), ...(hw ? { hw } : {}) };
+  let known: { id: string } | null = null;
+  if (hw) {
+    const { data: same } = await client.from("devices").select("id, hw, model, created_at")
+      .eq("owner_id", row.claimed_by).eq("platform", row.platform)
+      .order("created_at", { ascending: false });
+    const list = same ?? [];
+    known = (list.find((d) => d.hw === hw) ??
+      list.find((d) => !d.hw && model && d.model === model) ?? null) as { id: string } | null;
+  }
+  const { data: device, error: devErr } = known
+    ? await client.from("devices").update(facts).eq("id", known.id).select("id").single()
+    : await client.from("devices").insert({
       owner_id: row.claimed_by,
       platform: row.platform,
       name: row.device_name ?? "جهاز جديد",
-      model: (row.device_info?.model as string | undefined) ?? null,
-      os_version: (row.device_info?.os_version as string | undefined) ?? null,
+      ...facts,
       status: "offline",
-    })
-    .select("id")
-    .single();
+    }).select("id").single();
   if (devErr || !device) return json(500, { error: "Failed to create device", detail: devErr?.message });
   const token = DEVICE_TOKEN_PREFIX + base64Url(crypto.getRandomValues(new Uint8Array(32)));
   const { data: tokRow, error: tokErr } = await client
@@ -1576,6 +1443,11 @@ async function pairStatus(req: Request, client: SupabaseClient): Promise<Respons
   if (!claimed || claimed.length === 0) {
     await client.from("device_tokens").update({ revoked_at: new Date().toISOString() }).eq("id", tokRow.id);
     return json(200, { status: "approved", delivered: true, device_id: row.device_id });
+  }
+  if (known) {
+    // The old copy of the app on this machine must not keep acting as it.
+    await client.from("device_tokens").update({ revoked_at: new Date().toISOString() })
+      .eq("device_id", device.id).neq("id", tokRow.id).is("revoked_at", null);
   }
   await logActivity(client, {
     user_id: row.claimed_by,
@@ -1696,17 +1568,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
       if (!deviceAuth) return json(403, { error: "Device token required" });
       return await deviceFcmToken(req, client, deviceAuth);
     }
+    if (tail[0] === "device" && tail[1] === "apps" && req.method === "POST") {
+      if (!deviceAuth) return json(403, { error: "Device token required" });
+      return await deviceApps(req, client, deviceAuth);
+    }
     if (tail[0] === "device" && tail[1] === "screen-consent" && req.method === "POST") {
       if (!deviceAuth) return json(403, { error: "Device token required" });
-      return await deviceScreenConsent(req, client, deviceAuth);
+      return await screenConsentGone(client, deviceAuth);
     }
-    if (tail[0] === "device" && tail[1] === "screen-frame" && req.method === "POST") {
-      if (!deviceAuth) return json(403, { error: "Device token required" });
-      return await deviceScreenFrameUpload(req, client, deviceAuth);
-    }
-    if (tail[0] === "device" && tail[1] === "screen-frame" && req.method === "GET") {
-      if (!userId) return json(403, { error: "Owner sign-in required" });
-      return await deviceScreenFrameRead(req, client, userId);
+    if (tail[0] === "device" && tail[1] === "screen-frame") {
+      return json(410, { error: "Screen sharing was removed" });
     }
     if (tail[0] === "device" && tail[1] === "tokens" && tail.length === 2) {
       if (!userId) return json(403, { error: "Owner sign-in required" });
@@ -1731,9 +1602,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         "POST /device/usage",
         "GET /device/rules",
         "POST /device/fcm-token",
-        "POST /device/screen-consent",
-        "POST /device/screen-frame",
-        "GET /device/screen-frame?device_id=...",
+        "POST /device/apps",
         "POST /device/tokens",
         "GET /device/tokens?device_id=...",
         "POST /device/tokens/:id/revoke",
