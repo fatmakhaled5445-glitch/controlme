@@ -207,7 +207,7 @@
       ${off ? `<button class="card between warn wide" data-do="perm" data-key="usage"><span class="col"><b>الموبايل ده مش بيتحسب</b><span class="sub">فعّل «بيانات الاستخدام»</span></span><span class="link row">افتحه</span></button>` : ""}
       <div class="stack wide"><div class="seg" role="group" aria-label="المدة">${[["day", "يوم"], ["week", "7 أيام"], ["month", "30 يوم"]].map(([k, l]) => `<button class="${p.k === k ? "on" : ""}" aria-pressed="${p.k === k}" data-do="range" data-id="${k}">${l}</button>`).join("")}</div>
       ${devs.length > 1 ? `<div class="pills" role="group" aria-label="الجهاز">${[["all", "كل الأجهزة"], ...devs.map((d) => [d.id, d.name])].map(([k, l]) => `<button class="pill ${p.who === k ? "on" : ""}" aria-pressed="${p.who === k}" data-do="who" data-id="${k}">${esc(l)}</button>`).join("")}</div>` : ""}</div>
-      <section class="card stack"><div><div data-total style="font-size:44px;font-weight:700;line-height:1.3">${dur(u.total)}</div><div class="sub">${before >= 60 ? `${old}: ${dur(before)}` : "وانت بتستخدم الجهاز فعلًا بس"}</div></div>
+      <section class="card stack"><div><div data-total style="font-size:44px;font-weight:700;line-height:1.3">${sec(u.total)}</div><div class="sub">${before >= 60 ? `${old}: ${dur(before)}` : "وانت بتستخدم الجهاز فعلًا بس"}</div></div>
         ${u.total ? `<div class="kpis">${kpis.map(([v, l]) => `<div><b>${v}</b><span class="small">${l}</span></div>`).join("")}</div>` : `<div class="sub">لسه مفيش أرقام للوقت ده</div>`}</section>
       <section class="card stack"><h2>${one ? "الأيام" : "كل يوم"}</h2>${dayBars(shown.map((d) => ({ day: d, s: all.perDay[d] })), one ? p.from : -1)}</section>
       ${hoursCard(u, one)}

@@ -120,7 +120,7 @@ textarea.in{resize:none;line-height:1.8;min-height:150px}
 .cam .ref{position:absolute;inset-block-start:12px;inset-inline-start:12px;width:84px;height:112px;border-radius:14px;border:3px solid #fff}
 @media (min-width:900px){
  #app{flex-direction:row}
- nav{order:-1;width:232px;display:flex;flex-direction:column;gap:4px;padding:28px 16px;overflow-y:auto}
+ nav{order:-1;width:232px;display:flex;flex-direction:column;gap:4px;padding:28px 16px;overflow-y:auto;scrollbar-width:none}
  nav button{flex-direction:row;justify-content:flex-start;gap:12px;min-height:50px;padding:0 16px;border-radius:16px;font-size:16px;font-weight:500;color:var(--ink2);flex:none}
  nav button[aria-current]{background:var(--sel)}
  nav .only-wide{display:flex}nav .brand{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:700;padding:0 8px 18px}nav .brand img{width:52px;height:52px;border-radius:15px}
