@@ -299,6 +299,40 @@ public sealed class SupabaseClient : IDisposable
         }
     }
 
+    /// <summary>Upload small PNG icons (base64) for programs, so the analytics
+    /// show the real icon instead of a letter. Goes to the separate app-icons
+    /// function (device-token auth), never the command engine. Cosmetic: a
+    /// failure never affects anything else.</summary>
+    public async Task<bool> UploadIconsAsync(
+        IReadOnlyList<(string Key, string Png)> icons, CancellationToken ct = default)
+    {
+        if (!IsConfigured || icons.Count == 0) return false;
+        try
+        {
+            var list = new List<Dictionary<string, object>>();
+            foreach (var (key, png) in icons)
+            {
+                list.Add(new Dictionary<string, object> { ["app_key"] = key, ["png"] = png });
+                if (list.Count >= 300) break;
+            }
+            var url = _config.SupabaseUrl.TrimEnd('/') + "/functions/v1/app-icons";
+            using var req = new HttpRequestMessage(HttpMethod.Post, url);
+            var token = DeviceTokenStore.Load();
+            if (token is not null)
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            req.Content = JsonContent.Create(new Dictionary<string, object> { ["icons"] = list });
+            using var resp = await _http.SendAsync(req, ct);
+            if (!resp.IsSuccessStatusCode) return false;
+            var doc = await resp.Content.ReadFromJsonAsync<JsonElement>(_json, ct);
+            return doc.TryGetProperty("ok", out var ok) && ok.GetBoolean();
+        }
+        catch (Exception ex)
+        {
+            _log.Error($"Icon upload failed: {ex.Message}");
+            return false;
+        }
+    }
+
     /// <summary>Fetch the current app rules for this device. Returns null
     /// when the fetch failed (caller keeps enforcing the local rules);
     /// an empty list is a real answer — the backend has no rules — and

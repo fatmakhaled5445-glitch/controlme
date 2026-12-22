@@ -307,7 +307,10 @@
                   <TextBlock Style="{DynamicResource Glyph}" Text="&#xE896;" Foreground="{DynamicResource SuccessBrush}" FontSize="20"/>
                   <StackPanel Margin="12,0,0,0">
                     <TextBlock x:Name="UpdateText" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}"/>
-                    <Button Content="تحديث دلوقتي" Click="Update_Click" Margin="0,8,0,0" HorizontalAlignment="Left"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                      <Button Content="تحديث دلوقتي" Click="Update_Click"/>
+                      <Button Content="لسه بعدين" Click="DismissUpdate_Click" Style="{DynamicResource GhostButton}" Margin="8,0,0,0"/>
+                    </StackPanel>
                   </StackPanel>
                 </StackPanel>
               </Border>
@@ -374,6 +377,53 @@
           <!-- ===================== USAGE ===================== -->
           <ScrollViewer x:Name="PageUsage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="26,6,26,20">
             <StackPanel>
+
+              <!-- ===== account analytics: all devices, shown when signed in ===== -->
+              <StackPanel x:Name="AccountUsagePanel" Visibility="Collapsed">
+                <Border Style="{DynamicResource CardStyle}">
+                  <StackPanel>
+                    <TextBlock Style="{DynamicResource SectionHead}" Text="تحليلات كل أجهزتك"/>
+                    <TextBlock Style="{DynamicResource Caption}" Margin="0,6,0,0"
+                               Text="من حسابك: كل جهاز في تابة، وتابة مجمّعة لكل الأجهزة. اختاري المدة."/>
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                      <RadioButton x:Name="URange1"  Style="{DynamicResource SubTab}" GroupName="urange" Content="النهارده" Checked="UsageRange_Checked"/>
+                      <RadioButton x:Name="URange7"  Style="{DynamicResource SubTab}" GroupName="urange" Content="٧ أيام" IsChecked="True" Checked="UsageRange_Checked"/>
+                      <RadioButton x:Name="URange30" Style="{DynamicResource SubTab}" GroupName="urange" Content="٣٠ يوم" Checked="UsageRange_Checked"/>
+                    </StackPanel>
+                    <WrapPanel x:Name="UsageScopeBar" Margin="0,10,0,0"/>
+                  </StackPanel>
+                </Border>
+                <Border x:Name="AccUsageEmpty" Style="{DynamicResource CardStyle}">
+                  <TextBlock Style="{DynamicResource Caption}"
+                             Text="لسه مفيش بيانات استخدام من أجهزتك. سيبي التطبيق شغّال على كل جهاز شوية وهتظهر الأرقام هنا."/>
+                </Border>
+                <Border Style="{DynamicResource CardStyle}">
+                  <StackPanel>
+                    <TextBlock x:Name="AccUsageTitle" Style="{DynamicResource SectionHead}" Text="كل الأجهزة"/>
+                    <TextBlock x:Name="AccUsageTotal" Text="—" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,0"/>
+                    <TextBlock x:Name="AccUsageNote" Style="{DynamicResource Caption}" Margin="0,4,0,0"/>
+                  </StackPanel>
+                </Border>
+                <Border Style="{DynamicResource CardStyle}">
+                  <StackPanel>
+                    <TextBlock Style="{DynamicResource SectionHead}" Text="أكتر البرامج"/>
+                    <StackPanel x:Name="AccUsageTop" Margin="0,10,0,0"/>
+                  </StackPanel>
+                </Border>
+                <Border x:Name="AccUsagePerDeviceCard" Style="{DynamicResource CardStyle}">
+                  <StackPanel>
+                    <TextBlock Style="{DynamicResource SectionHead}" Text="كل جهاز"/>
+                    <StackPanel x:Name="AccUsagePerDevice" Margin="0,10,0,0"/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <!-- ===== local (this PC only) — shown when not signed in ===== -->
+              <StackPanel x:Name="LocalUsagePanel">
+              <Border x:Name="UsageSignInHint" Style="{DynamicResource CardStyle}" Visibility="Collapsed">
+                <TextBlock Style="{DynamicResource Caption}"
+                           Text="دي أرقام الجهاز ده بس. سجّلي دخول حسابك من تابة «الإنتاجية» عشان تشوفي تحليلات كل أجهزتك مع بعض."/>
+              </Border>
               <Border x:Name="UsageEmpty" Style="{DynamicResource CardStyle}">
                 <StackPanel>
                   <TextBlock Style="{DynamicResource Glyph}" HorizontalAlignment="Left" Text="&#xE9F9;" FontSize="22" Foreground="{DynamicResource MutedBrush}"/>
@@ -430,6 +480,7 @@
                              Text="بنقيس وقت كل برنامج، ومعاه عنوان النافذة المفتوحة (زي اسم الصفحة في المتصفح) عشان نعرفك بتعملي إيه بالظبط — من غير ما نقرأ محتوى الصفحة نفسها. التفاصيل دي بتفضل على الكمبيوتر بس."/>
                 </StackPanel>
               </Border>
+              </StackPanel>
             </StackPanel>
           </ScrollViewer>
 

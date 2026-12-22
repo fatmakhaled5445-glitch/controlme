@@ -22,6 +22,8 @@ public sealed class AgentService : IDisposable
     private readonly AgentLogger _log;
     private readonly AgentConfig _config;
     private readonly UsageTracker _usage;
+    // App icons already uploaded this run (cosmetic; avoids re-sending every cycle).
+    private readonly HashSet<string> _iconsSent = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _cts;
     private Task? _loop;
     private CancellationTokenSource? _captureCts;
@@ -171,9 +173,7 @@ public sealed class AgentService : IDisposable
             else
             {
                 _authRejectStreak = 0;
-                // While the screen is shared, poll fast so REMOTE_INPUT
-                // lands in ~1s instead of waiting out the normal cycle.
-                delaySeconds = _executor.IsScreenSharing ? 1 : _config.PollIntervalSeconds;
+                delaySeconds = _config.PollIntervalSeconds;
             }
             try { await Task.Delay(TimeSpan.FromSeconds(delaySeconds), ct); }
             catch (TaskCanceledException) { break; }
@@ -266,13 +266,32 @@ public sealed class AgentService : IDisposable
         // never fails the cycle.
         var today = _usage.TodayPayload();
         if (today is not null) await _supabase.UploadUsageAsync(today, ct);
-        _usage.Flush(); // persist locally each cycle: a kill must not roll back today's numbers
         foreach (var day in _usage.PendingFinalPayloads())
         {
             if (await _supabase.UploadUsageAsync(day, ct) &&
                 day is Dictionary<string, object> dd && dd.TryGetValue("day", out var dk))
                 _usage.MarkFinalized((string)dk);
         }
+
+        // 3b. App icons (cosmetic): send the real icon for programs we haven't
+        // sent this run, so the analytics show it instead of a letter. Best
+        // effort — never fails the cycle, bounded per cycle to save bandwidth.
+        try
+        {
+            var toSend = new List<(string Key, string Png)>();
+            var marked = new List<string>();
+            foreach (var (key, path) in _usage.TodayAppPaths())
+            {
+                if (_iconsSent.Contains(key)) continue;
+                marked.Add(key);
+                var png = WinAppIcons.PngFor(path);
+                if (png is not null) toSend.Add((key, png));
+                if (marked.Count >= 25) break;      // cap per cycle
+            }
+            if (toSend.Count > 0 && await _supabase.UploadIconsAsync(toSend, ct))
+                foreach (var k in marked) _iconsSent.Add(k);
+        }
+        catch { /* cosmetic; ignore */ }
 
         // 4. Heartbeat so the dashboard shows last_seen_at. A heartbeat
         // that updated no row means the backend does not recognise this

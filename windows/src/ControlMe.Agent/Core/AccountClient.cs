@@ -48,6 +48,8 @@ public sealed class AccountClient
     public sealed record NoteRow(string Id, string Title, string Body, bool Pinned);
     public sealed record PlanRow(string Id, string Day, string Start, string End, string Title, bool Done);
     public sealed record SleepRow(string Day, string? Bedtime, string? WakeAt, int Minutes, int? Quality, string Note);
+    public sealed record DeviceInfo(string Id, string Name, string Platform);
+    public sealed record UsageRow(string DeviceId, string Day, string AppKey, string AppLabel, long Seconds);
 
     // =====================================================================
     // Auth
@@ -465,6 +467,86 @@ public sealed class AccountClient
             _log.Warn($"Account request failed: {ex.Message}");
             return (false, 0, "");
         }
+    }
+
+    // =====================================================================
+    // Analytics reads (owner JWT): all of the account's devices and their
+    // usage, so the app can show the same multi-device analytics the
+    // dashboard does. RLS limits every row to the signed-in owner.
+    // =====================================================================
+
+    /// <summary>All devices on this account (id, name, platform).</summary>
+    public async Task<List<DeviceInfo>> ListDevicesAsync()
+    {
+        var body = await GetAsync($"{_rest}/devices?select=id,name,platform&order=created_at.asc");
+        var list = new List<DeviceInfo>();
+        if (body is null) return list;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            foreach (var e in doc.RootElement.EnumerateArray())
+            {
+                var id = e.TryGetProperty("id", out var i) ? i.GetString() : null;
+                if (string.IsNullOrEmpty(id)) continue;
+                var name = e.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String
+                    ? n.GetString()! : "جهاز";
+                var plat = e.TryGetProperty("platform", out var p) && p.ValueKind == JsonValueKind.String
+                    ? p.GetString()! : "";
+                list.Add(new DeviceInfo(id!, name, plat));
+            }
+        }
+        catch (Exception ex) { _log.Warn($"Devices parse failed: {ex.Message}"); }
+        return list;
+    }
+
+    /// <summary>Usage rows from <paramref name="sinceDay"/> (YYYY-MM-DD)
+    /// onward, across all of the account's devices.</summary>
+    public async Task<List<UsageRow>> UsageSinceAsync(string sinceDay)
+    {
+        var body = await GetAsync(
+            $"{_rest}/usage_daily?select=device_id,day,app_key,app_label,seconds&day=gte.{sinceDay}&limit=20000");
+        var list = new List<UsageRow>();
+        if (body is null) return list;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            foreach (var e in doc.RootElement.EnumerateArray())
+            {
+                var dev = e.TryGetProperty("device_id", out var d) ? d.GetString() : null;
+                var day = e.TryGetProperty("day", out var dy) ? dy.GetString() : null;
+                var key = e.TryGetProperty("app_key", out var k) ? k.GetString() : null;
+                if (string.IsNullOrEmpty(dev) || string.IsNullOrEmpty(day) || string.IsNullOrEmpty(key)) continue;
+                var label = e.TryGetProperty("app_label", out var l) && l.ValueKind == JsonValueKind.String
+                    ? l.GetString()! : key!;
+                long secs = 0;
+                if (e.TryGetProperty("seconds", out var s) && s.ValueKind == JsonValueKind.Number)
+                    secs = s.GetInt64();
+                list.Add(new UsageRow(dev!, day!, key!, label, secs));
+            }
+        }
+        catch (Exception ex) { _log.Warn($"Usage parse failed: {ex.Message}"); }
+        return list;
+    }
+
+    /// <summary>Real program icons (app_key → base64 PNG). When several
+    /// devices sent the same key, the last one wins — they look the same.</summary>
+    public async Task<Dictionary<string, string>> AppIconsAsync()
+    {
+        var map = new Dictionary<string, string>();
+        var body = await GetAsync($"{_rest}/app_icons?select=app_key,png&limit=8000");
+        if (body is null) return map;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            foreach (var e in doc.RootElement.EnumerateArray())
+            {
+                var key = e.TryGetProperty("app_key", out var k) ? k.GetString() : null;
+                var png = e.TryGetProperty("png", out var p) ? p.GetString() : null;
+                if (!string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(png)) map[key!] = png!;
+            }
+        }
+        catch (Exception ex) { _log.Warn($"Icons parse failed: {ex.Message}"); }
+        return map;
     }
 
     private async Task<(bool ok, string body)> PostAsync(string url, object json, string? bearer)

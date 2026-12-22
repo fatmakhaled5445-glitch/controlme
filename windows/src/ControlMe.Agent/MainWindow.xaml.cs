@@ -305,7 +305,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RenderUsage()
+    private void RenderLocalUsage()
     {
         var u = _service.Usage;
         var today = u.TodayKey();
@@ -343,6 +343,8 @@ public partial class MainWindow : Window
         foreach (var (key, label, seconds) in top)
         {
             UsageTopPanel.Children.Add(AppBarRow(label, seconds, topMax, "GradPurpleBlue"));
+            foreach (var (dLabel, dSec) in u.TopDetails(today, key, 3))
+                UsageTopPanel.Children.Add(DetailLine(dLabel, dSec));
         }
 
         var anyData = total > 0 || week.Any(d => d.Seconds > 0);
@@ -1061,8 +1063,10 @@ public partial class MainWindow : Window
             var tag = doc.RootElement.GetProperty("tag_name").GetString()?.TrimStart('v') ?? "";
             var current = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
             if (tag.Length > 0 && Version.TryParse(tag, out var latest) &&
-                current is not null && latest > current)
+                current is not null && latest > current &&
+                tag != ReadDismissedUpdate())   // not a version she already dismissed
             {
+                _latestTag = tag;
                 UpdateText.Text = $"فيه تحديث جديد: إصدار {tag}";
                 UpdatePanel.Visibility = Visibility.Visible;
             }
@@ -1070,10 +1074,39 @@ public partial class MainWindow : Window
         catch { /* offline or releases not public yet — stay quiet */ }
     }
 
+    private string? _latestTag;
+
+    private static string UpdateDismissPath => System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "ControlMe", "update_dismissed.txt");
+
+    private static string ReadDismissedUpdate()
+    {
+        try { return System.IO.File.Exists(UpdateDismissPath) ? System.IO.File.ReadAllText(UpdateDismissPath).Trim() : ""; }
+        catch { return ""; }
+    }
+
     private void Update_Click(object sender, RoutedEventArgs e) =>
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
             "https://github.com/fatmakhaled5445-glitch/controlme/releases/latest/download/controlme-setup.exe")
         { UseShellExecute = true });
+
+    // "لسه بعدين": hide the banner and remember this version so it doesn't come
+    // back. It reappears only for a newer version. (After she actually updates,
+    // the version check hides it anyway.)
+    private void DismissUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(_latestTag))
+            {
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(UpdateDismissPath)!);
+                System.IO.File.WriteAllText(UpdateDismissPath, _latestTag);
+            }
+        }
+        catch { /* best effort */ }
+        UpdatePanel.Visibility = Visibility.Collapsed;
+    }
 
     private async void RefreshApps_Click(object sender, RoutedEventArgs e) => await RefreshAppsAsync();
     private async void SyncNow_Click(object sender, RoutedEventArgs e) => await _service.SyncOnceAsync();
