@@ -66,7 +66,7 @@ main{flex:1;min-height:0;overflow-y:auto;padding:calc(20px + var(--top)) 20px 24
 .cup{width:32px;height:48px;border:2px solid var(--water);border-radius:6px 6px 12px 12px}.cup.on{background:var(--water)}
 .app{display:flex;flex-direction:column;gap:7px}
 .bar{height:8px;border-radius:4px;background:var(--soft)}.bar i{display:block;height:8px;border-radius:4px;background:var(--teal)}
-h2+.app .bar i{background:var(--pink)}
+.bar.over i,h2+.app .bar i{background:var(--pink)}
 .ico{width:30px;height:30px;border-radius:9px;flex:none;object-fit:contain;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
 .week{display:flex;align-items:flex-end;justify-content:space-between;height:140px;gap:6px}
 .week button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;height:100%}

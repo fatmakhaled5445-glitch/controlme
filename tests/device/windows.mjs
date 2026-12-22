@@ -27,6 +27,9 @@ ps("Get-Process chrome | Stop-Process -Force"); await p.ev("Theme.set('light')")
 await put("app_rules", [{ id: "r1", device_id: dev.id, app_id: app + ".exe", app_label: "Character Map", action: "block", schedule: { until: new Date(Date.now() + 5 * 60000).toISOString() }, created_at: "2026", created_by: "u2" }, { id: "r2", device_id: dev.id, app_id: app + ".exe", app_label: "Character Map", action: "block", schedule: { start: "23:00", end: "07:00" }, created_at: "2026", created_by: "u2" }]);
 run(app) === 1 ? console.log("ok   still open before the lock arrives") : (fails.push("closed too early"), console.log("FAIL not running before the lock"));
 await until("the open program is closed", () => run(app) === 0, 130000, 1000); await wait(300); desk("w3-locked"); await wait(9000); start(); await wait(300); await until("and does not stay open again", () => run(app) === 0, 15000); await wait(500); desk("w3-locked-again");
+// habits
+const tl = await p.ev("CM.native('timeline',{days:7})"); console.log("timeline:", JSON.stringify(tl).slice(0, 400)); const inApp = tl.segs.filter((x) => x[2] === app + ".exe").reduce((a, x) => a + x[1] - x[0], 0) / 1000; inApp >= 15 && inApp < 90 ? console.log("ok   stretches of use: " + inApp + "s") : (fails.push("timeline"), console.log("FAIL timeline " + inApp));
+await p.ev("document.querySelector('nav [data-to=usage]').click()"); await p.ev("document.querySelector('[data-do=view][data-id=habits]').click()"); await wait(1500); await p.shot(path.join(out, "w3d-habits.png"));
 // set back to zero from the server
 const count = "CM.native('usage',{days:7}).then(u=>u.days.reduce((n,d)=>n+d.apps.reduce((a,x)=>a+x.seconds,0),0))", was = await p.ev(count); await put("usage_resets", [{ device_id: dev.id, since: Date.now() }]);
 await until("usage starts again from zero (was " + was + "s)", async () => (await p.ev(count)) < Math.min(20, was), 130000);

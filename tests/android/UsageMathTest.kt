@@ -22,6 +22,13 @@ fun main() {
     check("screen change inside an app keeps counting", overlap.seconds["a"], 1200L)
     check("screen change is not a new open", overlap.opens["a"], 1)
 
+    // Quick looks at the phone.
+    val looks = M.looks(sequenceOf(Ev(H, M.UNLOCKED), Ev(H + 1000, M.RESUMED, "home", "H"), Ev(H + 2000, M.RESUMED, "a", "A"), Ev(H + 9000, M.SCREEN_OFF),
+        Ev(2 * H, M.UNLOCKED), Ev(2 * H + 1000, M.RESUMED, "b", "B"), Ev(2 * H + 5 * MIN, M.SCREEN_OFF), Ev(3 * H, M.SCREEN_OFF)), 4 * H) { it == "home" }
+    check("two looks", looks.map { listOf(it.to - it.from, it.first) }, listOf(listOf(9000L, "a"), listOf(5 * MIN, "b")))
+    val used = ArrayList<List<Any>>(); M.compute(sequenceOf(Ev(H, M.RESUMED, "a", "A"), Ev(H + MIN, M.PAUSED, "a", "A")), 0L, 24 * H, { false }) { p, a, b -> used.add(listOf(p, a, b)) }
+    check("stretches of use", used, listOf(listOf("a", H, H + MIN)))
+
     // A lost PAUSED is covered by STOPPED.
     check("stopped closes", run(Ev(H, M.RESUMED, "a", "A"), Ev(H + 5 * MIN, M.STOPPED, "a", "A")).seconds["a"], 300L)
     check("late stop of an old screen does not close",

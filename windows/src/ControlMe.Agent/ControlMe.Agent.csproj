@@ -12,7 +12,7 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>ControlMe.Agent</AssemblyName>
-    <Version>3.2.0</Version>
+    <Version>3.3.0</Version>
     <!-- Single-file publish leaves native libraries (e.g. e_sqlite3.dll for
          Microsoft.Data.Sqlite) as separate files next to the exe by
          default. The installer shipped only the one exe, so the first

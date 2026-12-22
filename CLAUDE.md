@@ -7,6 +7,7 @@ Decisions made by the owner (December 2026). Do not undo them:
 - Usage counts real use only (idle time and sleep are not counted) and must stay accurate.
 - Sites and window titles (`SiteLog`) stay on the device that saw them: never upload them, never show them to the person who locks.
 - The person who locks sees analytics only while the owner has «يشوف تحليلاتي» on (`share_stats`, off by default, checked by `lock_stats`). `dashboard/lock/stats.js` is a copy of `app-ui/stats.js`: keep them equal.
+- «عاداتك» (goal, week, sleep, quick looks, focus, locks) is computed in `app-ui/insights.js`; `day_insights` holds one small summary per device per day, owner only. Never show a conclusion before there are enough days for it.
 - Light and dark both exist (`app-ui/theme.js`); every new colour needs both.
 - Keep the colours in `app-ui/app.css`.
 

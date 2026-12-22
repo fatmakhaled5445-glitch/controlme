@@ -35,9 +35,23 @@ object UsageMath {
         val lastUseMs: Long
     )
 
+    /** From unlocking the phone to its screen going off, and the first app opened. */
+    class Look(val from: Long, var to: Long, var first: String)
+
+    fun looks(events: Sequence<Ev>, end: Long, excluded: (String) -> Boolean): List<Look> {
+        val out = ArrayList<Look>(); var open: Look? = null
+        for (ev in events) when (ev.type) {
+            UNLOCKED -> if (open == null) open = Look(ev.time, 0L, "")
+            RESUMED -> open?.let { if (it.first.isEmpty() && ev.pkg.isNotEmpty() && !excluded(ev.pkg)) it.first = ev.pkg }
+            SCREEN_OFF, LOCKED, SHUTDOWN, STARTUP -> open?.let { it.to = ev.time; if (ev.type != STARTUP) out.add(it); open = null }
+        }
+        open?.let { it.to = end; if (end - it.from >= 30_000L) out.add(it) } // looking at it now: not a quick look yet
+        return out
+    }
+
     /** [events] in time order; they may start before [start] so an app
      *  already open at midnight counts from midnight. */
-    fun compute(events: Sequence<Ev>, start: Long, end: Long, excluded: (String) -> Boolean, midnight: Long = start): Result {
+    fun compute(events: Sequence<Ev>, start: Long, end: Long, excluded: (String) -> Boolean, midnight: Long = start, onUse: ((String, Long, Long) -> Unit)? = null): Result {
         val screens = HashMap<String, MutableSet<String>>() // pkg -> resumed screens
         val openAt = HashMap<String, Long>()
         val lastCloseAt = HashMap<String, Long>()
@@ -65,6 +79,7 @@ object UsageMath {
             if (to <= from || excluded(pkg)) return
             totals[pkg] = (totals[pkg] ?: 0L) + (to - from)
             addHours(from, to)
+            onUse?.invoke(pkg, from, to)
             if (to > last) last = to
             if (first == 0L || from < first) first = from
         }

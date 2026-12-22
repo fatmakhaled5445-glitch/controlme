@@ -11,6 +11,7 @@ begin
   -- owner alone may lock
   perform set_config('request.jwt.claim.sub', a, false);
   insert into app_rules (device_id, package_name, action, created_by) values (dev, 'own.rule', 'block', a::uuid);
+  insert into day_insights (device_id, day, data) values (dev, current_date, '{"wake":400}'); insert into usage_goals (minutes) values (240);
   r := create_lock_invite('أحمد'); code := r->>'code'; if code !~ '^\d{6}$' then raise exception 'no code %', r; end if;
   -- self and wrong codes
   if (redeem_lock_invite(code))->>'error' <> 'self' then raise exception 'self redeem'; end if;
@@ -28,6 +29,8 @@ begin
   insert into usage_limits (device_id, app_key, daily_minutes, created_by) values (dev, 'com.tiktok', 20, b::uuid);
   -- usage: only once the owner says so
   if (lock_stats(a::uuid)->>'shared')::boolean then raise exception 'usage shared without asking'; end if;
+  select count(*) into n from day_insights; if n <> 0 then raise exception 'partner reads habits'; end if;
+  begin insert into day_insights (device_id, day, data) values (dev, current_date, '{}'); raise exception 'partner writes habits'; exception when insufficient_privilege then null; end;
   if (set_share_stats(true)->>'ok')::boolean then raise exception 'partner switched it on'; end if;
   perform set_config('request.jwt.claim.sub', a, false);
   if not (set_share_stats(true)->>'ok')::boolean or not (my_lock()->>'share_stats')::boolean then raise exception 'owner cannot share'; end if;

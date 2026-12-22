@@ -180,7 +180,7 @@ object UsageTracker {
      *  set back to zero. [reset] is the server's number for it, 0 if ours. */
     fun startFrom(context: Context, since: Long, reset: Long = 0L) = synchronized(lock) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(PREF_SINCE, since).putLong(PREF_RESET, reset)
-            .remove("blocked_attempts_by_day").remove("blocked_attempts").remove("usage_final_days").remove("usage_upload_attempt_at").apply()
+            .remove("blocked_attempts_by_day").remove("alarm_stops").remove("blocked_attempts").remove("usage_final_days").remove("usage_upload_attempt_at").apply()
         cacheAt = 0L; cache = Snapshot(); pastCache.clear()
         SiteLog.clear(context)
     }
@@ -206,6 +206,33 @@ object UsageTracker {
             unlocks = r.unlocks, screenOns = r.screenOns,
             firstUseMs = r.firstUseMs, lastUseMs = r.lastUseMs
         )
+    }
+
+    /** Every stretch of use and every unlock of the last days, for «عاداتك». */
+    fun timeline(context: Context, days: Int): org.json.JSONObject {
+        val now = System.currentTimeMillis()
+        val out = org.json.JSONObject().put("now", now)
+        if (!hasAccess(context)) return out
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val start = maxOf(dayBounds(days).first, prefs.getLong(PREF_SINCE, 0L)); val skip = systemSurfaces(context)
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val events = usm.queryEvents(start, now); val ev = UsageEvents.Event(); val list = ArrayList<UsageMath.Ev>()
+        while (events.hasNextEvent()) { events.getNextEvent(ev); list.add(UsageMath.Ev(ev.timeStamp, ev.eventType, ev.packageName ?: "", ev.className ?: "")) }
+        val segs = org.json.JSONArray(); val labels = org.json.JSONObject()
+        fun name(p: String) { if (p.isNotEmpty() && !labels.has(p)) labels.put(p, labelOf(context, p)) }
+        UsageMath.compute(list.asSequence(), start, now, { it in skip }) { p, a, b -> if (b - a >= 1_000L) { segs.put(org.json.JSONArray().put(a).put(b).put(p)); name(p) } }
+        val looks = org.json.JSONArray()
+        UsageMath.looks(list.asSequence(), now) { it in skip }.forEach { looks.put(org.json.JSONArray().put(it.from).put(it.to).put(it.first)); name(it.first) }
+        val stops = org.json.JSONArray(prefs.getString("alarm_stops", "[]") ?: "[]")
+        return out.put("segs", segs).put("sessions", looks).put("labels", labels).put("stops", stops)
+    }
+
+    /** Someone switched the alarm off (it did not just give up). */
+    fun alarmStopped(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val old = runCatching { org.json.JSONArray(prefs.getString("alarm_stops", "[]")) }.getOrDefault(org.json.JSONArray())
+        val all = (0 until old.length()).map { old.getLong(it) } + System.currentTimeMillis()
+        prefs.edit().putString("alarm_stops", org.json.JSONArray(all.takeLast(20)).toString()).apply()
     }
 
     // ---- blocked-app attempts (counted by AppBlocker, shown honestly) ----

@@ -233,6 +233,7 @@ public sealed class MainWindow : Window
                     }),
                 };
             }
+            case "timeline": return _service.Usage.Timeline(a.TryGetProperty("days", out var td) ? Math.Clamp(td.GetInt32(), 1, 8) : 7);
             case "sites": return new { on = SiteLog.On, can = true, days = _service.Usage.Sites.Days(a.TryGetProperty("days", out var sd) ? sd.GetInt32() : 30) };
             case "sites.set": SiteLog.On = Bool(a, "on"); return Ok;
             case "sites.clear": _service.Usage.Sites.Clear(); return Ok;
@@ -248,7 +249,7 @@ public sealed class MainWindow : Window
             case "alarms.set": _alarms.FromApp(a.GetProperty("alarms").GetRawText(), Bool(a, "pending")); return Ok;
             case "alarm.fired.ack": _alarms.ForgetFired(a.GetProperty("ids").EnumerateArray().Select(x => x.GetString()!)); return Ok;
             case "alarm.test": StartRing(a.GetProperty("alarm").GetRawText(), 0, true); return Ok;
-            case "alarm.stop": if (_ringing is { } r && !_test) _alarms.Stopped(r); EndRing(); return Ok;
+            case "alarm.stop": if (_ringing is { } r && !_test) { _alarms.Stopped(r); UsageTracker.AlarmStopped(); } EndRing(); return Ok;
             case "alarm.snooze": if (_ringing is { } s) _alarms.Snooze(s, _snoozes - 1, DateTime.Now); EndRing(); return Ok;
             case "startup.set":
             {

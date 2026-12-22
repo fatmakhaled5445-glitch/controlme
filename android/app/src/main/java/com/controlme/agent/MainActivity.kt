@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
             "session.set" -> { AccountStore.save(this, args.optString("session")); reply(ok()) }
             "status" -> reply(status())
             "usage" -> reply(JSONObject().put("days", usage(args.optInt("days", 7))))
+            "timeline" -> reply(UsageTracker.timeline(this, args.optInt("days", 7).coerceIn(1, 8)))
             "sites" -> reply(JSONObject().put("on", SiteLog.isOn(this)).put("can", AppBlocker.instance != null).put("days", SiteLog.read(this, args.optInt("days", 30))))
             "sites.set" -> { SiteLog.setOn(this, args.optBoolean("on")); reply(ok()) }
             "sites.clear" -> { SiteLog.clear(this); reply(ok()) }

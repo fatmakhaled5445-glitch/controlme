@@ -33,7 +33,7 @@ class AlarmService : Service() {
         /** Nobody answered for this long: give up, do not drain the battery. */
         private const val MAX_MS = 30 * 60_000L
 
-        fun stop(c: Context) { current?.let { if (!test) Alarms.stopped(c, it) }; end(c) }
+        fun stop(c: Context, byHand: Boolean = true) { current?.let { if (!test) { Alarms.stopped(c, it); if (byHand) runCatching { UsageTracker.alarmStopped(c) } } }; end(c) }
         fun snooze(c: Context) { current?.let { Alarms.snooze(c, it, snoozes - 1) }; end(c) }
         private fun end(c: Context) { current = null; c.stopService(Intent(c, AlarmService::class.java)) }
     }
@@ -71,7 +71,7 @@ class AlarmService : Service() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mahameho:alarm").apply { acquire(MAX_MS + 60_000L) }
         play(); show()
         handler.postDelayed(tick, 2_500L)
-        handler.postDelayed({ stop(this) }, MAX_MS)
+        handler.postDelayed({ stop(this, false) }, MAX_MS)
         return START_REDELIVER_INTENT
     }
 

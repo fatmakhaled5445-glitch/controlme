@@ -145,6 +145,10 @@ public sealed class UsageTracker : IDisposable
                 d.Opens[key] = d.Opens.TryGetValue(key, out var o) ? o + 1 : 1;
                 _lastKey = key;
             }
+            // Stretches of use, for «عاداتك». Stay here; only a small summary leaves.
+            var from = now - step * 1000L;
+            if (d.Segs.Count > 0 && d.Segs[^1] is var g && g.K == key && from - g.E < 15_000) g.E = now;
+            else if (d.Segs.Count < 4000) d.Segs.Add(new Seg { K = key, S = from, E = now });
         }
         var title = new System.Text.StringBuilder(512);
         NativeMethods.GetWindowText(hwnd, title, title.Capacity);
@@ -190,6 +194,22 @@ public sealed class UsageTracker : IDisposable
             return !_days.TryGetValue(day, out var d) ? new() : d.Apps.OrderByDescending(a => a.Value.Seconds)
                 .Select(a => (a.Key, a.Value.Label, (long)a.Value.Seconds, d.Opens.GetValueOrDefault(a.Key))).ToList();
     }
+
+    /// <summary>Every stretch of use of the last days.</summary>
+    public object Timeline(int days)
+    {
+        lock (_lock)
+        {
+            var list = Enumerable.Range(0, days + 1).Select(i => DateTime.Now.Date.AddDays(i - days).ToString("yyyy-MM-dd")).Where(_days.ContainsKey).Select(x => _days[x]).ToList();
+            var labels = new Dictionary<string, string>();
+            foreach (var a in list.SelectMany(x => x.Apps)) labels[a.Key] = a.Value.Label;
+            var stops = LocalState.Get("alarm_stops").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToArray();
+            return new { now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), segs = list.SelectMany(x => x.Segs).Select(x => new object[] { x.S, x.E, x.K }).ToList(), sessions = Array.Empty<object>(), labels, stops };
+        }
+    }
+
+    /// <summary>Someone switched the alarm off (it did not just give up).</summary>
+    public static void AlarmStopped() => LocalState.Set("alarm_stops", string.Join(',', LocalState.Get("alarm_stops").Split(',', StringSplitOptions.RemoveEmptyEntries).TakeLast(19).Append(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString())));
 
     /// <summary>The rest of a day's numbers, for the statistics page.</summary>
     public (int Unlocks, long First, long Last, long[] Hourly, Dictionary<string, int> Opens, Dictionary<string, int> Blocked) MoreOf(string day)
@@ -312,6 +332,7 @@ public sealed class UsageTracker : IDisposable
         lock (_lock) { _days.Clear(); _finalized.Clear(); _lastKey = null; Save(); }
         Sites.Clear();
         LocalState.Set("usage_reset", reset.ToString());
+        LocalState.Set("alarm_stops", "");
     }
 
     public void MarkFinalized(string day)
@@ -385,6 +406,8 @@ public sealed class UsageTracker : IDisposable
         foreach (var k in _days.Keys.Where(k => string.CompareOrdinal(k, cutoff) < 0).ToList())
             _days.Remove(k);
         _finalized.RemoveWhere(k => string.CompareOrdinal(k, cutoff) < 0);
+        var recent = DateTime.Now.Date.AddDays(-9).ToString("yyyy-MM-dd");
+        foreach (var k in _days.Where(k => string.CompareOrdinal(k.Key, recent) < 0)) k.Value.Segs.Clear();
         try
         {
             File.WriteAllText(_path, JsonSerializer.Serialize(new Store { Days = _days, Finalized = _finalized }));
@@ -414,7 +437,10 @@ public sealed class UsageTracker : IDisposable
         public long[] Hourly { get; set; } = new long[24];
         public Dictionary<string, int> Opens { get; set; } = new();
         public Dictionary<string, int> Blocked { get; set; } = new();
+        public List<Seg> Segs { get; set; } = new();
     }
+
+    private sealed class Seg { public string K { get; set; } = ""; public long S { get; set; } public long E { get; set; } }
 
     private sealed class AppAgg
     {

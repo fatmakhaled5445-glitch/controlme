@@ -82,13 +82,14 @@
   }
   const STATS = "device_id,day,unlocks,first_use,last_use,hourly,opens,blocked";
   // Days 7 to 59 back, only for the statistics page: they no longer change.
-  let old = { at: 0, uid: "", usage: [], stats: [] };
+  let old = { at: 0, uid: "", usage: [], stats: [], tasks: [], gym: [] };
   async function history() {
     if (!session || (old.uid === session.uid && Date.now() - old.at < 36e5)) return false;
     const uid = session.uid, q = `&day=gte.${ago(59)}&day=lt.${ago(6)}`;
-    const [u, s] = await Promise.all([pages("/rest/v1/usage_daily?select=device_id,day,app_key,app_label,seconds" + q + "&order=day.desc,device_id,app_key"), pages(`/rest/v1/usage_day_stats?select=${STATS}${q}&order=day.desc,device_id`)]);
+    const [u, s, k, g] = await Promise.all([pages("/rest/v1/usage_daily?select=device_id,day,app_key,app_label,seconds" + q + "&order=day.desc,device_id,app_key"), pages(`/rest/v1/usage_day_stats?select=${STATS}${q}&order=day.desc,device_id`),
+      pages(`/rest/v1/tasks?select=done_at&done=is.true&done_at=gte.${ago(31)}&order=done_at`), api("GET", `/rest/v1/fit_workout_sessions?select=day,finished_at&day=gte.${ago(31)}`)]);
     if (!u.ok || !s.ok || !session || session.uid !== uid) return false;
-    old = { at: Date.now(), uid, usage: u.data, stats: s.data }; return true;
+    old = { at: Date.now(), uid, usage: u.data, stats: s.data, tasks: k.ok ? k.data : [], gym: g.ok && Array.isArray(g.data) ? g.data : [] }; return true;
   }
   const rpc = (fn, args) => api("POST", "/rest/v1/rpc/" + fn, args || {});
 
@@ -100,6 +101,7 @@
     tasks: () => `select=id,title,done,done_at,sort,created_at&or=(done.is.false,done_at.gte.${ago(2)})&order=created_at&limit=500`,
     notes: () => "select=id,title,body,pinned,created_at,updated_at&order=updated_at.desc&limit=500",
     alarms: () => "select=*&order=hour,minute",
+    usage_goals: () => "select=id,minutes,created_at,updated_at&order=created_at",
     fit_workout_plans: () => "select=id,name,status&status=eq.active&order=created_at&limit=1",
     fit_workout_days: () => "select=id,plan_id,weekday,title,kind&limit=100",
     fit_workout_exercises: () => "select=id,workout_day_id,name_cache,sets,reps,weight,duration_sec,sort,created_at&order=sort,created_at&limit=500",
@@ -170,10 +172,11 @@
         const more = await Promise.all([
           api("GET", "/rest/v1/devices?select=id,name,platform,model,last_seen_at,agent_version&order=last_seen_at.desc.nullslast"),
           pages(`/rest/v1/usage_daily?select=device_id,day,app_key,app_label,seconds&day=gte.${ago(6)}&order=day.desc,device_id,app_key`),
-          api("GET", "/rest/v1/app_rules?select=id,device_id,package_name,app_id,app_label,action,schedule"),
-          api("GET", "/rest/v1/usage_limits?select=device_id,app_key,app_label,daily_minutes"),
+          api("GET", "/rest/v1/app_rules?select=id,device_id,package_name,app_id,app_label,action,schedule,created_at"),
+          api("GET", "/rest/v1/usage_limits?select=device_id,app_key,app_label,daily_minutes,created_at"),
           rpc("my_lock"),
-          api("GET", `/rest/v1/usage_day_stats?select=${STATS}&day=gte.${ago(6)}`)]);
+          api("GET", `/rest/v1/usage_day_stats?select=${STATS}&day=gte.${ago(6)}`),
+          api("GET", `/rest/v1/day_insights?select=device_id,day,data&day=gte.${ago(14)}`)]);
         if (!session || session.uid !== uid) return;
         // Something was typed while we were reading: send it first, then read again.
         if (outbox.length) { again = true; continue; }
@@ -182,6 +185,7 @@
         ["devices", "usage", "rules", "limits"].forEach((k, i) => { if (more[i].ok && Array.isArray(more[i].data)) extra[k] = more[i].data; });
         if (more[4].ok) extra.partner = more[4].data;
         if (more[5].ok && Array.isArray(more[5].data)) extra.stats = more[5].data;
+        if (more[6].ok && Array.isArray(more[6].data)) extra.habits = more[6].data;
         extra.at = Date.now(); keep(); emit();
       } while (again);
     } finally { busy = false; }

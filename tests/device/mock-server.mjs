@@ -27,6 +27,7 @@ http.createServer(async (q, r) => {
       const hit = (x) => f.every(([k, v]) => v.startsWith("eq.") ? String(x[k]) === v.slice(3) : v.startsWith("gte.") ? x[k] >= v.slice(4) : v.includes(x[k]));
       const b = raw ? JSON.parse(raw) : null;
       if (q.method === "GET") return send(200, T(t).filter(hit));
+      if (q.method === "POST" && Array.isArray(b)) { b.forEach((n) => { const o = T(t).find((x) => x.device_id === n.device_id && x.day === n.day); o ? Object.assign(o, n) : T(t).push(n); }); return send(201); }
       if (q.method === "POST") { const o = T(t).find((x) => x.id === b.id); o ? Object.assign(o, b) : T(t).push({ id: randomUUID(), created_at: new Date().toISOString(), ...b }); return send(201); }
       if (q.method === "PATCH") { T(t).filter(hit).forEach((x) => Object.assign(x, b)); return send(204); }
       if (q.method === "DELETE") { db.tables[t] = T(t).filter((x) => !hit(x)); return send(204); }
