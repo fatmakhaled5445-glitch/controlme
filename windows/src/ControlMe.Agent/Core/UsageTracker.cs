@@ -91,7 +91,7 @@ public sealed class UsageTracker : IDisposable
         NativeMethods.GetWindowThreadProcessId(hwnd, out var pid);
         if (pid == 0) return;
 
-        string key, label, detail;
+        string key, label;
         string? exePath;
         try
         {
@@ -102,7 +102,6 @@ public sealed class UsageTracker : IDisposable
             if (name.Equals("ControlMe.Agent", StringComparison.OrdinalIgnoreCase)) return;
             key = name.ToLowerInvariant() + ".exe";
             label = FriendlyLabel(p, name);
-            detail = CleanTitle(WindowTitle(hwnd));
             // Full path, for extracting the program's real icon (best effort).
             exePath = null;
             try { exePath = p.MainModule?.FileName; } catch { /* elevated/system */ }
@@ -126,17 +125,6 @@ public sealed class UsageTracker : IDisposable
             if (!string.IsNullOrEmpty(label)) app.Label = label;
             if (string.IsNullOrEmpty(app.Path) && !string.IsNullOrEmpty(exePath)) app.Path = exePath;
 
-            // Per-activity detail from the window title (e.g. the open page
-            // in a browser). Skipped when it just repeats the app name.
-            if (!string.IsNullOrEmpty(detail) &&
-                !detail.Equals(label, StringComparison.OrdinalIgnoreCase))
-            {
-                app.Details[detail] = (app.Details.TryGetValue(detail, out var ds) ? ds : 0) + SampleSeconds;
-                // Keep the dictionary bounded: drop the smallest if it grows.
-                if (app.Details.Count > 60)
-                    app.Details.Remove(app.Details.OrderBy(kv => kv.Value).First().Key);
-            }
-
             // An "open" = the foreground app changed to this one.
             if (_lastKey != key)
             {
@@ -156,40 +144,6 @@ public sealed class UsageTracker : IDisposable
         catch { /* access denied for some system/elevated processes */ }
         // Title-case the process name as a last resort ("chrome" → "Chrome").
         return fallback.Length > 0 ? char.ToUpperInvariant(fallback[0]) + fallback[1..] : fallback;
-    }
-
-    private static string WindowTitle(IntPtr hwnd)
-    {
-        try
-        {
-            var len = NativeMethods.GetWindowTextLength(hwnd);
-            if (len <= 0) return string.Empty;
-            var sb = new System.Text.StringBuilder(len + 1);
-            NativeMethods.GetWindowText(hwnd, sb, sb.Capacity);
-            return sb.ToString();
-        }
-        catch { return string.Empty; }
-    }
-
-    /// <summary>Turn a raw window title into a short activity label: strip the
-    /// trailing " - App" segment (so "Facebook - Google Chrome" → "Facebook")
-    /// and any leading "(3)" notification count, then cap the length.</summary>
-    private static string CleanTitle(string title)
-    {
-        if (string.IsNullOrWhiteSpace(title)) return string.Empty;
-        title = title.Trim();
-        foreach (var sep in new[] { " — ", " – ", " - " })
-        {
-            var idx = title.LastIndexOf(sep, StringComparison.Ordinal);
-            if (idx > 1)
-            {
-                var head = title[..idx].Trim();
-                if (head.Length >= 2) { title = head; break; }
-            }
-        }
-        title = System.Text.RegularExpressions.Regex.Replace(title, @"^\(\d+\)\s*", "").Trim();
-        if (title.Length > 60) title = title[..60].TrimEnd() + "…";
-        return title;
     }
 
     private static string Today() => DateTime.Now.ToString("yyyy-MM-dd");
@@ -222,18 +176,11 @@ public sealed class UsageTracker : IDisposable
 
     /// <summary>Top activities (window titles) inside one app on a day,
     /// biggest first — e.g. the pages opened in a browser.</summary>
+    // Window-title detail is intentionally NOT collected (boundary: app
+    // names and times only), so this always returns empty.
     public IReadOnlyList<(string Label, long Seconds)> TopDetails(string day, string appKey, int take)
-    {
-        lock (_lock)
-        {
-            if (!_days.TryGetValue(day, out var d) || !d.Apps.TryGetValue(appKey, out var a))
-                return Array.Empty<(string, long)>();
-            return a.Details.OrderByDescending(x => x.Value).Take(take)
-                .Select(x => (x.Key, (long)x.Value)).ToList();
-        }
-    }
+        => Array.Empty<(string, long)>();
 
-    /// <summary>The 24-hour activity histogram (seconds per hour) for a day.</summary>
     public long[] HourlyFor(string day)
     {
         lock (_lock)
