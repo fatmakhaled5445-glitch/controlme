@@ -74,6 +74,22 @@
       return { ok: r.ok, status: r.status, data };
     } catch { return { ok: false, status: 0 }; }
   }
+  // The server hands over 1000 rows at most per answer.
+  async function pages(path) {
+    let all = [];
+    for (let i = 0; i < 12; i++) { const r = await api("GET", `${path}&limit=1000&offset=${i * 1000}`); if (!r.ok || !Array.isArray(r.data)) return r; all = all.concat(r.data); if (r.data.length < 1000) break; }
+    return { ok: true, status: 200, data: all };
+  }
+  const STATS = "device_id,day,unlocks,first_use,last_use,hourly,opens,blocked";
+  // Days 7 to 59 back, only for the statistics page: they no longer change.
+  let old = { at: 0, uid: "", usage: [], stats: [] };
+  async function history() {
+    if (!session || (old.uid === session.uid && Date.now() - old.at < 36e5)) return false;
+    const uid = session.uid, q = `&day=gte.${ago(59)}&day=lt.${ago(6)}`;
+    const [u, s] = await Promise.all([pages("/rest/v1/usage_daily?select=device_id,day,app_key,app_label,seconds" + q + "&order=day.desc,device_id,app_key"), pages(`/rest/v1/usage_day_stats?select=${STATS}${q}&order=day.desc,device_id`)]);
+    if (!u.ok || !s.ok || !session || session.uid !== uid) return false;
+    old = { at: Date.now(), uid, usage: u.data, stats: s.data }; return true;
+  }
   const rpc = (fn, args) => api("POST", "/rest/v1/rpc/" + fn, args || {});
 
   // ---- data: local first --------------------------------------------------------
@@ -153,10 +169,11 @@
         const got = await Promise.all(names.map((t) => api("GET", `/rest/v1/${t}?${TABLES[t]()}`)));
         const more = await Promise.all([
           api("GET", "/rest/v1/devices?select=id,name,platform,model,last_seen_at,agent_version&order=last_seen_at.desc.nullslast"),
-          api("GET", `/rest/v1/usage_daily?select=device_id,day,app_key,app_label,seconds&day=gte.${ago(6)}&order=day.desc,seconds.desc&limit=1000`),
+          pages(`/rest/v1/usage_daily?select=device_id,day,app_key,app_label,seconds&day=gte.${ago(6)}&order=day.desc,device_id,app_key`),
           api("GET", "/rest/v1/app_rules?select=id,device_id,package_name,app_id,app_label,action,schedule"),
           api("GET", "/rest/v1/usage_limits?select=device_id,app_key,app_label,daily_minutes"),
-          rpc("my_lock")]);
+          rpc("my_lock"),
+          api("GET", `/rest/v1/usage_day_stats?select=${STATS}&day=gte.${ago(6)}`)]);
         if (!session || session.uid !== uid) return;
         // Something was typed while we were reading: send it first, then read again.
         if (outbox.length) { again = true; continue; }
@@ -164,6 +181,7 @@
         names.forEach((t, i) => { if (got[i].ok && Array.isArray(got[i].data)) db[t] = got[i].data; });
         ["devices", "usage", "rules", "limits"].forEach((k, i) => { if (more[i].ok && Array.isArray(more[i].data)) extra[k] = more[i].data; });
         if (more[4].ok) extra.partner = more[4].data;
+        if (more[5].ok && Array.isArray(more[5].data)) extra.stats = more[5].data;
         extra.at = Date.now(); keep(); emit();
       } while (again);
     } finally { busy = false; }
@@ -177,7 +195,7 @@
     event(name, value) { (listeners[name] || []).forEach((f) => f(value)); },
     recover: (email) => auth("recover?redirect_to=" + encodeURIComponent("https://controlme-dashboard.vercel.app/"), { email }),
     t: (name) => db[name] || [], get x() { return extra; }, get session() { return session; },
-    get online() { return online; }, get pending() { return outbox.length; },
+    get online() { return online; }, history, get old() { return old; }, get pending() { return outbox.length; },
     async start(info) {
       cfg = { url: info.url, anon: info.anon };
       let s = null; try { s = info.session ? JSON.parse(info.session) : null; } catch { /* old format */ }

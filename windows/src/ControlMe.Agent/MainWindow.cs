@@ -33,7 +33,7 @@ public sealed class MainWindow : Window
     private readonly AlarmClock _alarms;
     private readonly AgentConfig _config;
     private readonly AgentLogger _log;
-    private readonly WebView2 _web = new() { DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x14, 0x12, 0x30) };
+    private readonly WebView2 _web = new();
     private readonly System.Windows.Forms.NotifyIcon _tray = new();
     private readonly Beeper _beeper = new();
     private SupabaseClient.PairStartResult? _pair;
@@ -52,13 +52,12 @@ public sealed class MainWindow : Window
         Title = "محاميحو";
         Width = Math.Min(1180, SystemParameters.WorkArea.Width * .96); Height = Math.Min(780, SystemParameters.WorkArea.Height * .96); MinWidth = 380; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = new SolidColorBrush(Color.FromRgb(0x14, 0x12, 0x30));
+        Look();
         Content = _web;
         try { Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/Resources/app.ico")); } catch { }
         SourceInitialized += (_, _) =>
         {
-            var on = 1; // dark title bar
-            try { NativeMethods.DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref on, sizeof(int)); } catch { }
+            Look();
         };
         Activated += (_, _) => Event("resume", new { });
         Tray();
@@ -71,6 +70,18 @@ public sealed class MainWindow : Window
     }
 
     // ---- window and tray -----------------------------------------------------
+
+    public static bool Dark => LocalState.Get("look") != "light";
+
+    /// <summary>Window frame and the colour behind the page: as chosen in the page.</summary>
+    private void Look()
+    {
+        var c = Dark ? Color.FromRgb(0x14, 0x12, 0x30) : Color.FromRgb(0xF3, 0xF4, 0xFB);
+        Background = new SolidColorBrush(c);
+        try { _web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(c.R, c.G, c.B); } catch { }
+        var on = Dark ? 1 : 0; var h = new WindowInteropHelper(this).Handle;
+        if (h != IntPtr.Zero) try { NativeMethods.DwmSetWindowAttribute(h, 20, ref on, sizeof(int)); } catch { }
+    }
 
     public void StartHidden() => new WindowInteropHelper(this).EnsureHandle();
 
@@ -215,12 +226,17 @@ public sealed class MainWindow : Window
                 var n = a.TryGetProperty("days", out var d) ? Math.Clamp(d.GetInt32(), 1, 7) : 7;
                 return new
                 {
-                    days = Enumerable.Range(0, n).Select(i => DateTime.Now.Date.AddDays(-i).ToString("yyyy-MM-dd")).Select(day => new
+                    days = Enumerable.Range(0, n).Select(i => DateTime.Now.Date.AddDays(-i).ToString("yyyy-MM-dd")).Select(day => (day, m: _service.Usage.MoreOf(day))).Select(x0 => new
                     {
-                        day, apps = _service.Usage.AppsOf(day).Where(x => x.Seconds >= 10).Select(x => new { key = x.Key, label = x.Label, seconds = x.Seconds, opens = x.Opens }),
+                        day = x0.day, unlocks = x0.m.Unlocks, first_use = x0.m.First, last_use = x0.m.Last, hourly = x0.m.Hourly, opens = x0.m.Opens, blocked = x0.m.Blocked,
+                        apps = _service.Usage.AppsOf(x0.day).Where(x => x.Seconds >= 10).Select(x => new { key = x.Key, label = x.Label, seconds = x.Seconds, opens = x.Opens }),
                     }),
                 };
             }
+            case "sites": return new { on = SiteLog.On, can = true, days = _service.Usage.Sites.Days(a.TryGetProperty("days", out var sd) ? sd.GetInt32() : 30) };
+            case "sites.set": SiteLog.On = Bool(a, "on"); return Ok;
+            case "sites.clear": _service.Usage.Sites.Clear(); return Ok;
+            case "theme": LocalState.Set("look", Bool(a, "dark") ? "dark" : "light"); Look(); return Ok;
             case "icons":
             {
                 var keys = a.GetProperty("keys").EnumerateArray().Select(k => k.GetString()!).ToList();
@@ -332,23 +348,23 @@ internal static class LockedNotice
     {
         _open?.Close();
         static TextBlock Text(string t, double size, FontWeight w) => new()
-        { Text = t, FontSize = size, FontWeight = w, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 4) };
+        { Text = t, FontSize = size, FontWeight = w, Foreground = MainWindow.Dark ? Brushes.White : new SolidColorBrush(Color.FromRgb(0x2A, 0x2E, 0x43)), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 4) };
         string Clock(DateTime t) => $"{(t.Hour % 12 == 0 ? 12 : t.Hour % 12)}:{t.Minute:00} {(t.Hour < 12 ? "ص" : "م")}";
         var box = new StackPanel { Margin = new Thickness(28), FlowDirection = FlowDirection.RightToLeft };
         box.Children.Add(Text(limit ? $"وقت «{label}» خلص" : $"«{label}» مقفول", 22, FontWeights.Bold));
         box.Children.Add(Text(limit ? "هيفتح تاني بكرة" : at is { } t ? $"هيفتح {(t.Date == DateTime.Today ? "" : t.Date == DateTime.Today.AddDays(1) ? "بكرة " : $"يوم {t.Day}/{t.Month} ")}الساعة {Clock(t)}" : "الفتح من عند الشخص اللي بيقفلك", 16, FontWeights.Normal));
         var go = new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(0x22, 0xE0, 0xC6)), CornerRadius = new CornerRadius(14), Padding = new Thickness(0, 12, 0, 12),
+            Background = new SolidColorBrush(MainWindow.Dark ? Color.FromRgb(0x22, 0xE0, 0xC6) : Color.FromRgb(0x4C, 0x5B, 0xDC)), CornerRadius = new CornerRadius(14), Padding = new Thickness(0, 12, 0, 12),
             Margin = new Thickness(0, 14, 0, 0), Cursor = System.Windows.Input.Cursors.Hand,
-            Child = new TextBlock { Text = "شوف مهامك", FontSize = 16, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center, Foreground = new SolidColorBrush(Color.FromRgb(9, 16, 46)) },
+            Child = new TextBlock { Text = "شوف مهامك", FontSize = 16, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center, Foreground = new SolidColorBrush(MainWindow.Dark ? Color.FromRgb(9, 16, 46) : Colors.White) },
         };
         box.Children.Add(go);
         var w = new Window
         {
             WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false, Topmost = true, ShowActivated = false,
             Width = 380, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterScreen, FontFamily = new FontFamily("Segoe UI"),
-            Content = new Border { Background = new SolidColorBrush(Color.FromRgb(0x23, 0x21, 0x52)), BorderBrush = new SolidColorBrush(Color.FromRgb(0x3E, 0x3A, 0x82)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(24), Child = box },
+            Content = new Border { Background = new SolidColorBrush(MainWindow.Dark ? Color.FromRgb(0x23, 0x21, 0x52) : Colors.White), BorderBrush = new SolidColorBrush(MainWindow.Dark ? Color.FromRgb(0x3E, 0x3A, 0x82) : Color.FromRgb(0xD5, 0xD8, 0xEC)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(24), Child = box },
         };
         go.MouseLeftButtonUp += (_, _) => { w.Close(); openApp(); };
         w.MouseLeftButtonUp += (_, _) => w.Close();

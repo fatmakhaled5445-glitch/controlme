@@ -4,7 +4,6 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
@@ -16,6 +15,19 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import org.json.JSONObject
 import java.util.concurrent.Executors
+
+/** Light or dark, as chosen in the page; remembered so the window opens in it. */
+object Look {
+    private fun prefs(c: android.content.Context) = c.getSharedPreferences("controlme", android.content.Context.MODE_PRIVATE)
+    fun dark(c: android.content.Context) = prefs(c).getBoolean("look_dark", true)
+    fun set(c: android.content.Context, dark: Boolean) = prefs(c).edit().putBoolean("look_dark", dark).apply()
+    fun background(c: android.content.Context) = if (dark(c)) 0xFF141230.toInt() else 0xFFF3F4FB.toInt()
+    fun phoneIsDark(c: android.content.Context) = (c.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+    @Suppress("DEPRECATION") fun bars(a: Activity, bottom: Int) {
+        val light = !dark(a); a.window.statusBarColor = background(a); a.window.navigationBarColor = bottom
+        androidx.core.view.WindowCompat.getInsetsController(a.window, a.window.decorView).apply { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
+    }
+}
 
 typealias Reply = (JSONObject?) -> Unit
 
@@ -35,7 +47,7 @@ class WebHost(private val activity: Activity, private val handle: (String, JSONO
 
     init {
         if (com.controlme.agent.BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true) // test builds only
-        web.setBackgroundColor(Color.parseColor("#141230"))
+        web.setBackgroundColor(Look.background(activity))
         web.settings.apply {
             javaScriptEnabled = true; domStorageEnabled = true
             allowFileAccess = false; allowContentAccess = false
@@ -51,7 +63,7 @@ class WebHost(private val activity: Activity, private val handle: (String, JSONO
                 if (!u.startsWith(ORIGIN)) return null
                 val name = (r.url.path ?: "/").trimStart('/').ifEmpty { "index.html" }
                 val type = when (name.substringAfterLast('.')) {
-                    "html" -> "text/html"; "js" -> "text/javascript"; "css" -> "text/css"; "woff2" -> "font/woff2"; else -> "application/octet-stream"
+                    "html" -> "text/html"; "js" -> "text/javascript"; "css" -> "text/css"; "woff2" -> "font/woff2"; "png" -> "image/png"; else -> "application/octet-stream"
                 }
                 val body = runCatching { activity.assets.open("ui/$name") }.getOrNull()
                     ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), "".byteInputStream())

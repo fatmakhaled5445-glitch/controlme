@@ -19,8 +19,8 @@ namespace ControlMe.Agent.Core;
 /// opens). Data is sampled every few seconds, kept per day in a small
 /// JSON file next to the agent, and uploaded to the same usage tables.
 ///
-/// It reads the foreground program's process name and a friendly label
-/// only. Window titles and content are never read.
+/// What is uploaded is the program's name and times only. The sites and
+/// window titles in <see cref="SiteLog"/> stay on this computer.
 ///
 /// Time counts only while someone is really using the computer: see
 /// <see cref="UsageClock"/>.
@@ -39,6 +39,7 @@ public sealed class UsageTracker : IDisposable
 
     private readonly UsageClock _clock = new();
     private int _sampling;
+    public SiteLog Sites { get; } = new();
 
     private string? _lastKey;
     private bool _locked;
@@ -145,6 +146,9 @@ public sealed class UsageTracker : IDisposable
                 _lastKey = key;
             }
         }
+        var title = new System.Text.StringBuilder(512);
+        NativeMethods.GetWindowText(hwnd, title, title.Capacity);
+        Sites.Look(hwnd, key, label, title.ToString(), step);
     }
 
     private static string FriendlyLabel(Process p, string fallback)
@@ -185,6 +189,13 @@ public sealed class UsageTracker : IDisposable
         lock (_lock)
             return !_days.TryGetValue(day, out var d) ? new() : d.Apps.OrderByDescending(a => a.Value.Seconds)
                 .Select(a => (a.Key, a.Value.Label, (long)a.Value.Seconds, d.Opens.GetValueOrDefault(a.Key))).ToList();
+    }
+
+    /// <summary>The rest of a day's numbers, for the statistics page.</summary>
+    public (int Unlocks, long First, long Last, long[] Hourly, Dictionary<string, int> Opens, Dictionary<string, int> Blocked) MoreOf(string day)
+    {
+        lock (_lock)
+            return _days.TryGetValue(day, out var d) ? (d.Unlocks, d.FirstMs, d.LastMs, (long[])d.Hourly.Clone(), new(d.Opens), new(d.Blocked)) : (0, 0, 0, new long[24], new(), new());
     }
 
     public string? PathOf(string key)
@@ -296,7 +307,7 @@ public sealed class UsageTracker : IDisposable
         lock (_lock) { _finalized.Add(day); Save(); }
     }
 
-    public void Flush() { lock (_lock) Save(); }
+    public void Flush() { lock (_lock) Save(); Sites.Save(); }
 
     private object? PayloadFor(string day)
     {

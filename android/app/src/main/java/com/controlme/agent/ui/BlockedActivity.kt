@@ -42,26 +42,27 @@ class BlockedActivity : ComponentActivity() {
         fun text(t: String, size: Float, color: Int, bold: Boolean) = TextView(this).apply {
             text = t; textDirection = View.TEXT_DIRECTION_RTL; textSize = size; setTextColor(color); gravity = Gravity.CENTER; setTypeface(font, if (bold) Typeface.BOLD else Typeface.NORMAL)
         }
+        val dark = Look.dark(this)
+        fun tone(d: String, l: String) = Color.parseColor(if (dark) d else l)
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setBackgroundColor(Color.parseColor("#141230")); setPadding(px(28), px(28), px(28), px(28))
+            setBackgroundColor(Look.background(this@BlockedActivity)); setPadding(px(28), px(28), px(28), px(28))
         }
         box.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         box.addView(ImageView(this).apply {
             setImageResource(android.R.drawable.ic_lock_lock); setColorFilter(Color.WHITE); scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(px(28), px(28), px(28), px(28))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#5F4DF0"), Color.parseColor("#B238C6"))).apply { cornerRadius = 36 * d }
         }, LinearLayout.LayoutParams(px(112), px(112)))
-        box.addView(text(if (limit) "وقت «$label» خلص" else "«$label» مقفول", 26f, Color.parseColor("#F3F2FC"), true).apply { setPadding(0, px(24), 0, px(10)) })
-        box.addView(text(if (limit) "هيفتح تاني بكرة" else if (at != null) "هيفتح ${time(at)}" else "الفتح من عند الشخص اللي بيقفلك", 17f, Color.parseColor("#D9D7F2"), false))
+        box.addView(text(if (limit) "وقت «$label» خلص" else "«$label» مقفول", 26f, tone("#F3F2FC", "#2A2E43"), true).apply { setPadding(0, px(24), 0, px(10)) })
+        box.addView(text(if (limit) "هيفتح تاني بكرة" else if (at != null) "هيفتح ${time(at)}" else "الفتح من عند الشخص اللي بيقفلك", 17f, tone("#D9D7F2", "#444A66"), false))
         box.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-        box.addView(text("شوف مهامك", 17f, Color.parseColor("#09102E"), true).apply {
-            background = GradientDrawable().apply { setColor(Color.parseColor("#22E0C6")); cornerRadius = 18 * d }
+        box.addView(text("شوف مهامك", 17f, tone("#09102E", "#FFFFFF"), true).apply {
+            background = GradientDrawable().apply { setColor(tone("#22E0C6", "#4C5BDC")); cornerRadius = 18 * d }
             isClickable = true; isFocusable = true
             setOnClickListener { startActivity(Intent(this@BlockedActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
         }, LinearLayout.LayoutParams(-1, px(56)))
         setContentView(box)
-        @Suppress("DEPRECATION") window.statusBarColor = Color.parseColor("#141230")
-        @Suppress("DEPRECATION") window.navigationBarColor = Color.parseColor("#141230")
+        Look.bars(this, Look.background(this))
     }
 
     private fun time(ms: Long): String {

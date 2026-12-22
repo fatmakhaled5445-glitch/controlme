@@ -5,6 +5,8 @@ Decisions made by the owner (December 2026). Do not undo them:
 - The phone and Windows apps have the same content. Both show the same files in `app-ui/`; change a screen there once.
 - Apps are locked by ONE other person, from `/lock` on the website. The owner cannot open them; cancelling that person takes effect after 24 hours. The database enforces it (`20261224_life_app.sql`).
 - Usage counts real use only (idle time and sleep are not counted) and must stay accurate.
+- Sites and window titles (`SiteLog`) stay on the device that saw them: never upload them, never show them to the person who locks.
+- Light and dark both exist (`app-ui/theme.js`); every new colour needs both.
 - Keep the colours in `app-ui/app.css`.
 
 Where things are: `app-ui/` screens, `android/` and `windows/` the native part (alarm, usage, locking), `dashboard/` website, `backend/supabase/` server.

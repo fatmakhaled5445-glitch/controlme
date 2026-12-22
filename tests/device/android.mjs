@@ -19,6 +19,13 @@ await until("heartbeat", async () => (await state()).devices[0].last_seen_at);
 const used = "CM.native('usage',{days:1}).then(u=>(u.days[0].apps.find(a=>a.key==='com.android.settings')||{seconds:0}).seconds)"; const before = await p.ev(used);
 sh("am start -a android.settings.SETTINGS"); await wait(25000); sh(`am start -n ${P}/.MainActivity`); await wait(35000); const s1 = (await p.ev(used)) - before; s1 >= 22 && s1 <= 34 ? console.log("ok   25 seconds in Settings counted as " + s1) : (fails.push("usage " + s1), console.log("FAIL usage counted " + s1));
 await p.ev("document.querySelector('nav [data-to=usage]').click()"); await wait(1500); shot("a3-usage");
+// what was open in Chrome
+sh("echo 'chrome --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line"); sh("am set-debug-app --persistent com.android.chrome");
+sh(`settings put secure enabled_accessibility_services ${P}/${P}.service.AppBlocker`); sh("settings put secure accessibility_enabled 1"); await until("the page knows sites can be read", () => p.ev("CM.native('sites',{days:1}).then(r=>r.can)"), 20000);
+sh("am start -a android.intent.action.VIEW -d https://example.com com.android.chrome"); await wait(30000); shot("a3b-chrome"); sh(`am start -n ${P}/.MainActivity`); await wait(3000);
+const seen = JSON.parse(await p.ev("CM.native('sites',{days:1}).then(r=>JSON.stringify(r))")); console.log("sites:", JSON.stringify(seen)); const ex = seen.days[0]?.items.find((x) => x.site === "example.com"); ex && ex.seconds >= 12 && ex.pages.some((x) => /Example/.test(x.t)) ? console.log("ok   example.com in Chrome counted: " + ex.seconds + "s, with its page name") : (fails.push("sites"), console.log("FAIL sites\n" + sh("uiautomator dump /sdcard/u.xml >/dev/null; head -c 3000 /sdcard/u.xml")));
+await p.ev("document.querySelector('nav [data-to=usage]').click()"); await wait(1200); await p.ev("[...document.querySelectorAll('h2')].find(h=>h.textContent.includes('المواقع')).scrollIntoView()"); await wait(400); shot("a3c-sites");
+await p.ev("document.querySelector('nav [data-to=home]').click()"); await p.ev("Theme.set('light')"); await wait(800); shot("a3d-light"); await p.ev("Theme.set('dark')"); sh("settings delete secure enabled_accessibility_services"); await wait(1500);
 // lock
 const pick = apps.find((a) => /chrome/.test(a.key)) || apps.find((a) => /calculator|deskclock|calendar|contacts|messaging|photos/.test(a.key));
 await put("app_rules", [{ id: "r1", device_id: dev.id, package_name: pick.key, app_label: pick.label, action: "block", schedule: { until: new Date(Date.now() + 6 * 60000).toISOString() }, created_at: "2026", created_by: "u2" }]); await wait(82000);

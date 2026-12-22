@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="accessibility_service_description">محاميحو للإنتاجية helps you stay focused: it checks which app is in the foreground so it can pause distracting apps during your focus times and daily limits. It does not read messages or screen content.</string>
+    <string name="accessibility_service_description">محاميحو للإنتاجية بيعرف التطبيق المفتوح عشان يقفل اللي اتفقت عليه، وبيقرا عنوان الموقع واسم الصفحة من المتصفح عشان التحليلات. المواقع بتتحفظ على الموبايل ده بس ومش بتتبعت لأي حد. مش بيقرا رسايلك ولا اللي بتكتبه.</string>
 </resources>

@@ -21,9 +21,8 @@ import com.controlme.agent.ui.BlockedActivity
  * LOCK_APP command landing): no window change fires, so nothing would
  * enforce until the user leaves and returns. A 5 s re-check of the last
  * foreground package closes that gap, mirroring the Windows agent's
- * 2 s watcher. It reads no window content
- * (canRetrieveWindowContent stays false) — only the package name the
- * window-state events already deliver.
+ * 2 s watcher. Blocking needs only the package name; the one thing read
+ * from a window is a browser's address and page title, for [SiteLog].
  *
  * With Device Owner, this service is unnecessary: DevicePolicyManager can
  * hide the app entirely. That path is intentionally not implemented here
@@ -44,11 +43,20 @@ class AppBlocker : AccessibilityService() {
         }
     }
 
+    private val power by lazy { getSystemService(android.os.PowerManager::class.java) }
+    private val sites = object : Runnable {
+        override fun run() {
+            runCatching { SiteLog.tick(applicationContext, power) { rootInActiveWindow } }
+            handler.postDelayed(this, SITES_INTERVAL_MS)
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         executor = CommandExecutor(this)
         instance = this
         handler.postDelayed(recheck, RECHECK_INTERVAL_MS)
+        handler.postDelayed(sites, SITES_INTERVAL_MS)
         // Resilience: if the command service was killed while this
         // accessibility service stayed bound, restart polling. May be
         // refused by background FGS rules on some Android versions;
@@ -108,12 +116,15 @@ class AppBlocker : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(recheck)
+        handler.removeCallbacks(sites)
+        runCatching { SiteLog.save(applicationContext) }
         if (instance === this) instance = null
         super.onDestroy()
     }
 
     companion object {
         private const val RECHECK_INTERVAL_MS = 5_000L
+        private const val SITES_INTERVAL_MS = 3_000L
 
         /** The connected service, or null while Accessibility is off. */
         @Volatile

@@ -34,7 +34,7 @@
   // ---- state ----------------------------------------------------------------------
   let info = { platform: "web", version: "" }, st = { linked: false, perms: [], locks: [] }, mine = [], page = "home", stack = [], ui = {}, icons = {}, ring = null, updateTo = "";
   const isPc = () => info.platform === "windows";
-  const go = (p, keepStack) => { if (!keepStack) { if (["home", "alarm", "gym", "food", "usage"].includes(p)) stack = p === "home" ? [] : ["home"]; else stack.push(page); } page = p; ui = {}; closeSheet(); render(); const m = $("main"); if (m) m.scrollTop = 0; refreshNative(); };
+  const go = (p, keepStack) => { if (!keepStack) { if (["home", "alarm", "gym", "food", "usage"].includes(p)) stack = p === "home" ? [] : ["home"]; else stack.push(page); } page = p; ui = {}; closeSheet(); render(); const m = $("main"); if (m) m.scrollTop = 0; refreshNative(); if (p === "usage") loadLog(); };
   const back = () => { go(stack.pop() || "home", true); };
   let toastTimer;
   function toast(text, action, fn) {
@@ -154,36 +154,83 @@
       ${list.map((m) => `<button class="card tight between" data-do="mealEdit" data-id="${m.id}"><span class="col"><span class="small">${MEAL[m.category]}</span><b style="font-size:17px">${esc(m.name)}</b></span><span class="small">${m.weekday == null ? "كل يوم" : ""}</span></button>`).join("") || '<div class="card empty">اليوم ده لسه فاضي</div>'}</div>`;
   }
 
-  // -- usage --
+  // -- statistics --
   // Our own numbers come straight from this device; the others from the server.
-  function usageOf(daysAgo, who) {
-    const day = ago(daysAgo), devs = CM.x.devices || [], me = devs.find((d) => d.id === st.device_id), apps = new Map(); let total = 0;
-    const put = (key, label, s, dev) => { const k = String(label || key).toLowerCase().replace(/^google /, "").replace(/\.exe$/, ""); const a = apps.get(k) || { label: label || key, key, dev, s: 0 }; a.s += s; apps.set(k, a); total += s; };
-    const local = mine.find((d) => d.day === day), fits = (p) => who === "all" || (who === "pc") === (p === "windows");
-    if (local && fits(info.platform)) local.apps.forEach((a) => put(a.key, a.label, a.seconds, st.device_id));
-    (CM.x.usage || []).forEach((u) => { if (u.day !== day || (local && (u.device_id === st.device_id))) return; const d = devs.find((x) => x.id === u.device_id); if (d && fits(d.platform)) put(u.app_key, u.app_label, u.seconds, u.device_id); });
-    return { total, me, apps: [...apps.values()].filter((a) => a.s >= 60).sort((a, b) => b.s - a.s) };
-  }
+  const src = () => ({ me: st.device_id, devices: CM.x.devices || (st.device_id ? [{ id: st.device_id }] : []), usage: (CM.x.usage || []).concat(CM.old.usage), stats: (CM.x.stats || []).concat(CM.old.stats), mine });
+  const span = (from, n) => Array.from({ length: n }, (_, i) => ago(from + n - 1 - i));
+  const usageOf = (n, who) => Stats.build(src(), [ago(n)], who);
   const icon = (a) => icons[a.key] ? `<img class="ico" alt="" src="data:image/png;base64,${icons[a.key]}">` : `<span class="ico" aria-hidden="true">${esc(String(a.label).trim()[0] || "؟")}</span>`;
+  const letter = (x) => `<span class="ico" aria-hidden="true">${esc(x[0].toUpperCase())}</span>`;
+  const RANGE = { day: 1, week: 7, month: 30 };
+  let log = { can: true, on: true, days: [] }; // sites and window titles; they never leave this device
+  const period = () => { const k = ui.range || "day", n = RANGE[k], from = k === "day" ? ui.ago || 0 : 0; return { k, n, from, days: span(from, n), who: ui.who || "all" }; };
+  const dayName = (n) => n === 0 ? "النهارده" : n === 1 ? "امبارح" : nice(at(ago(n)));
+  const sec = (s) => s < 60 ? Math.round(s) + "ث" : dur(s);
   async function loadIcons() {
-    const want = usageOf(ui.ago || 0, ui.who || "all").apps.slice(0, 12).filter((a) => !(a.key in icons)); if (!want.length) return;
+    const p = period(), want = Stats.build(src(), p.days, p.who).apps.slice(0, ui.all ? 60 : 12).filter((a) => !(a.key in icons)); if (!want.length) return;
     want.forEach((a) => { icons[a.key] = ""; });
     const r = await native("icons", { keys: want.map((a) => a.key) }) || {};
     for (const a of want) if (/^[A-Za-z0-9+/=]+$/.test(r[a.key] || "")) icons[a.key] = r[a.key];
     const rest = want.filter((a) => !icons[a.key]);
     if (rest.length) { const q = await CM.api("GET", `/rest/v1/app_icons?select=app_key,png&app_key=in.(${rest.map((a) => encodeURIComponent('"' + a.key.replace(/["\\]/g, "") + '"')).join(",")})`); if (q.ok) q.data.forEach((x) => { if (/^[A-Za-z0-9+/=]+$/.test(x.png)) icons[x.app_key] = x.png; }); }
-    if (page === "usage") render();
+    if (page === "usage" && !layer.firstChild) render();
+  }
+  async function loadLog() { const r = await native("sites", { days: 30 }); if (!r || !r.days) return; log = r; if (page === "usage" && !layer.firstChild) render(); }
+  // Vertical bars, one per day. Tapping one opens that day.
+  function dayBars(list, picked) {
+    const max = Math.max(1800, ...list.map((x) => x.s)), thin = list.length > 10;
+    return `<div class="week ${thin ? "thin" : ""}">${list.map((x) => { const d = at(x.day), n = Math.round((at(today()) - d) / 864e5), w = DAYS.find((k) => k[0] === isoDow(d)); return `<button class="${n === picked ? "on" : ""}" data-do="ago" data-n="${n}" aria-label="${n < 2 ? dayName(n) : w[2] + " " + d.getDate()} ${dur(x.s)}">${thin ? "" : `<span class="small" style="font-size:11px">${x.s >= 3600 ? Math.floor(x.s / 3600) + "س" : x.s >= 60 ? Math.floor(x.s / 60) + "د" : ""}</span>`}<i style="height:${Math.round(x.s / max * 84) + 4}px"></i>${thin ? `<span class="small" style="font-size:10px">${d.getDate() % 5 === 0 ? d.getDate() : "&nbsp;"}</span>` : `<span class="small">${w[1]}</span>`}</button>`; }).join("")}</div>`;
+  }
+  function hoursCard(u, one) {
+    const max = Math.max(...u.hourly), top = u.hourly.indexOf(max), h = ui.hour == null ? top : ui.hour; if (max < 60) return "";
+    return `<section class="card stack"><div class="between"><h2>ساعات اليوم</h2><span class="sub">${ui.hour == null ? "أكتر ساعة " : ""}${clock(h, 0).replace(":00", "")}: ${dur(u.hourly[h])}${one ? "" : " إجمالي"}</span></div>
+      <div class="hours">${u.hourly.map((v, i) => `<button class="${i === h ? "on" : ""}" data-do="hour" data-n="${i}" aria-label="${clock(i, 0)} ${dur(v)}"><i style="height:${Math.max(3, v / max * 100)}%"></i></button>`).join("")}</div><div class="axis"><span>12 ص</span><span>6 ص</span><span>12 م</span><span>6 م</span><span>12 ص</span></div></section>`;
+  }
+  const browsers = (a) => Stats.groupOf(a.key, a.label)[0] === "web";
+  function sitesCard(p) {
+    const here = p.who === "all" || p.who === st.device_id; if (!CM.hasNative || !here) return "";
+    const list = Stats.sites(log.days, p.days), sum = list.reduce((a, x) => a + x.sec, 0), show = list.slice(0, ui.allSites ? 200 : 8);
+    const body = !log.on ? `<div class="between"><span class="sub">تسجيل المواقع مقفول</span><button class="pill on" data-do="sitesOn">شغّله</button></div>`
+      : !log.can ? `<div class="between"><span class="sub">عشان نعرف فتحت إيه على كروم، فعّل محاميحو في «إمكانية الوصول»</span><button class="pill on" data-do="perm" data-key="sites">افتح</button></div>`
+      : !list.length ? `<div class="sub">${p.k === "day" && !p.from ? "افتح أي موقع وهيظهر هنا" : "مفيش مواقع متسجلة في الوقت ده"}</div>`
+      : `<div>${show.map((x) => `<button class="line" data-do="site" data-k="${esc(x.site)}">${letter(x.site)}<span class="col grow"><b class="n" dir="ltr">${esc(x.site)}</b><span class="sub">${many(x.visits || 1, "مرة", "مرتين", "مرات")}${x.pages.length ? "، " + many(x.pages.length, "صفحة", "صفحتين", "صفحات") : ""}</span></span><b>${sec(x.sec)}</b></button>`).join("")}</div>${list.length > show.length ? `<button class="link" data-do="allSites">كل المواقع (${list.length})</button>` : ""}`;
+    return `<section class="card stack"><div class="between"><div class="col"><h2>المواقع اللي فتحتها</h2><span class="sub">على الجهاز ده، ومحفوظة عليه بس</span></div>${sum ? `<b>${dur(sum)}</b>` : ""}</div>${body}</section>`;
   }
   function usage() {
-    const who = ui.who || "all", n = ui.ago || 0, u = usageOf(n, who), wk = [6, 5, 4, 3, 2, 1, 0].map((i) => ({ i, s: usageOf(i, who).total })), max = Math.max(1800, ...wk.map((x) => x.s));
-    const off = need().find((p) => p.key === "usage"), locks = lockRows().length;
-    return `<div class="wrap">${head("الاستخدام", n === 0 ? "النهارده" : n === 1 ? "امبارح" : nice(at(ago(n))), `<button class="sq" data-do="go" data-to="devices" aria-label="أجهزتي">${ic("devs")}</button>`)}
-      ${off ? `<button class="card between warn" data-do="perm" data-key="usage"><span class="col"><b>الموبايل ده مش بيتحسب</b><span class="sub">فعّل «بيانات الاستخدام»</span></span><span class="link row">افتحه</span></button>` : ""}
-      <div class="pills" role="group" aria-label="الجهاز">${[["all", "الكل"], ["phone", "الموبايل"], ["pc", "اللابتوب"]].map(([k, l]) => `<button class="pill ${who === k ? "on" : ""}" aria-pressed="${who === k}" data-do="who" data-k="${k}">${l}</button>`).join("")}</div>
-      <section class="card stack"><div><div style="font-size:44px;font-weight:700;line-height:1.3">${dur(u.total)}</div><div class="sub">وانت بتستخدم الجهاز فعلًا بس</div></div>
-      ${u.apps.length ? `<div class="stack">${u.apps.slice(0, ui.all ? 60 : 6).map((a) => `<div class="app"><div class="row">${icon(a)}<b class="grow" dir="auto" style="font-size:15px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.label)}</b><span style="font-size:15px">${dur(a.s)}</span></div><div class="bar"><i style="width:${Math.max(3, a.s / u.apps[0].s * 100)}%"></i></div></div>`).join("")}</div>${u.apps.length > 6 && !ui.all ? `<button class="link" data-do="allApps">كل التطبيقات (${u.apps.length})</button>` : ""}` : `<div class="sub">لسه مفيش أرقام لليوم ده</div>`}</section>
-      <section class="card tight stack"><h2>آخر 7 أيام</h2><div class="week">${wk.map((x) => { const d = DAYS.find((k) => k[0] === isoDow(at(ago(x.i)))); return `<button class="${x.i === n ? "on" : ""}" data-do="ago" data-n="${x.i}" aria-label="${d[2]} ${dur(x.s)}"><span class="small" style="font-size:11px">${x.s >= 3600 ? Math.floor(x.s / 3600) + "س" : x.s >= 60 ? Math.floor(x.s / 60) + "د" : ""}</span><i style="height:${Math.round(x.s / max * 84) + 4}px"></i><span class="small">${d[1]}</span></button>`; }).join("")}</div></section>
-      <button class="card tight between" data-do="go" data-to="locked"><b>التطبيقات المقفولة</b><b style="color:var(--pinkink)">${locks || ""}</b></button></div>`;
+    const p = period(), s = src(), u = Stats.build(s, p.days, p.who), one = p.k === "day", devs = CM.x.devices || [], off = need().find((x) => x.key === "usage"), locks = lockRows().length;
+    const before = Stats.build(s, span(p.from + p.n, p.n), p.who).total, shown = one ? span(p.from <= 6 ? 0 : p.from - 3, 7) : p.days, all = Stats.build(s, shown, p.who);
+    const time = (ms) => { const d = new Date(ms); return clock(d.getHours(), d.getMinutes()); };
+    const kpis = [[u.unlocks, "مرة فتحت الجهاز"], [u.opens, "مرة فتحت تطبيق"], [u.apps.length, "تطبيق"], ...(one ? [[u.first ? time(u.first) : "", "أول استخدام"], [u.last ? time(u.last) : "", "آخر استخدام"]] : [[u.active ? dur(u.total / u.active) : 0, "متوسط اليوم"]]), [u.blocked, "محاولة فتح المقفول"]].filter((x) => x[0]);
+    const old = one ? (p.from ? "اليوم اللي قبله" : "امبارح كله") : p.k === "week" ? "الـ7 أيام اللي قبلهم" : "الـ30 يوم اللي قبلهم";
+    const list = u.apps.slice(0, ui.all ? 200 : 8), devSec = devs.map((d) => [d, u.apps.reduce((a, x) => a + (x.devs[d.id] || 0), 0)]).filter((x) => x[1] >= 60);
+    return `<div class="wrap stats">${head("التحليلات", one ? dayName(p.from) : p.k === "week" ? "آخر 7 أيام" : "آخر 30 يوم", `<button class="sq" data-do="go" data-to="devices" aria-label="أجهزتي">${ic("devs")}</button>`)}
+      ${off ? `<button class="card between warn wide" data-do="perm" data-key="usage"><span class="col"><b>الموبايل ده مش بيتحسب</b><span class="sub">فعّل «بيانات الاستخدام»</span></span><span class="link row">افتحه</span></button>` : ""}
+      <div class="stack wide"><div class="seg" role="group" aria-label="المدة">${[["day", "يوم"], ["week", "7 أيام"], ["month", "30 يوم"]].map(([k, l]) => `<button class="${p.k === k ? "on" : ""}" aria-pressed="${p.k === k}" data-do="range" data-id="${k}">${l}</button>`).join("")}</div>
+      ${devs.length > 1 ? `<div class="pills" role="group" aria-label="الجهاز">${[["all", "كل الأجهزة"], ...devs.map((d) => [d.id, d.name])].map(([k, l]) => `<button class="pill ${p.who === k ? "on" : ""}" aria-pressed="${p.who === k}" data-do="who" data-id="${k}">${esc(l)}</button>`).join("")}</div>` : ""}</div>
+      <section class="card stack"><div><div data-total style="font-size:44px;font-weight:700;line-height:1.3">${dur(u.total)}</div><div class="sub">${before >= 60 ? `${old}: ${dur(before)}` : "وانت بتستخدم الجهاز فعلًا بس"}</div></div>
+        ${u.total ? `<div class="kpis">${kpis.map(([v, l]) => `<div><b>${v}</b><span class="small">${l}</span></div>`).join("")}</div>` : `<div class="sub">لسه مفيش أرقام للوقت ده</div>`}</section>
+      <section class="card stack"><h2>${one ? "الأيام" : "كل يوم"}</h2>${dayBars(shown.map((d) => ({ day: d, s: all.perDay[d] })), one ? p.from : -1)}</section>
+      ${hoursCard(u, one)}
+      ${u.groups.length ? `<section class="card stack"><h2>وقتك راح في إيه</h2>${u.groups.map((g) => `<div class="app"><div class="between"><span>${g.l}</span><span>${dur(g.sec)} <span class="sub">${Math.round(g.sec / u.total * 100)}%</span></span></div><div class="bar"><i style="width:${Math.max(2, g.sec / u.groups[0].sec * 100)}%"></i></div></div>`).join("")}</section>` : ""}
+      ${u.apps.length ? `<section class="card stack"><h2>التطبيقات</h2>${list.map((a) => `<button class="app" data-do="app" data-id="${esc(a.key)}"><span class="row">${icon(a)}<span class="col grow"><b class="n" dir="auto">${esc(a.label)}</b>${a.opens ? `<span class="sub">فتحته ${many(a.opens, "مرة", "مرتين", "مرات")}</span>` : ""}</span><b>${sec(a.sec)}</b></span><span class="bar"><i style="width:${Math.max(2, a.sec / u.apps[0].sec * 100)}%"></i></span></button>`).join("")}${u.apps.length > list.length ? `<button class="link" data-do="allApps">كل التطبيقات (${u.apps.length})</button>` : ""}</section>` : ""}
+      ${sitesCard(p)}
+      ${devSec.length > 1 ? `<section class="card stack"><h2>الأجهزة</h2>${devSec.map(([d, v]) => `<div class="between"><span class="row">${ic(d.platform === "windows" ? "pc" : "phone")}${esc(d.name)}</span><b>${dur(v)}</b></div>`).join("")}</section>` : ""}
+      <button class="card tight between wide" data-do="go" data-to="locked"><b>التطبيقات المقفولة</b><b style="color:var(--pinkink)">${locks || ""}</b></button></div>`;
+  }
+  const pageLines = (list) => list.map((x) => `<div class="line"><span class="grow" dir="auto" style="overflow-wrap:anywhere;padding:8px 0">${esc(x.t)}</span><b style="flex:none">${sec(x.sec)}</b></div>`).join("");
+  function appSheet(key) {
+    const p = period(), u = Stats.build(src(), p.days, p.who), a = u.apps.find((x) => x.key === key); if (!a) return;
+    const here = p.who === "all" || p.who === st.device_id, web = browsers(a), logged = here ? Stats.sites(log.days, p.days, a.keys) : [], devs = CM.x.devices || [];
+    const sites = logged.filter((x) => x.site), titles = logged.filter((x) => !x.site).flatMap((x) => x.pages), used = Object.keys(a.devs), names = used.map((id) => (devs.find((d) => d.id === id) || {}).name).filter(Boolean);
+    const facts = [[dur(a.sec), "الوقت"], [a.opens, "مرة فتحته"], [a.opens > 1 ? sec(a.sec / a.opens) : 0, "في المرة"], [Math.round(a.sec / u.total * 100) + "%", "من وقتك"], [a.blocked, "محاولة وهو مقفول"]].filter((x) => x[0]);
+    sheet(`<div class="row">${icon(a)}<h2 class="grow" dir="auto" style="text-align:right">${esc(a.label)}</h2></div><div class="kpis">${facts.map(([v, l]) => `<div><b>${v}</b><span class="small">${l}</span></div>`).join("")}</div>
+      ${names.length > 1 ? `<div class="card">${used.map((id) => { const d = devs.find((q) => q.id === id); return d ? `<div class="between"><span>${esc(d.name)}</span><b>${sec(a.devs[id])}</b></div>` : ""; }).join("")}</div>` : names.length ? `<div class="sub">على ${esc(names[0])}</div>` : ""}
+      ${sites.length ? `<h2>المواقع</h2><div class="card tight">${sites.map((x) => `<button type="button" class="line" data-do="site" data-k="${esc(x.site)}"><b class="n grow" dir="ltr">${esc(x.site)}</b><b>${sec(x.sec)}</b></button>`).join("")}</div>` : web && here && CM.hasNative && log.on && !log.can ? `<button type="button" class="card between warn" data-do="perm" data-key="sites"><span class="sub">فعّل محاميحو في «إمكانية الوصول» عشان المواقع تظهر</span><span class="link row">افتح</span></button>` : ""}
+      ${titles.length ? `<h2>فتحت فيه إيه</h2><div class="card tight">${pageLines(titles.slice(0, 60))}</div>` : ""}<button class="btn soft">تمام</button>`); submit = closeSheet;
+  }
+  function siteSheet(name) {
+    const x = Stats.sites(log.days, period().days).find((q) => q.site === name); if (!x) return;
+    sheet(`<h2 dir="ltr" style="text-align:right;overflow-wrap:anywhere">${esc(x.site)}</h2><div class="kpis"><div><b>${sec(x.sec)}</b><span class="small">الوقت</span></div><div><b>${x.visits || 1}</b><span class="small">مرة فتحته</span></div></div>${x.pages.length ? `<h2>الصفحات</h2><div class="card tight">${pageLines(x.pages.slice(0, 100))}</div>` : ""}<button class="btn soft">تمام</button>`); submit = closeSheet;
   }
 
   // -- locks --
@@ -221,6 +268,8 @@
     return `<div class="wrap">${head("الإعدادات")}
       ${perms.length ? `<section class="card stack"><h2>الأذونات</h2>${perms.map((p) => `<div class="between"><span class="col grow"><b>${esc(p.title)}</b><span class="sub">${esc(p.why)}</span></span>${p.ok ? `<span class="box round on" aria-label="شغال">${ic("chk", 18, 3)}</span>` : `<button class="pill on" data-do="perm" data-key="${p.key}">افتح</button>`}</div>`).join("")}</section>` : ""}
       ${isPc() ? `<section class="card between"><b>يفتح مع الويندوز</b><button class="sw" role="switch" aria-checked="${!!st.startup}" aria-label="يفتح مع الويندوز" data-do="startup"><span></span></button></section>` : ""}
+      <section class="card stack"><h2>الشكل</h2>${themeSeg([["light", "فاتح"], ["dark", "غامق"], ["auto", "زي الجهاز"]], Theme.pref)}</section>
+      ${CM.hasNative ? `<section class="card stack"><div class="between"><span class="col grow"><b>سجّل المواقع والصفحات</b><span class="sub">بيتحفظ 30 يوم على الجهاز ده بس. مش بيتبعت لأي حد، ولا للي بيقفلك.</span></span><button class="sw" role="switch" aria-checked="${!!log.on}" aria-label="سجّل المواقع والصفحات" data-do="sitesOn"><span></span></button></div>${log.days.some((d) => d.items.length) ? `<button class="btn danger" data-do="sitesClear">امسح السجل</button>` : ""}</section>` : ""}
       <section class="card stack"><h2>الحساب</h2><b dir="ltr" style="text-align:right;overflow-wrap:anywhere">${esc(CM.session.email)}</b>
       <div class="sub">${CM.pending ? "فيه حاجات لسه ما اتبعتتش. هتتبعت لوحدها لما النت يرجع." : CM.x.at ? "كله محفوظ. آخر مرة " + when(CM.x.at) : ""}</div>
       <div class="sub">${st.linked ? "الجهاز ده مربوط بحسابك" : "الجهاز ده لسه بيتربط"}</div>
@@ -241,15 +290,16 @@
 
   // ---- draw ----------------------------------------------------------------------
   const PAGES = { home, notes, alarm, gym: gymPage, food, week, usage, locked, devices, settings };
-  const TABS = [["home", "اليوم", "home"], ["alarm", "المنبّه", "alarm"], ["gym", "التمرين", "gym"], ["food", "الأكل", "food"], ["usage", "الاستخدام", "usage"], ["locked", "المقفولة", "lock", 1], ["notes", "نوت", "mic", 1], ["devices", "أجهزتي", "devs", 1], ["settings", "الإعدادات", "gear", 1]];
+  const TABS = [["home", "اليوم", "home"], ["alarm", "المنبّه", "alarm"], ["gym", "التمرين", "gym"], ["food", "الأكل", "food"], ["usage", "التحليلات", "usage"], ["locked", "المقفولة", "lock", 1], ["notes", "نوت", "mic", 1], ["devices", "أجهزتي", "devs", 1], ["settings", "الإعدادات", "gear", 1]];
   const TABOF = { week: "food" };
+  const themeSeg = (o, now) => `<div class="seg" role="group" aria-label="الشكل">${o.map(([k, l]) => `<button type="button" class="${now === k ? "on" : ""}" aria-pressed="${now === k}" data-do="theme" data-id="${k}">${l}</button>`).join("")}</div>`;
   function render() {
     if (!CM.session || CM.session.dead) { const f = document.activeElement; if (f && f.closest && f.closest("form") && !ui.redraw) return; ui.redraw = 0; app.innerHTML = login(); return; }
     const m = $("main"), y = m ? m.scrollTop : 0, a = document.activeElement, key = a && a.dataset ? a.dataset.do + "|" + (a.dataset.id || a.dataset.n || a.dataset.to || "") : "";
-    app.innerHTML = `<main tabindex="-1" style="outline:0">${PAGES[page]()}</main><nav aria-label="الأقسام"><div class="brand">محاميحو</div>${TABS.map(([p, l, i, wide]) => `<button data-do="go" data-to="${p}" class="${wide ? "only-wide" : ""}" ${(TABOF[page] || page) === p ? 'aria-current="page"' : ""}>${ic(i)}${l}</button>`).join("")}</nav>`;
+    app.innerHTML = `<main tabindex="-1" style="outline:0">${PAGES[page]()}</main><nav aria-label="الأقسام"><div class="brand"><img src="logo.png" alt="" width="52" height="52"><span>محاميحو</span></div>${TABS.map(([p, l, i, wide]) => `<button data-do="go" data-to="${p}" class="${wide ? "only-wide" : ""}" ${(TABOF[page] || page) === p ? 'aria-current="page"' : ""}>${ic(i)}${l}</button>`).join("")}<div class="foot">${themeSeg([["light", "فاتح"], ["dark", "غامق"]], Theme.dark ? "dark" : "light")}</div></nav>`;
     $("main").scrollTop = y;
     if (key && !layer.firstChild) { const b = [...app.querySelectorAll("[data-do]")].find((e) => e.dataset.do + "|" + (e.dataset.id || e.dataset.n || e.dataset.to || "") === key); if (b) b.focus({ preventScroll: true }); }
-    if (page === "usage") loadIcons();
+    if (page === "usage") { loadIcons(); if (((ui.range || "day") !== "day" || ui.ago > 3) && CM.session) CM.history().then((y) => y && page === "usage" && !layer.firstChild && render()); }
   }
 
   // ---- sheets -----------------------------------------------------------------------
@@ -394,7 +444,11 @@
     mealNew: () => mealSheet(), mealEdit: (d) => mealSheet(find("fit_meals", d.id)), mealDel(d) { closeSheet(); undo("fit_meals", del("fit_meals", d.id), "الوجبة اتمسحت"); },
     cup(d) { const w = t("fit_water_logs").filter((x) => x.day === today()), cups = Math.min(8, Math.round(w.reduce((a, x) => a + x.ml, 0) / 250)), n = +d.n === cups ? cups - 1 : +d.n; if (n > cups) for (let i = cups; i < n; i++) add("fit_water_logs", { day: today(), ml: 250 }); else { let cut = (cups - n) * 250; for (const x of [...w].reverse()) { if (cut <= 0) break; del("fit_water_logs", x.id); cut -= x.ml; } if (cut < 0) add("fit_water_logs", { day: today(), ml: -cut }); } },
     weekDay(d) { ui.wd = +d.n; render(); },
-    who(d) { ui.who = d.k; ui.all = 0; render(); }, ago(d) { ui.ago = +d.n; render(); }, allApps() { ui.all = 1; render(); },
+    who(d) { ui.who = d.id; ui.all = 0; ui.hour = null; render(); }, ago(d) { ui.range = "day"; ui.ago = +d.n; ui.hour = null; render(); }, allApps() { ui.all = 1; render(); }, allSites() { ui.allSites = 1; render(); },
+    range(d) { ui = { range: d.id, who: ui.who }; render(); }, hour(d) { ui.hour = +d.n; render(); }, app: (d) => appSheet(d.id), site: (d) => siteSheet(d.k),
+    theme(d) { Theme.set(d.id); render(); },
+    async sitesOn() { await native("sites.set", { on: !log.on }); await loadLog(); render(); },
+    sitesClear: () => confirmSheet("تمسح سجل المواقع؟", "كل المواقع والصفحات المتسجلة على الجهاز ده هتتمسح، ومش هترجع.", "امسح السجل", async () => { await native("sites.clear"); await loadLog(); toast("السجل اتمسح"); }, 1),
     perm: (d) => native("perm.open", { key: d.key }),
     async startup() { await native("startup.set", { on: !st.startup }); refreshNative(); },
     update: () => native("open", { url: "https://" + SITE }),
@@ -544,14 +598,17 @@
   CM.on("ring", startRing);
   CM.on("ring.over", () => closeRing());
   CM.on("dictate", (e) => mic && mic.got(e));
-  CM.on("resume", () => { refreshNative(); CM.sync().then(link); });
+  Theme.changed = (dark) => native("theme", { dark });
+  CM.on("dark", (d) => Theme.system(!!d.dark));
+  CM.on("resume", () => { refreshNative(); loadLog(); CM.sync().then(link); });
   CM.on("open", (d) => { if (PAGES[d.page]) go(d.page); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { refreshNative(); CM.sync().then(link); } });
   window.addEventListener("online", () => CM.sync());
-  setInterval(() => { if (!document.hidden) { refreshNative(); CM.sync(); } }, 60000);
+  setInterval(() => { if (!document.hidden) { refreshNative(); if (page === "usage") loadLog(); CM.sync(); } }, 60000);
   (async () => {
     info = (await native("info")) || window.CM_TEST_INFO || info;
-    await CM.start(info); render();
+    if (info.dark != null) Theme.system(!!info.dark); else Theme.changed(Theme.dark);
+    await CM.start(info); render(); loadLog();
     if (info.ring) startRing(info.ring);
     if (info.open && PAGES[info.open]) go(info.open);
     await refreshNative();

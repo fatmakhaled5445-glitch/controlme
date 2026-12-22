@@ -12,6 +12,7 @@ import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import com.controlme.agent.service.Alarms
+import com.controlme.agent.service.AppBlocker
 import com.controlme.agent.service.UsageTracker
 import org.json.JSONArray
 import org.json.JSONObject
@@ -37,12 +38,14 @@ class Permissions(private val a: Activity, private val askNotifications: () -> U
         val battery = a.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(a.packageName)
         add("battery", "الشغل في الخلفية", "عشان الموبايل ما يقفلوش", battery || (picky && prefs.getBoolean("battery_tried", false)))
         if (picky) add("autostart", "التشغيل التلقائي", "عشان يشتغل بعد ما الموبايل يتقفل ويتفتح", prefs.getBoolean("autostart_tried", false), true)
+        add("sites", "المواقع اللي بتفتحها", "عشان التحليلات تقولك فتحت إيه على كروم. لو مقفول: معلومات التطبيق، النقط فوق، «السماح بالإعدادات المقيّدة»", AppBlocker.instance != null, true)
         return out
     }
 
     fun open(key: String) {
         when (key) {
             "usage" -> go(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, pkg), Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            "sites" -> go(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             "overlay" -> go(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg))
             "notify" -> askNotifications()
             "alarm" -> if (Build.VERSION.SDK_INT >= 31 && !Alarms.canBeExact(a)) go(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg))

@@ -5,7 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -21,8 +21,11 @@ import com.controlme.agent.service.Alarms
 import com.controlme.agent.service.AppIcons
 import com.controlme.agent.service.CommandExecutor
 import com.controlme.agent.service.CommandService
+import com.controlme.agent.service.AppBlocker
+import com.controlme.agent.service.SiteLog
 import com.controlme.agent.service.UsageTracker
 import com.controlme.agent.ui.Dictation
+import com.controlme.agent.ui.Look
 import com.controlme.agent.ui.Reply
 import com.controlme.agent.ui.WebHost
 import org.json.JSONArray
@@ -43,8 +46,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        @Suppress("DEPRECATION") window.statusBarColor = Color.parseColor("#141230")
-        @Suppress("DEPRECATION") window.navigationBarColor = Color.parseColor("#232152")
+        bars()
         perms = Permissions(this) { notifications() }
         host = WebHost(this, ::handle)
         speech = Dictation(this) { host.event("dictate", it) }
@@ -56,6 +58,9 @@ class MainActivity : ComponentActivity() {
         host.start()
         if (savedInstanceState == null) fixUsage(intent)
     }
+
+    private fun bars() = Look.bars(this, if (Look.dark(this)) 0xFF232152.toInt() else 0xFFFFFFFF.toInt())
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); host.event("dark", JSONObject().put("dark", Look.phoneIsDark(this))) }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent); fixUsage(intent)
@@ -85,10 +90,14 @@ class MainActivity : ComponentActivity() {
         when (name) {
             "info" -> reply(JSONObject().put("platform", "android").put("version", BuildConfig.VERSION_NAME)
                 .put("url", BuildConfig.SUPABASE_URL).put("anon", BuildConfig.SUPABASE_ANON_KEY)
-                .put("session", AccountStore.load(this)).put("open", intent?.getStringExtra("open") ?: ""))
+                .put("session", AccountStore.load(this)).put("dark", Look.phoneIsDark(this)).put("open", intent?.getStringExtra("open") ?: ""))
             "session.set" -> { AccountStore.save(this, args.optString("session")); reply(ok()) }
             "status" -> reply(status())
             "usage" -> reply(JSONObject().put("days", usage(args.optInt("days", 7))))
+            "sites" -> reply(JSONObject().put("on", SiteLog.isOn(this)).put("can", AppBlocker.instance != null).put("days", SiteLog.read(this, args.optInt("days", 30))))
+            "sites.set" -> { SiteLog.setOn(this, args.optBoolean("on")); reply(ok()) }
+            "sites.clear" -> { SiteLog.clear(this); reply(ok()) }
+            "theme" -> { Look.set(this, args.optBoolean("dark")); runOnUiThread { bars(); host.web.setBackgroundColor(Look.background(this)) }; reply(ok()) }
             "icons" -> { val k = args.optJSONArray("keys") ?: JSONArray(); val out = JSONObject()
                 for (i in 0 until k.length()) AppIcons.pngFor(this, k.getString(i))?.let { out.put(k.getString(i), it) }; reply(out) }
             "perm.open" -> runOnUiThread { perms.open(args.optString("key")); reply(ok()) }
@@ -120,7 +129,9 @@ class MainActivity : ComponentActivity() {
         for (ago in 0 until days.coerceIn(1, 7)) {
             val snap = UsageTracker.snapshotFor(this, ago); val apps = JSONArray()
             UsageTracker.appsOf(this, snap).forEach { apps.put(JSONObject().put("key", it.pkg).put("label", it.label).put("seconds", it.seconds).put("opens", it.opens)) }
-            out.put(JSONObject().put("day", UsageTracker.dayString(ago)).put("apps", apps))
+            out.put(JSONObject().put("day", UsageTracker.dayString(ago)).put("apps", apps)
+                .put("unlocks", snap.unlocks).put("first_use", snap.firstUseMs).put("last_use", snap.lastUseMs).put("hourly", JSONArray(snap.hourly))
+                .put("opens", JSONObject(snap.opens as Map<*, *>)).put("blocked", JSONObject(UsageTracker.blockedOn(this, UsageTracker.dayString(ago)) as Map<*, *>)))
         }
         return out
     }

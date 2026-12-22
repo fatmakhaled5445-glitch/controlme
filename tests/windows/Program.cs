@@ -59,5 +59,11 @@ Check("opens at 7 tomorrow", (long)(night.OpensAt(tue.AddHours(23.5))!.Value - t
 var hour = Rule("{\"until\":\"" + DateTimeOffset.Now.AddHours(1).ToString("o") + "\"}");
 Check("for an hour: locked now", hour.IsActiveNow ? 1 : 0, 1); Check("open after it", hour.IsActiveAt(DateTime.Now.AddMinutes(61)) ? 1 : 0, 0);
 Check("for good: no opening time", Rule("null").OpensAt(tue) is null ? 1 : 0, 1);
+// ---- sites ----
+void Same(string what, string? got, string? want) => Check(what + $" ({got ?? "-"})", got == want ? 1 : 0, 1);
+Same("full address", SiteNames.Of("https://www.YouTube.com/watch?v=1"), "youtube.com"); Same("as Chrome shows it", SiteNames.Of("web.whatsapp.com"), "web.whatsapp.com"); Same("with a port and a name", SiteNames.Of("http://a:b@m.shop.co.il:8080/x"), "shop.co.il"); Same("Arabic address", SiteNames.Of("\u200eموقع.مصر/صفحة"), "موقع.مصر");
+Same("a search is not a site", SiteNames.Of("best shoes 2.5 size"), null); Same("nor a browser page", SiteNames.Of("chrome://settings"), null); Same("nor a number", SiteNames.Of("3.14"), null); Same("nor empty", SiteNames.Of(""), null);
+Same("Chrome title", SiteNames.Page("(3) Lo-fi mix - YouTube - Google Chrome"), "Lo-fi mix - YouTube"); Same("Edge title", SiteNames.Page("Inbox and 5 more pages - Personal - Microsoft\u200b Edge"), "Inbox"); Same("Firefox title", SiteNames.Page("Home — Mozilla Firefox"), "Home");
+Check("private window noticed", SiteNames.IsPrivate("New Tab - Google Chrome (Incognito)") ? 1 : 0, 1); Check("a normal one is not", SiteNames.IsPrivate("YouTube - Google Chrome") ? 1 : 0, 0);
 Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
 return failed == 0 ? 0 : 1;
