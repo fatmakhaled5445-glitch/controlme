@@ -329,7 +329,6 @@ html[data-theme="dark"] .seg button.active{background:var(--surface-3)}
 .app{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) 0;border-bottom:1px solid var(--line)}
 .app:last-child{border-bottom:0}
 .app .av{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;font-weight:700;color:#fff;flex:none;font-size:15px}
-.av img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
 .av-sm{width:24px;height:24px;border-radius:7px;display:inline-grid;place-items:center;color:#fff;font-size:11px;font-weight:700;flex:none}
 .app .nm{font-weight:600}
 .app .pk{font-size:11.5px;color:var(--muted);direction:ltr;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -784,7 +783,22 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
             <div class="quick" id="quickGrid"></div>
             <p class="muted small" id="lastCmd" style="margin-top:var(--s3)"></p>
           </div>
-          <div class="card hidden" id="controllersCard">
+          <div class="card" id="screenCard">
+            <div class="card-head"><div><h3>شاشة الجهاز</h3><p class="muted" id="screenHint">لقطة الشاشة والمشاركة محتاجين موافقة صاحب الجهاز من إعدادات التطبيق عنده.</p></div>
+              <div class="row" style="gap:6px">
+                <button class="btn btn-secondary btn-sm hidden" id="controlBtn" type="button" aria-pressed="false">تحكّم</button>
+                <button class="btn btn-secondary btn-sm hidden" id="stopShareBtn" type="button">إيقاف المشاركة</button>
+              </div></div>
+            <div id="screenStage" class="screen-stage">
+              <img id="screenImg" class="screen-img hidden" alt="شاشة الجهاز">
+            </div>
+            <div id="screenCtl" class="hidden" style="margin-top:var(--s3)">
+              <input class="input" id="screenKbd" placeholder="اكتب هنا عشان تبعت للجهاز (Enter / Backspace بيتبعتوا)" aria-label="لوحة مفاتيح الجهاز" autocomplete="off">
+              <p class="muted small" style="margin-top:4px">دوس على الشاشة عشان تضغط في نفس المكان. الصورة بتتحدث كل ثانية تقريبًا، فالتحكم فيه تأخير بسيط.</p>
+            </div>
+            <p class="muted small" id="screenTime"></p>
+          </div>
+                    <div class="card hidden" id="controllersCard">
             <div class="row between">
               <div><h3>المسؤولون الموثوقون</h3><p class="muted">أشخاص تثقي فيهم يقدروا يقفلوا/يفتحوا تطبيقاتك على الجهاز ده بس. كل أمر بيعملوه بيتسجّل في «الأوامر»، وتقدري تلغي أي حد في أي وقت.</p></div>
               <button class="btn btn-secondary" id="ctrlInviteBtn" type="button" data-action="ctrl-invite">دعوة مسؤول</button>
@@ -912,7 +926,7 @@ video#qrVideo{width:100%;border-radius:var(--r);background:#000;margin-top:var(-
 
 <script>
 "use strict";
-const APP_VERSION = "2.0.0";
+const APP_VERSION = "2.3.0";
 const SUPABASE_URL = "https://jjkuuxllwidurqenbnix.supabase.co";
 const ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impqa3V1eGxsd2lkdXJxZW5ibml4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NTYyOTUsImV4cCI6MjExMjMzMjI5NX0.J4asOyJfwLhvChoNTOd-rqkUxbGpaFJ0wSRq4o4h4EI";
 
@@ -1268,23 +1282,11 @@ const dayStr = (offset=0) => { const d = new Date(); d.setHours(12,0,0,0); d.set
 const fmtDur = (sec) => { sec = Math.round(sec||0); const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60); return h ? `${nf.format(h)} س ${nf.format(m)} د` : `${nf.format(m)} د`; };
 const isOnline = (d) => !!d.last_seen_at && (Date.now() - new Date(d.last_seen_at).getTime()) < 120000;
 const appColor = (k) => { let h = 0; for (const c of String(k)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 55% 48%)`; };
-// Real app icons (uploaded by each device) keyed by app_key → data URL.
-// When we have one, show it; otherwise fall back to a coloured letter.
-let appIcons = {}, appIconsAt = 0;
-async function loadAppIcons(force = false){
-  if (!session) return;
-  if (!force && Date.now() - appIconsAt < 300000 && Object.keys(appIcons).length) return;
-  const r = await api(`/rest/v1/app_icons?select=app_key,png&limit=8000`);
-  if (r.ok){ const m = {}; (r.data || []).forEach(x => { if (x.png) m[x.app_key] = "data:image/png;base64," + x.png; }); appIcons = m; appIconsAt = Date.now(); }
-}
-const appAvatar = (label, key) => appIcons[key]
-  ? `<div class="av"><img src="${appIcons[key]}" alt="" loading="lazy" decoding="async"></div>`
-  : `<div class="av" style="background:${appColor(key)}">${esc((label || key || "?").trim().charAt(0).toUpperCase())}</div>`;
+const appAvatar = (label, key) => `<div class="av" style="background:${appColor(key)}">${esc((label || key || "?").trim().charAt(0).toUpperCase())}</div>`;
 
 // ---------------- data loading ----------------
 async function loadAll(){
   if (!session) return;
-  loadAppIcons();              // real app icons, app-wide (cached, fire-and-forget)
   await loadMyLinks();
   const r = await api("/rest/v1/devices?select=*&order=created_at.asc");
   if (r.ok){
@@ -1620,7 +1622,7 @@ function renderQuickGrid(d){
 function applyDeviceRole(d){
   if (!d) return;
   const owner = isDeviceOwner(d);
-  ["controllersCard","deleteCard","rulesCard","modesCard"].forEach(id => { const el = $(id); if (el) el.classList.toggle("hidden", !owner); });
+  ["controllersCard","deleteCard","rulesCard","modesCard","screenCard"].forEach(id => { const el = $(id); if (el) el.classList.toggle("hidden", !owner); });
   const badge = $("ctrlBadge");
   if (badge){
     if (owner){ badge.classList.add("hidden"); }
@@ -1861,6 +1863,100 @@ $("delDevBtn").onclick = () => {
 // design: this app never sees a device's screen or sends it input — it
 // only shows usage and locks/unlocks apps, all with the owner's consent.
 function pollScreenFrame(){ /* no-op: screen sharing removed */ }
+
+// ---------------- screen viewer + remote control ----------------
+let screenSharing = false, screenCanControl = false, controlOn = false, screenInputBusy = false;
+let lastFrameDevice = null, lastFrameAt = null;
+async function pollScreenFrame(){
+  if (!currentDeviceId || !session || currentDTab !== "overview" || document.hidden) return;
+  // T3: tell the server which frame we already hold; if it hasn't changed
+  // it answers `unchanged` and skips re-sending the (large) base64 JPEG.
+  const since = (lastFrameDevice === currentDeviceId && lastFrameAt) ? `&since=${enc(lastFrameAt)}` : "";
+  const r = await api(`/functions/v1/command-engine/device/screen-frame?device_id=${enc(currentDeviceId)}${since}`);
+  if (!r.ok) return;
+  const d = r.data || {};
+  screenSharing = !!d.sharing;
+  screenCanControl = !!d.remote_input;
+  if (d.unchanged){
+    // same frame we already show — nothing to redraw, just refresh status below.
+  } else if (d.jpeg_base64){
+    lastFrameDevice = currentDeviceId; lastFrameAt = d.updated_at || null;
+    $("screenImg").src = "data:image/jpeg;base64," + d.jpeg_base64;
+    $("screenImg").classList.remove("hidden");
+    $("screenTime").textContent = "آخر تحديث: " + fmtTime(d.updated_at);
+    $("screenHint").textContent = d.sharing ? "المشاركة شغالة — الصورة بتتحدث كل ثانية تقريبًا." : "دي آخر لقطة وصلت من الجهاز.";
+  } else { lastFrameDevice = currentDeviceId; lastFrameAt = null; $("screenImg").classList.add("hidden"); $("screenTime").textContent = ""; }
+  $("stopShareBtn").classList.toggle("hidden", !d.sharing);
+  // Control is offered only when the device granted remote control for the
+  // live session; if it goes away, controlling turns off.
+  $("controlBtn").classList.toggle("hidden", !(d.sharing && d.remote_input));
+  if (!(d.sharing && d.remote_input) && controlOn) setControl(false);
+}
+setInterval(pollScreenFrame, 1500);
+$("stopShareBtn").onclick = () => sendCommand("STOP_SCREEN_SHARE", {});
+
+function setControl(on){
+  controlOn = on && screenSharing && screenCanControl;
+  $("controlBtn").setAttribute("aria-pressed", controlOn ? "true" : "false");
+  $("controlBtn").classList.toggle("btn-primary", controlOn);
+  $("controlBtn").classList.toggle("btn-secondary", !controlOn);
+  $("controlBtn").textContent = controlOn ? "إيقاف التحكّم" : "تحكّم";
+  $("screenCtl").classList.toggle("hidden", !controlOn);
+  $("screenImg").classList.toggle("controlling", controlOn);
+  if (controlOn){ toast("التحكّم شغّال — دوس على الشاشة.", "ok"); $("screenKbd").focus(); }
+}
+$("controlBtn").onclick = () => setControl(!controlOn);
+
+// click on the shared image -> REMOTE_INPUT click at that fraction
+async function sendRemoteInput(payload){
+  if (!currentDeviceId || screenInputBusy) return;
+  screenInputBusy = true;
+  try {
+    const r = await api("/functions/v1/command-engine/commands", {method:"POST", body:{device_id: currentDeviceId, type:"REMOTE_INPUT", payload}});
+    if (!r.ok){
+      if (r.status === 409){ toast("التحكّم مش مسموح دلوقتي من الجهاز.", "bad"); setControl(false); }
+      else toast("تعذّر إرسال التحكّم.", "bad");
+    }
+  } finally { screenInputBusy = false; }
+}
+function imgFraction(e){
+  const img = $("screenImg"), rect = img.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const x = (e.clientX - rect.left) / rect.width, y = (e.clientY - rect.top) / rect.height;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+  return {x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y))};
+}
+$("screenImg").addEventListener("click", (e) => {
+  if (!controlOn) return;
+  const f = imgFraction(e); if (!f) return;
+  sendRemoteInput({kind:"click", x:f.x, y:f.y, button:0});
+});
+$("screenImg").addEventListener("contextmenu", (e) => {
+  if (!controlOn) return;
+  e.preventDefault();
+  const f = imgFraction(e); if (!f) return;
+  sendRemoteInput({kind:"click", x:f.x, y:f.y, button:1});
+});
+$("screenImg").addEventListener("wheel", (e) => {
+  if (!controlOn) return;
+  e.preventDefault();
+  const f = imgFraction(e); if (!f) return;
+  sendRemoteInput({kind:"scroll", x:f.x, y:f.y, dy: e.deltaY > 0 ? 3 : -3});
+}, {passive:false});
+// Windows virtual-key codes for the few non-text keys we forward.
+const VK = {Enter:13, Backspace:8, Tab:9, Escape:27, Delete:46, ArrowLeft:37, ArrowUp:38, ArrowRight:39, ArrowDown:40, Home:36, End:35};
+$("screenKbd").addEventListener("keydown", (e) => {
+  if (!controlOn) return;
+  if (VK[e.key] !== undefined){
+    e.preventDefault();
+    sendRemoteInput({kind:"key", code:VK[e.key], ctrl:e.ctrlKey, alt:e.altKey, shift:e.shiftKey, meta:e.metaKey});
+    $("screenKbd").value = "";
+  } else if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey){
+    e.preventDefault();
+    sendRemoteInput({kind:"text", text:e.key});
+    $("screenKbd").value = "";
+  }
+});
 
 // ---------------- apps ----------------
 function normalizeApps(result){
@@ -2227,7 +2323,6 @@ async function loadUsage(force = true){
   if (!currentDeviceId) return;
   if (!force && Date.now() - usageLoadedAt < 55000) return;
   usageLoadedAt = Date.now();
-  await loadAppIcons();
   const since = dayStr(-59), id = enc(currentDeviceId);
   const [r, l, st] = await Promise.all([
     api(`/rest/v1/usage_daily?select=day,app_key,app_label,seconds,updated_at&device_id=eq.${id}&day=gte.${since}&limit=20000`),
@@ -2417,7 +2512,6 @@ async function loadUsageHub(force = true){
   if (!devices.length){ renderUsageHub(); return; }
   if (!force && Date.now() - uhLoadedAt < 30000 && uhData.rows.length){ renderUsageHub(); return; }
   uhLoadedAt = Date.now();
-  await loadAppIcons();
   const since = dayStr(-29);
   const [r, st] = await Promise.all([
     api(`/rest/v1/usage_daily?select=device_id,day,app_key,app_label,seconds&day=gte.${since}&limit=20000`),
