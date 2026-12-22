@@ -24,6 +24,8 @@ else skipped "Database tests" "no reachable PostgreSQL (psql)"; fi
 
 if node -e "require('playwright')" 2>/dev/null; then
   run "Dashboard end-to-end (Chromium, mocked backend)" node tests/dashboard/e2e.mjs
+  run "Locking page" node tests/dashboard/lock.mjs
+  run "Shared phone/Windows screens" node tests/app-ui/e2e.mjs
 else skipped "Dashboard end-to-end" "playwright not installed"; fi
 
 if command -v dotnet >/dev/null && ls "$(dirname "$(readlink -f "$(command -v dotnet)")")"/sdk/*/Sdks/Microsoft.NET.Sdk.WindowsDesktop >/dev/null 2>&1; then

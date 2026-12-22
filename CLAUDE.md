@@ -1,0 +1,16 @@
+# محاميحو: read this before changing anything
+
+Decisions made by the owner (December 2026). Do not undo them:
+- Screen sharing, remote control and "trusted controllers" (المسؤولين) were removed on purpose. Do not bring them back.
+- The phone and Windows apps have the same content. Both show the same files in `app-ui/`; change a screen there once.
+- Apps are locked by ONE other person, from `/lock` on the website. The owner cannot open them; cancelling that person takes effect after 24 hours. The database enforces it (`20261224_life_app.sql`).
+- Usage counts real use only (idle time and sleep are not counted) and must stay accurate.
+- Keep the colours in `app-ui/app.css`.
+
+Where things are: `app-ui/` screens, `android/` and `windows/` the native part (alarm, usage, locking), `dashboard/` website, `backend/supabase/` server.
+
+Version: raise it in `android/app/build.gradle.kts` (versionCode too), `ControlMe.Agent.csproj`, `installer.iss` together. A push to `main` publishes a release; push to another branch first, `try.yml` then uses both apps on an emulator and on Windows and saves pictures to `ci-results-*`.
+
+Server function: production imports `command-engine/index.ts` from this repository at a fixed commit, so a change there needs a new deploy.
+
+Tests: `node tests/app-ui/e2e.mjs`, `node tests/dashboard/e2e.mjs`, `node tests/dashboard/lock.mjs`, `bash tests/run-all.sh`.
