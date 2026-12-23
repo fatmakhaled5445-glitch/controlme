@@ -1,0 +1,62 @@
+ready
+Performing Streamed Install
+Success
+
+ok   the app opens
+ok   signing in links the phone
+{"id":"b00d2f63-881b-45a8-8686-0467091e625c","status":"offline","last_seen_at":null,"fcm_token":null,"created_at":"2026-12-23T17:55:42.220Z","owner_id":"u1","platform":"android","name":"sdk_gphone64_x86_64","model":"Google sdk_gphone64_x86_64","os_version":"Android 14","hw":"9d3aef97c8d4f2ddff2f0a8512daf809945d447b"}
+ok   the phone is linked in the app
+perms [{"key":"usage","title":"بيانات الاستخدام","why":"عشان نحسب وقت كل تطبيق","ok":true,"optional":false},{"key":"overlay","title":"الظهور فوق التطبيقات","why":"عشان القفل والمنبّه يظهروا","ok":true,"optional":false},{"key":"notify","title":"الإشعارات","why":"عشان المنبّه ينبّهك","ok":true,"optional":false},{"key":"battery","title":"الشغل في الخلفية","why":"عشان الموبايل ما يقفلوش","ok":true,"optional":false},{"key":"sites","title":"المواقع اللي بتفتحها","why":"عشان التحليلات تقولك فتحت إيه على كروم. لو مقفول: معلومات التطبيق، النقط فوق، «السماح بالإعدادات المقيّدة»","ok":false,"optional":true}]
+ok   program names reach the server
+com.google.android.calendar com.android.camera2 com.android.chrome com.google.android.deskclock com.google.android.contacts com.google.android.apps.docs com.google.android.documentsui com.google.android.gm com.google.android.googlequicksearchbox com.google.android.apps.maps com.google.android.apps.messaging com.google.android.apps.photos com.android.stk com.google.android.youtube com.google.android.apps.youtube.music
+ok   heartbeat
+ok   25 seconds in Settings counted as 24
+ok   the page knows sites can be read
+sites: {"on":true,"can":true,"days":[{"day":"2026-12-23","items":[{"app":"com.android.chrome","site":"example.com","seconds":27,"visits":1,"pages":[{"t":"Example Domain","s":27}]}]}]}
+ok   example.com in Chrome counted: 27s, with its page name
+light: rgb(243, 244, 251) light
+timeline: {"now":1798048652873,"segs":[[1798048522383,1798048523426,"com.google.android.googlesdksetup"],[1798048547248,1798048572005,"com.android.settings"],[1798048609520,1798048641862,"com.android.chrome"]],"sessions":[],"labels":{"com.google.android.googlesdksetup":"com.google.android.googlesdksetup","com.android.settings":"Settings","com.android.chrome":"Chrome"},"stops":[],"pauses":[]}
+ok   stretches of use: Settings 24.757s
+ok   a small summary of the day is saved
+ok   the goal reminder comes
+ok   the evening reminder comes
+ok   a silent device is mentioned
+ok   a pause before Chrome
+ok   not now: Chrome is gone
+ok   it asks again
+ok   then it opens
+ok   and is left alone
+pauses: [[1798048709450,"com.android.chrome",0,""],[1798048725558,"com.android.chrome",1,""]]
+ok   both answers are remembered
+pin: {"ok":true}
+widget: {"can":true,"have":true}
+ok   a file that is not the published one is refused
+update: {"ok":true,"error":""}
+ok   the published file downloads, matches and goes to Android
+    topResumedActivity=ActivityRecord{c38794e u0 com.controlme.agent/.MainActivity t8}   ResumedActivity: ActivityRecord{c38794e u0 com.controlme.agent/.MainActivity t8}
+ok   the phone knows the task
+ok   the phone will wake for it
+ok   the reminder comes while it sleeps
+mWakefulness=Asleep
+ok   usage starts again from zero
+ok   and the site log is empty
+ok   Chrome is covered by the lock
+ok   other apps stay open
+alarm at 18:5
+ok   registered as an alarm clock
+awake? mWakefulness=Asleep
+ok   the alarm opens over the locked, dark phone
+ok   sound is playing as an alarm
+ok   pressing back and home does not escape it
+ok   alarm page answers
+ok   solving the sums stops it
+ok   sound stopped
+ok   the app opens after it
+ok   the one-time alarm is switched off everywhere
+ok   back in the app
+dictation: {"ok":true}
+looks: {"sessions":[[1798049122224,1798049131296,"com.android.settings"]],"stops":[1798049110613]}  5 type=SCREEN_INTERACTIVE 4 type=SCREEN_NON_INTERACTIVE 
+ok   the alarm's end is remembered
+ok   a quick look is noticed, with the app opened first
+ok   no crash
+ALL PASSED

@@ -1,0 +1,312 @@
+--------- beginning of main
+12-23 18:05:07.172   466  8197 W AudioTrack: pauseAndWait: timeout expired state:7 still pausing:7 after 40 ms
+12-23 18:05:07.174   466  8200 W Codec2Client: query -- param skipped: index = 1342179345.
+12-23 18:05:07.174   466  8200 W Codec2Client: query -- param skipped: index = 2415921170.
+--------- beginning of system
+12-23 18:05:07.426   521   536 W ProcessStats: Tracking association SourceState{ca7ea2c com.google.android.googlequicksearchbox:search/10132 BTop #13571} whose proc state 2 is better than process ProcessState{2666bde com.google.android.googlequicksearchbox:interactor/10132 pkg=com.google.android.googlequicksearchbox} proc state 4 (201 skipped)
+12-23 18:05:07.541   830   863 W Looper  : Slow dispatch took 136ms wmshell.main h=android.os.Handler c=com.android.wm.shell.transition.Transitions$TransitionPlayerImpl$$ExternalSyntheticLambda1@58e06a1 m=0
+12-23 18:05:07.542   830   863 W Looper  : Slow delivery took 136ms wmshell.main h=android.os.Handler c=android.window.TaskOrganizer$1$$ExternalSyntheticLambda3@50410c6 m=0
+12-23 18:05:07.544   830   863 W Looper  : Drained
+12-23 18:05:07.628   521   535 W ActivityTaskManager: Background activity start for com.controlme.agent allowed because SYSTEM_ALERT_WINDOW permission is granted.
+12-23 18:05:07.816  1093  1093 W BcSmartspaceCard: No title view to update
+12-23 18:05:07.816   830   863 W Looper  : Slow delivery took 72ms wmshell.main h=android.os.Handler c=com.android.wm.shell.pip.phone.PipController$$ExternalSyntheticLambda1@dea13b4 m=0
+12-23 18:05:07.987  1741  2310 W A       : Didn't find the session (MAIN_FEED, true)
+12-23 18:05:08.057  1741  2310 W A       : Didn't find the session (MAIN_FEED, false)
+12-23 18:05:08.121  1741  2339 W A       : RenderableStreamDataSource#loadData - failed precheck
+12-23 18:05:08.121  1741  2339 W A       : DiscoverPrecheckException(precheckFailureReason=com.google.android.apps.search.googleapp.discover.w.a.c@dff3f40)
+12-23 18:05:08.121  1741  2339 W A       : 	at com.google.android.apps.search.googleapp.discover.w.bb.d(PG:16)
+12-23 18:05:08.121  1741  2339 W A       : 	at com.google.android.apps.search.googleapp.discover.w.ap.invokeSuspend(PG:5)
+12-23 18:05:08.121  1741  2339 W A       : 	at com.google.android.apps.search.googleapp.discover.w.ap.invoke(PG:1)
+12-23 18:05:08.121  1741  2339 W A       : 	at kotlinx.coroutines.f.b.a(PG:1)
+12-23 18:05:08.121  1741  2339 W A       : 	at kotlinx.coroutines.m.a(PG:11)
+12-23 18:05:08.121  1741  2339 W A       : 	at com.google.android.apps.search.googleapp.discover.v.bb.f(PG:2)
+12-23 18:05:08.121  1741  2339 W A       : 	at com.google.android.apps.search.googleapp.discover.v.bb.d(PG:15)
+12-23 18:05:08.121  1741  2339 W A       : 	at com.google.android.apps.search.googleapp.discover.v.an.invokeSuspend(PG:1)
+12-23 18:05:08.121  1741  2339 W A       : 	at i.c.b.a.a.resumeWith(PG:4)
+12-23 18:05:08.121  1741  2339 W A       : 	at kotlinx.coroutines.bk.run(PG:14)
+12-23 18:05:08.121  1741  2339 W A       : 	at com.google.apps.tiktok.coroutines.f.run(PG:1)
+12-23 18:05:08.121  1741  2339 W A       : 	at com.google.android.libraries.i.ae.run(PG:1)
+12-23 18:05:08.121  1741  2339 W A       : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-23 18:05:08.121  1741  2339 W A       : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-23 18:05:08.121  1741  2339 W A       : 	at com.google.android.libraries.i.k.run(PG:2)
+12-23 18:05:08.121  1741  2339 W A       : 	at com.google.android.libraries.i.p.run(PG:4)
+12-23 18:05:08.121  1741  2339 W A       : 	at java.lang.Thread.run(Thread.java:1012)
+12-23 18:05:08.132   521   542 W ActivityTaskManager: Activity top resumed state loss timeout for ActivityRecord{97097e6 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}
+12-23 18:05:08.141   521   542 W ActivityTaskManager: Activity pause timeout for ActivityRecord{97097e6 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}
+12-23 18:05:08.143   830   863 W Looper  : Drained
+12-23 18:05:08.153  1741  2339 W A       : Queue length for executor EventBus is now 11. Perhaps some tasks are too long, or the pool is too small.
+12-23 18:05:08.156  1093  1093 W TextView: onProvideContentCaptureStructure(): calling assumeLayout()
+12-23 18:05:08.176   521  1653 W AppSearchIcing: icing-search-engine.cc:283: Error: 5, Message: Document (com.google.android.googlequicksearchbox$OneSearchZeroStateGoogleSuggestions/default, zp) not found.
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: Invalid input from icing corpus JSON flag.
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: android.util.MalformedJsonException: Use JsonReader.setLenient(true) to accept malformed JSON at line 123 column 2
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at android.util.JsonReader.syntaxError(JsonReader.java:1162)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at android.util.JsonReader.checkLenient(JsonReader.java:840)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at android.util.JsonReader.nextInArray(JsonReader.java:615)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at android.util.JsonReader.peek(JsonReader.java:345)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at android.util.JsonReader.hasNext(JsonReader.java:321)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.android.apps.gsa.searchbox.c.b.b.k.c(PG:7)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.android.apps.gsa.searchbox.c.b.b.k.<init>(PG:5)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.android.apps.gsa.staticplugins.searchboxroot.features.n.a.c.<init>(PG:16)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.android.apps.gsa.staticplugins.searchboxroot.b.a(PG:14)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.android.apps.gsa.staticplugins.searchboxroot.x.<init>(PG:7)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.android.apps.gsa.binaries.velvet.app.akd.b(PG:15)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at dagger.a.e.b(PG:1)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.android.apps.gsa.staticplugins.searchboxroot.a.a.a(PG:3)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.android.apps.gsa.binaries.velvet.app.ok.f(Unknown Source:2541)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.android.apps.gsa.binaries.velvet.app.ok.b(PG:1)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.android.apps.gsa.search.core.service.g.a.c.a(PG:2)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.android.libraries.gsa.k.a.f.a(PG:2)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.common.util.concurrent.dx.a(PG:1)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.common.util.concurrent.cv.run(PG:4)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.common.util.concurrent.dz.run(PG:1)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.android.libraries.i.ae.run(PG:1)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.android.libraries.i.k.run(PG:2)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at com.google.android.libraries.i.p.run(PG:4)
+12-23 18:05:08.194  1741  2337 W CorpusConfigHelper: 	at java.lang.Thread.run(Thread.java:1012)
+12-23 18:05:08.195  1741  2337 W A       : Fetch failed. Renderable stream failure reason: USER_SIGNED_OUT
+12-23 18:05:08.195  1741  2337 W A       : DiscoverPrecheckException(precheckFailureReason=com.google.android.apps.search.googleapp.discover.w.a.c@dff3f40)
+12-23 18:05:08.195  1741  2337 W A       : 	at com.google.android.apps.search.googleapp.discover.w.bb.d(PG:16)
+12-23 18:05:08.195  1741  2337 W A       : 	at com.google.android.apps.search.googleapp.discover.w.ax.invokeSuspend(PG:5)
+12-23 18:05:08.195  1741  2337 W A       : 	at com.google.android.apps.search.googleapp.discover.w.ax.invoke(PG:1)
+12-23 18:05:08.195  1741  2337 W A       : 	at kotlinx.coroutines.f.b.a(PG:1)
+12-23 18:05:08.195  1741  2337 W A       : 	at kotlinx.coroutines.m.a(PG:11)
+12-23 18:05:08.195  1741  2337 W A       : 	at com.google.android.apps.search.googleapp.discover.w.bb.c(PG:2)
+12-23 18:05:08.195  1741  2337 W A       : 	at com.google.android.apps.search.googleapp.discover.v.am.invokeSuspend(PG:5)
+12-23 18:05:08.195  1741  2337 W A       : 	at com.google.android.apps.search.googleapp.discover.v.am.invoke(PG:1)
+12-23 18:05:08.195  1741  2337 W A       : 	at kotlinx.coroutines.f.b.a(PG:1)
+12-23 18:05:08.195  1741  2337 W A       : 	at kotlinx.coroutines.m.a(PG:11)
+12-23 18:05:08.195  1741  2337 W A       : 	at com.google.android.apps.search.googleapp.discover.v.al.invokeSuspend(PG:4)
+12-23 18:05:08.195  1741  2337 W A       : 	at i.c.b.a.a.resumeWith(PG:4)
+12-23 18:05:08.195  1741  2337 W A       : 	at kotlinx.coroutines.bk.run(PG:14)
+12-23 18:05:08.195  1741  2337 W A       : 	at com.google.apps.tiktok.coroutines.f.run(PG:1)
+12-23 18:05:08.195  1741  2337 W A       : 	at com.google.android.libraries.i.ae.run(PG:1)
+12-23 18:05:08.195  1741  2337 W A       : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-23 18:05:08.195  1741  2337 W A       : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-23 18:05:08.195  1741  2337 W A       : 	at com.google.android.libraries.i.k.run(PG:2)
+12-23 18:05:08.195  1741  2337 W A       : 	at com.google.android.libraries.i.p.run(PG:4)
+12-23 18:05:08.195  1741  2337 W A       : 	at java.lang.Thread.run(Thread.java:1012)
+12-23 18:05:08.571  1741  1741 W A       : Failed RenderableStream callback; SubscriptionCallbacks#onError(Throwable) called.
+12-23 18:05:08.571  1741  1741 W A       : com.google.android.apps.search.googleapp.discover.v.i: DiscoverPrecheckException(precheckFailureReason=com.google.android.apps.search.googleapp.discover.w.a.c@dff3f40)
+12-23 18:05:08.571  1741  1741 W A       : 	at com.google.android.apps.search.googleapp.discover.v.ak.a(PG:1)
+12-23 18:05:08.571  1741  1741 W A       : 	at com.google.android.apps.search.googleapp.discover.v.am.invokeSuspend(PG:17)
+12-23 18:05:08.571  1741  1741 W A       : 	at com.google.android.apps.search.googleapp.discover.v.am.invoke(PG:1)
+12-23 18:05:08.571  1741  1741 W A       : 	at kotlinx.coroutines.f.b.a(PG:1)
+12-23 18:05:08.571  1741  1741 W A       : 	at kotlinx.coroutines.m.a(PG:11)
+12-23 18:05:08.571  1741  1741 W A       : 	at com.google.android.apps.search.googleapp.discover.v.al.invokeSuspend(PG:4)
+12-23 18:05:08.571  1741  1741 W A       : 	at i.c.b.a.a.resumeWith(PG:4)
+12-23 18:05:08.571  1741  1741 W A       : 	at kotlinx.coroutines.bk.run(PG:14)
+12-23 18:05:08.571  1741  1741 W A       : 	at com.google.apps.tiktok.coroutines.f.run(PG:1)
+12-23 18:05:08.571  1741  1741 W A       : 	at com.google.android.libraries.i.ae.run(PG:1)
+12-23 18:05:08.571  1741  1741 W A       : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-23 18:05:08.571  1741  1741 W A       : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-23 18:05:08.571  1741  1741 W A       : 	at com.google.android.libraries.i.k.run(PG:2)
+12-23 18:05:08.571  1741  1741 W A       : 	at com.google.android.libraries.i.p.run(PG:4)
+12-23 18:05:08.571  1741  1741 W A       : 	at java.lang.Thread.run(Thread.java:1012)
+12-23 18:05:08.571  1741  1741 W A       : Caused by: DiscoverPrecheckException(precheckFailureReason=com.google.android.apps.search.googleapp.discover.w.a.c@dff3f40)
+12-23 18:05:08.571  1741  1741 W A       : 	at com.google.android.apps.search.googleapp.discover.w.bb.d(PG:16)
+12-23 18:05:08.571  1741  1741 W A       : 	at com.google.android.apps.search.googleapp.discover.w.ax.invokeSuspend(PG:5)
+12-23 18:05:08.571  1741  1741 W A       : 	at com.google.android.apps.search.googleapp.discover.w.ax.invoke(PG:1)
+12-23 18:05:08.571  1741  1741 W A       : 	at kotlinx.coroutines.f.b.a(PG:1)
+12-23 18:05:08.571  1741  1741 W A       : 	at kotlinx.coroutines.m.a(PG:11)
+12-23 18:05:08.571  1741  1741 W A       : 	at com.google.android.apps.search.googleapp.discover.w.bb.c(PG:2)
+12-23 18:05:08.571  1741  1741 W A       : 	at com.google.android.apps.search.googleapp.discover.v.am.invokeSuspend(PG:5)
+12-23 18:05:08.571  1741  1741 W A       : 	... 13 more
+12-23 18:05:08.589  1741  1741 W View    : requestLayout() improperly called by android.widget.FrameLayout{5db93eb V.E...... ......ID 0,0-1080,525 #7f0b0fee app:id/googleapp_discover_header_container} during layout: running second layout pass
+12-23 18:05:08.635  1741  2789 W SearchServiceCore: Abort, client detached.
+12-23 18:05:08.650  1093  1093 W TextView: onProvideContentCaptureStructure(): calling assumeLayout()
+12-23 18:05:09.746   466  8197 W AudioTrack: pauseAndWait: timeout expired state:7 still pausing:7 after 40 ms
+12-23 18:05:09.748   466  8200 W Codec2Client: query -- param skipped: index = 1342179345.
+12-23 18:05:09.748   466  8200 W Codec2Client: query -- param skipped: index = 2415921170.
+12-23 18:05:10.614   521  1694 W ForegroundServiceTypeLoggerModule: Logger should be tracking FGS types correctly for UID 10192 in package com.controlme.agent
+12-23 18:05:10.625   830   830 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-23 18:05:10.648   466  4665 W AMessage: failed to post message as target looper for handler 0 is gone.
+12-23 18:05:10.665   830   896 E OpenGLRenderer: Unable to match the desired swap behavior.
+12-23 18:05:10.693  2933  2933 W MediaPlayer: mediaplayer went away with unhandled events
+12-23 18:05:10.694   830   830 W TouchableRegionManager: onHeadsUpPinnedModeChanged
+12-23 18:05:10.694  2933  2933 W MediaPlayer: mediaplayer went away with unhandled events
+12-23 18:05:11.725  8282  8282 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-23 18:05:11.725  8282  8282 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-23 18:05:11.987   521  1698 E Transition: Trying to add a ready-group twice: Display{#0 state=ON size=1080x2400 ROTATION_0}
+12-23 18:05:11.996  2933  2933 W WindowOnBackDispatcher: OnBackInvokedCallback is not enabled for the application.
+12-23 18:05:11.996  2933  2933 W WindowOnBackDispatcher: Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+12-23 18:05:12.241   415   415 W adbd    : timeout expired while flushing socket, closing
+12-23 18:05:12.322  2933  2933 W cr_AwContents: WebView.destroy() called while WebView is still attached to window.
+12-23 18:05:12.329  2933  2933 W WindowOnBackDispatcher: sendCancelIfRunning: isInProgress=falsecallback=android.view.ViewRootImpl$$ExternalSyntheticLambda17@f502c64
+12-23 18:05:12.378   521  2414 W InputManager-JNI: Input channel object '5fb9d27 com.controlme.agent/com.controlme.agent.ui.AlarmActivity (client)' was disposed without first being removed with the input manager!
+12-23 18:05:14.073  8295  8295 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-23 18:05:14.073  8295  8295 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-23 18:05:14.986   521  3115 E TaskPersister: File error accessing recents directory (directory doesn't exist?).
+12-23 18:05:15.304  8299  8299 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-23 18:05:15.304  8299  8299 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-23 18:05:16.464  8303  8303 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-23 18:05:16.464  8303  8303 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-23 18:05:16.705  2915  2915 W Bundle  : Key android.speech.extras.SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS expected Integer but value was a java.lang.Long.  The default value 0 was returned.
+12-23 18:05:16.706  2915  2915 W Bundle  : Attempt to cast generated internal exception:
+12-23 18:05:16.706  2915  2915 W Bundle  : java.lang.ClassCastException: java.lang.Long cannot be cast to java.lang.Integer
+12-23 18:05:16.706  2915  2915 W Bundle  : 	at android.os.BaseBundle.getInt(BaseBundle.java:1296)
+12-23 18:05:16.706  2915  2915 W Bundle  : 	at android.content.Intent.getIntExtra(Intent.java:9043)
+12-23 18:05:16.706  2915  2915 W Bundle  : 	at bsp.c(PG:1)
+12-23 18:05:16.706  2915  2915 W Bundle  : 	at bsp.a(PG:68)
+12-23 18:05:16.706  2915  2915 W Bundle  : 	at com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService.onStartListening(PG:6)
+12-23 18:05:16.706  2915  2915 W Bundle  : 	at android.speech.RecognitionService.dispatchStartListening(RecognitionService.java:151)
+12-23 18:05:16.706  2915  2915 W Bundle  : 	at android.speech.RecognitionService.-$$Nest$mdispatchStartListening(Unknown Source:0)
+12-23 18:05:16.706  2915  2915 W Bundle  : 	at android.speech.RecognitionService$1.handleMessage(RecognitionService.java:100)
+12-23 18:05:16.706  2915  2915 W Bundle  : 	at android.os.Handler.dispatchMessage(Handler.java:106)
+12-23 18:05:16.706  2915  2915 W Bundle  : 	at android.os.Looper.loopOnce(Looper.java:205)
+12-23 18:05:16.706  2915  2915 W Bundle  : 	at android.os.Looper.loop(Looper.java:294)
+12-23 18:05:16.706  2915  2915 W Bundle  : 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-23 18:05:16.706  2915  2915 W Bundle  : 	at java.lang.reflect.Method.invoke(Native Method)
+12-23 18:05:16.706  2915  2915 W Bundle  : 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-23 18:05:16.706  2915  2915 W Bundle  : 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-23 18:05:16.722  2915  8307 W OggOpusInputStream: Beginning load of ogg_opus_encoder...
+12-23 18:05:16.724  2915  2915 W SystemLPSourceImpl: #getAvailablePackages: Note there is not reason to call this method, as getInstalledPackages() returns the same LanguagePacks for this impl.
+12-23 18:05:16.730   397   978 W ServiceManagerCppClient: Permission failure: android.permission.CALL_AUDIO_INTERCEPTION from uid=10148 pid=2915
+12-23 18:05:16.732  2915  8307 W OggOpusInputStream: ogg_opus_encoder (null) was loaded normally!
+12-23 18:05:16.741   342   358 E android.hardware.audio@7.1-impl.ranchu: updateSinkMetadata:364 failure: Result::NOT_SUPPORTED
+12-23 18:05:16.769   521  2367 W ForegroundServiceTypeLoggerModule: API event end called before start!
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: Failed to load method ExperimentalBidirectionalStream.Builder.addRequestAnnotation
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: java.lang.NoSuchMethodException: jjn.addRequestAnnotation [class java.lang.Object]
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at java.lang.Class.getMethod(Class.java:2937)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at java.lang.Class.getMethod(Class.java:2449)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at ibb.r(PG:1)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at iaz.c(PG:20)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at ibu.m(PG:2)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at ife.m(PG:2)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at iib.a(PG:1)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at iig.t(PG:10)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at iig.m(PG:16)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at icy.a(PG:64)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at frl.run(PG:19)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at cwx.b(PG:44)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at fwr.b(PG:3)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at gsz.run(PG:7)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at gtu.run(PG:1)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at gtv.run(PG:4)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at gsk.execute(PG:1)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at gtw.execute(PG:6)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at grk.q(PG:1)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at grk.j(PG:13)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at grk.p(PG:2)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at grn.e(PG:1)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at gro.run(PG:13)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at cqv.run(PG:5)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at bqj.run(PG:3)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at java.lang.Thread.run(Thread.java:1012)
+12-23 18:05:16.780  2915  3214 W grpc-java-cronet: 	at crf.run(PG:5)
+12-23 18:05:16.791  2915  3215 W MDD     : MDDManager Clearing MDD since FilesMetadata failed or needs migration.
+12-23 18:05:16.794  2915  3560 W SystemLPSourceImpl: #getAvailablePackages: Note there is not reason to call this method, as getInstalledPackages() returns the same LanguagePacks for this impl.
+12-23 18:05:16.795  2915  3262 W SodaLPDirGenerator: Returning no LP, as MDD does not support this locale.
+12-23 18:05:16.795  2915  3214 E SodaSpeechRecognizer: Failed to get language pack of required locale: error 12
+12-23 18:05:19.718   415   415 W adbd    : timeout expired while flushing socket, closing
+12-23 18:05:19.719   415   415 W adbd    : timeout expired while flushing socket, closing
+12-23 18:05:19.732   521   567 E EGL_emulation: eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+12-23 18:05:19.732   521   567 E EGL_emulation: tid 567: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+12-23 18:05:20.012   521  2414 W Transition: Transition already started id=33 state=2
+12-23 18:05:20.013   521   567 E Surface : freeAllBuffers: 1 buffers were freed while being dequeued!
+12-23 18:05:20.013   521   567 E Surface : getSlotFromBufferLocked: unknown buffer: 0x0
+12-23 18:05:20.017   521   543 W SurfaceControl: Invalid layer stack -1
+12-23 18:05:20.049   830   863 W Looper  : Slow dispatch took 37ms wmshell.main h=android.os.Handler c=com.android.wm.shell.transition.Transitions$TransitionPlayerImpl$$ExternalSyntheticLambda0@fc5aeb m=0
+12-23 18:05:20.072   342   358 E android.hardware.audio@7.1-impl.ranchu: updateSinkMetadata:364 failure: Result::NOT_SUPPORTED
+12-23 18:05:20.084  2915  8306 W AudioInputStreamProduce: #audio# read failed: read EOF from AudioAccessor.
+12-23 18:05:20.107  1013  1263 W bt_shim_scanner: packages/modules/Bluetooth/system/main/shim/le_scanning_manager.cc:190 Scan: Invalid state: start:0, current scan state: 0
+12-23 18:05:20.108  1013  1263 W BtGatt.ScanManager: There is no scan radio to stop
+12-23 18:05:20.115  2915  8313 W AudioInputStreamProduce: #audio# read failed: read EOF from AudioAccessor.
+12-23 18:05:20.160  2915  3262 W RecognitionClient: #onRecognitionFinished no speech - erroring
+12-23 18:05:20.161  2915  3262 W RecognitionClient: #onError space agsa_transcription_NO_SPEECH_DETECTED code -1!
+12-23 18:05:20.702   415   415 W adbd    : timeout expired while flushing socket, closing
+12-23 18:05:20.718   415   415 W adbd    : timeout expired while flushing socket, closing
+12-23 18:05:21.703   415   415 W adbd    : timeout expired while flushing socket, closing
+12-23 18:05:21.718   415   415 W adbd    : timeout expired while flushing socket, closing
+12-23 18:05:21.748   521  1696 W ActivityManager: Scheduling restart of crashed service com.google.android.webview/org.chromium.android_webview.services.MetricsBridgeService in 1000ms for connection
+12-23 18:05:22.224   521   521 E ActivityManager: Cancel pending or running compactions as system is awake
+12-23 18:05:22.225   521   567 E ActivityTaskManager: setVisibility=true while transition is not collecting or finishing ActivityRecord{c38794e u0 com.controlme.agent/.MainActivity t8} caller=com.android.server.wm.ActivityRecord.setVisibility:5287 com.android.server.wm.TaskFragment.resumeTopActivity:1393 com.android.server.wm.Task.resumeTopActivityInnerLocked:5044 com.android.server.wm.Task.resumeTopActivityUncheckedLocked:4974 com.android.server.wm.Task.resumeTopActivityUncheckedLocked:5025 com.android.server.wm.RootWindowContainer.lambda$applySleepTokens$20:2428 com.android.server.wm.RootWindowContainer.$r8$lambda$9xL80GDJRExKql35hTmQVg_ieD8:0 com.android.server.wm.RootWindowContainer$$ExternalSyntheticLambda10.accept:0 
+12-23 18:05:22.229   521   521 E NearbyManager: Cannot stop scan with this callback because it is never registered.
+12-23 18:05:22.235  2933  2933 W WindowOnBackDispatcher: OnBackInvokedCallback is not enabled for the application.
+12-23 18:05:22.235  2933  2933 W WindowOnBackDispatcher: Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+12-23 18:05:22.244  1013  1263 W bt_shim_scanner: packages/modules/Bluetooth/system/main/shim/le_scanning_manager.cc:190 Scan: Invalid state: start:0, current scan state: 0
+12-23 18:05:22.244  1013  1263 W BtGatt.ScanManager: There is no scan radio to stop
+12-23 18:05:22.250   387   438 E RanchuHwc: getLayer Unknown layer:76
+12-23 18:05:22.250   400   400 E HWComposer: getDeviceCompositionChanges: presentOrValidate failed for display 4619827259835644672: BadLayer (3)
+12-23 18:05:22.250   400   400 E CompositionEngine: chooseCompositionStrategy failed for EMU_display_0: -2147483648 (Unknown error -2147483648)
+12-23 18:05:22.338  5382  5396 W .gms.persistent: Large reply transaction of 1056768 bytes, interface descriptor , code 1
+12-23 18:05:22.398   830   830 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-23 18:05:22.398   830   830 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-23 18:05:22.466   830   863 W Looper  : Slow delivery took 71ms wmshell.main h=android.os.Handler c=com.android.wm.shell.splitscreen.SplitScreenController$$ExternalSyntheticLambda3@1513418 m=0
+12-23 18:05:22.470   521  2367 W ProcessStats: Tracking association SourceState{51a83ea com.google.android.gms.persistent/10131 BFgs #13694} whose proc state 4 is better than process ProcessState{91384ca com.google.android.gms/10131 pkg=com.google.android.gms} proc state 9 (63 skipped)
+12-23 18:05:23.565   521  2367 W AppOps  : Noting op not finished: uid 10131 pkg com.google.android.gms code 113 startTime of in progress event=1798048570585
+12-23 18:05:26.268   521  2367 W ActivityTaskManager: callingPackage for (uid=2000, pid=8371) has no WPC
+12-23 18:05:26.271   830   863 W Looper  : Drained
+12-23 18:05:26.273   521  1931 W WindowManager: Failed looking up window session=Session{94b3e7b 830:u0a10168} callers=com.android.server.wm.WindowManagerService.windowForClientLocked:6034 com.android.server.wm.WindowManagerService.removeWindow:1974 com.android.server.wm.Session.remove:231 
+12-23 18:05:26.282   521  2367 E Transition: Trying to add a ready-group twice: Display{#0 state=ON size=1080x2400 ROTATION_0}
+12-23 18:05:26.324  1039  1039 W ElapsedTimeUtils: getElapsedTime: sSuwFinishedTimeStamp is null
+12-23 18:05:26.325  1039  1039 W ElapsedTimeUtils: getElapsedTime: sSuwFinishedTimeStamp is null
+12-23 18:05:26.338  1039  1039 W ElapsedTimeUtils: getElapsedTime: sSuwFinishedTimeStamp is null
+12-23 18:05:26.421   830   863 W Looper  : Slow dispatch took 54ms wmshell.main h=android.os.Handler c=com.android.wm.shell.transition.DefaultTransitionHandler$$ExternalSyntheticLambda0@cc22f1d m=0
+12-23 18:05:26.421   830   863 W Looper  : Slow delivery took 52ms wmshell.main h=android.os.Handler c=com.android.wm.shell.bubbles.BubbleController$BubblesImpl$$ExternalSyntheticLambda5@6771592 m=0
+12-23 18:05:26.421   830   863 W Looper  : Drained
+12-23 18:05:26.448  1039  5142 W TileUtils: Found com.google.android.gms.auth.proximity.multidevice.SettingsMaterialNextActivity for intent Intent { act=com.android.settings.action.IA_SETTINGS } missing metadata 
+12-23 18:05:26.454  1039  1076 W OpenGLRenderer: Failed to initialize 101010-2 format, error = EGL_SUCCESS
+12-23 18:05:26.798  4956  8367 W MetricsFeatureProvider: Invalid suggestion ids!!! ids is null or empty. Please check. 
+12-23 18:05:26.800  4956  6920 W MetricsFeatureProvider: Invalid suggestion ids!!! ids is null or empty. Please check. 
+12-23 18:05:26.853  1039  1039 W ElapsedTimeUtils: getElapsedTime: sSuwFinishedTimeStamp is null
+12-23 18:05:26.854  1039  1039 W ElapsedTimeUtils: getElapsedTime: sSuwFinishedTimeStamp is null
+12-23 18:05:29.272   521  3115 E TaskPersister: File error accessing recents directory (directory doesn't exist?).
+12-23 18:05:29.823   415   415 W adbd    : timeout expired while flushing socket, closing
+12-23 18:05:29.828   415   415 W adbd    : timeout expired while flushing socket, closing
+12-23 18:05:29.831   415   415 W adbd    : timeout expired while flushing socket, closing
+12-23 18:05:29.831   415   415 W adbd    : timeout expired while flushing socket, closing
+12-23 18:05:30.823   415   415 W adbd    : timeout expired while flushing socket, closing
+12-23 18:05:30.828   415   415 W adbd    : timeout expired while flushing socket, closing
+12-23 18:05:31.324   521   567 E EGL_emulation: eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+12-23 18:05:31.324   521   567 E EGL_emulation: tid 567: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+12-23 18:05:31.604  1039  1039 W ElapsedTimeUtils: getElapsedTime: sSuwFinishedTimeStamp is null
+12-23 18:05:31.604  1039  1039 W ElapsedTimeUtils: getElapsedTime: sSuwFinishedTimeStamp is null
+12-23 18:05:31.604  1039  1039 W ElapsedTimeUtils: getElapsedTime: sSuwFinishedTimeStamp is null
+12-23 18:05:31.611   521   567 E Surface : freeAllBuffers: 1 buffers were freed while being dequeued!
+12-23 18:05:31.611   521   567 E Surface : getSlotFromBufferLocked: unknown buffer: 0x0
+12-23 18:05:31.643   521  1698 W Transition: Transition already started id=35 state=2
+12-23 18:05:31.648   521  1876 W SurfaceControl: Invalid layer stack -1
+12-23 18:05:31.650   830   863 W Looper  : Slow delivery took 32ms wmshell.main h=android.os.Handler c=com.android.wm.shell.transition.Transitions$TransitionPlayerImpl$$ExternalSyntheticLambda0@83924d5 m=0
+12-23 18:05:31.657   830   863 W Looper  : Drained
+12-23 18:05:31.689  1013  1263 W bt_shim_scanner: packages/modules/Bluetooth/system/main/shim/le_scanning_manager.cc:190 Scan: Invalid state: start:0, current scan state: 0
+12-23 18:05:31.689  1013  1263 W BtGatt.ScanManager: There is no scan radio to stop
+12-23 18:05:32.228   521  1698 W AppOps  : Noting op not finished: uid 10131 pkg com.google.android.gms code 113 startTime of in progress event=1798048570585
+12-23 18:05:32.383  1741  2789 W A       : Queue length for executor EventBus is now 11. Perhaps some tasks are too long, or the pool is too small.
+12-23 18:05:32.579   415   415 W adbd    : timeout expired while flushing socket, closing
+12-23 18:05:33.827   521   521 E ActivityManager: Cancel pending or running compactions as system is awake
+12-23 18:05:33.828   521   521 W ProcessStats: Tracking association SourceState{e05a4c7 com.android.settings/1000 Top #13753} whose proc state 1 is better than process ProcessState{1aeab97 com.google.android.permissioncontroller/10183 pkg=com.google.android.permissioncontroller} proc state 2 (206 skipped)
+12-23 18:05:33.833   521   521 E NearbyManager: Cannot stop scan with this callback because it is never registered.
+12-23 18:05:33.844   521   567 E ActivityTaskManager: setVisibility=true while transition is not collecting or finishing ActivityRecord{caf1470 u0 com.android.settings/.homepage.SettingsHomepageActivity t9} caller=com.android.server.wm.ActivityRecord.setVisibility:5287 com.android.server.wm.TaskFragment.resumeTopActivity:1393 com.android.server.wm.Task.resumeTopActivityInnerLocked:5044 com.android.server.wm.Task.resumeTopActivityUncheckedLocked:4974 com.android.server.wm.Task.resumeTopActivityUncheckedLocked:5025 com.android.server.wm.RootWindowContainer.lambda$applySleepTokens$20:2428 com.android.server.wm.RootWindowContainer.$r8$lambda$9xL80GDJRExKql35hTmQVg_ieD8:0 com.android.server.wm.RootWindowContainer$$ExternalSyntheticLambda10.accept:0 
+12-23 18:05:33.865  1039  1039 W ElapsedTimeUtils: getElapsedTime: sSuwFinishedTimeStamp is null
+12-23 18:05:33.866   387   438 E RanchuHwc: getLayer Unknown layer:81
+12-23 18:05:33.866   400   400 E HWComposer: getDeviceCompositionChanges: presentOrValidate failed for display 4619827259835644672: BadLayer (3)
+12-23 18:05:33.866   400   400 E CompositionEngine: chooseCompositionStrategy failed for EMU_display_0: -2147483648 (Unknown error -2147483648)
+12-23 18:05:33.871  1013  1263 W bt_shim_scanner: packages/modules/Bluetooth/system/main/shim/le_scanning_manager.cc:190 Scan: Invalid state: start:0, current scan state: 0
+12-23 18:05:33.871  1013  1263 W BtGatt.ScanManager: There is no scan radio to stop
+12-23 18:05:33.875  1039  1039 W ElapsedTimeUtils: getElapsedTime: sSuwFinishedTimeStamp is null
+12-23 18:05:33.876  1039  1039 W ElapsedTimeUtils: getElapsedTime: sSuwFinishedTimeStamp is null
+12-23 18:05:33.999  4956  8367 W MetricsFeatureProvider: Invalid suggestion ids!!! ids is null or empty. Please check. 
+12-23 18:05:34.002  4956  6920 W MetricsFeatureProvider: Invalid suggestion ids!!! ids is null or empty. Please check. 
+12-23 18:05:34.004  1039  5142 W TileUtils: Found com.google.android.gms.auth.proximity.multidevice.SettingsMaterialNextActivity for intent Intent { act=com.android.settings.action.IA_SETTINGS } missing metadata 
+12-23 18:05:34.007  1039  1039 W ElapsedTimeUtils: getElapsedTime: sSuwFinishedTimeStamp is null
+12-23 18:05:34.007  1039  1039 W ElapsedTimeUtils: getElapsedTime: sSuwFinishedTimeStamp is null
+12-23 18:05:34.042   830   830 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-23 18:05:34.047  5382  5382 W DiscoveryManager: BroadcastReceiver not registered
+12-23 18:05:34.048  5382  5584 W DatabaseProcessor: processLocalDevices: failed to get the network info with non-null networkId.
+12-23 18:05:34.052   830   830 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-23 18:05:34.060  5382  5547 W .gms.persistent: Large reply transaction of 1056768 bytes, interface descriptor , code 1
+12-23 18:05:36.929   521  1698 W ActivityTaskManager: callingPackage for (uid=2000, pid=8414) has no WPC
+12-23 18:05:36.933  1039  1039 W ElapsedTimeUtils: getElapsedTime: sSuwFinishedTimeStamp is null
+12-23 18:05:36.933  1039  1039 W ElapsedTimeUtils: getElapsedTime: sSuwFinishedTimeStamp is null
+12-23 18:05:36.933  1039  1039 W ElapsedTimeUtils: getElapsedTime: sSuwFinishedTimeStamp is null
+12-23 18:05:36.934   521  1876 W WindowManager: Failed looking up window session=Session{94b3e7b 830:u0a10168} callers=com.android.server.wm.WindowManagerService.windowForClientLocked:6034 com.android.server.wm.WindowManagerService.removeWindow:1974 com.android.server.wm.Session.remove:231 
+12-23 18:05:36.934   521  2679 E Transition: Trying to add a ready-group twice: Display{#0 state=ON size=1080x2400 ROTATION_0}
+12-23 18:05:36.938  2933  2933 W WindowOnBackDispatcher: OnBackInvokedCallback is not enabled for the application.
+12-23 18:05:36.938  2933  2933 W WindowOnBackDispatcher: Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+12-23 18:05:37.097   521   539 W ziparchive: Unable to open '/data/app/~~VyApbZvh0Vo41_1hzZj2dA==/com.controlme.agent-Hbm6YNWmsCsEqRK212F2ig==/base.dm': No such file or directory
+12-23 18:05:37.389  2933  3316 W controlme.agent: Long monitor contention with owner ThreadPoolForeg (3343) at void org.chromium.device.sensors.PlatformSensorProvider.a(org.chromium.device.sensors.PlatformSensor)(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:46) waiters=1 in void org.chromium.device.sensors.PlatformSensorProvider.a(org.chromium.device.sensors.PlatformSensor) for 296ms
+12-23 18:05:39.932   521  3115 E TaskPersister: File error accessing recents directory (directory doesn't exist?).
