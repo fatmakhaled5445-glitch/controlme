@@ -74,7 +74,7 @@ public static class LocalState
             using var d = JsonDocument.Parse(Get("partner"));
             if (d.RootElement.ValueKind != JsonValueKind.Object) return false;
             return !d.RootElement.TryGetProperty("ends_at", out var e) || e.ValueKind != JsonValueKind.String
-                || DateTimeOffset.Parse(e.GetString()!) > DateTimeOffset.UtcNow;
+                || DateTimeOffset.Parse(e.GetString()!) > Wall.UtcNow;
         }
         catch { return false; }
     }

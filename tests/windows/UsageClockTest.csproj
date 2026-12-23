@@ -10,5 +10,6 @@
     <Compile Include="../../windows/src/ControlMe.Agent/Core/AlarmClock.cs" />
     <Compile Include="../../windows/src/ControlMe.Agent/Core/SiteNames.cs" />
     <Compile Include="../../windows/src/ControlMe.Agent/Core/Models.cs" />
+    <Compile Include="../../windows/src/ControlMe.Agent/Core/Wall.cs" />
   </ItemGroup>
 </Project>

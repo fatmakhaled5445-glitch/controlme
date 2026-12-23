@@ -15,6 +15,8 @@ Decisions made by the owner (December 2026). Do not undo them:
 
 Where things are: `app-ui/` screens, `android/` and `windows/` the native part (alarm, usage, locking), `dashboard/` website, `backend/supabase/` server.
 
+Windows: read the time from `Wall`, never `DateTime.Now` (one real PC has a clock that jumps back while it is on). The server's `Date` header sets it.
+
 Version: raise it in `android/app/build.gradle.kts` (versionCode too), `ControlMe.Agent.csproj`, `installer.iss` together. A push to `main` publishes a release; push to another branch first, `try.yml` then uses both apps on an emulator and on Windows and saves pictures to `ci-results-*`.
 
 Server function: production imports `command-engine/index.ts` from this repository at a fixed commit, so a change there needs a new deploy.

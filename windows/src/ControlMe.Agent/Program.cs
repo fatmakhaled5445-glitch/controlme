@@ -44,6 +44,7 @@ public static class Program
                 e.Handled = true;
             };
 
+            Wall.Start(LocalState.Get("clock_good"), v => LocalState.Set("clock_good", v));
             var config = AgentConfig.Load();
             var logger = new AgentLogger();
             var supabase = new SupabaseClient(config, logger);
@@ -51,7 +52,7 @@ public static class Program
             var usage = new UsageTracker(logger);
             blocker.BlockedAttempt += usage.RecordBlocked; // count blocked opens like the phone
             var executor = new CommandExecutor(blocker, logger);
-            var alarms = new AlarmClock(LocalState.Get, LocalState.Set, DateTime.Now);
+            var alarms = new AlarmClock(LocalState.Get, LocalState.Set, Wall.Now);
             var service = new AgentService(supabase, executor, blocker, logger, config, usage, alarms);
 
             var window = new MainWindow(service, supabase, blocker, alarms, config, logger);

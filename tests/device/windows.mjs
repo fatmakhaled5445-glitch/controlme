@@ -37,6 +37,12 @@ ps("Start-Process msinfo32"); await wait(6000); look1(); await wait(3000); desk(
 // a task with an hour
 const tz = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4), due = tz.toISOString().slice(0, 10); await put("tasks", [{ id: "tr", owner_id: "u1", title: "Call Ahmed", done: false, due, remind_min: tz.getUTCHours() * 60 + tz.getUTCMinutes(), created_at: "2026" }]); await p.ev("CM.sync()");
 await until("the task reminder comes", () => { ps("Add-Type -A System.Windows.Forms; [Windows.Forms.Cursor]::Position = New-Object Drawing.Point (Get-Random 300), (Get-Random 300); [Windows.Forms.SendKeys]::SendWait('{F15}')"); return /remind_told[^,]*tr@/.test(ps("Get-Content $env:LOCALAPPDATA\\ControlMe\\state.json")); }, 60000, 3000); await put("tasks", []); await p.ev("CM.sync()");
+// the computer's own clock jumps back six hours while it is on
+{ const day = "CM.native('usage',{days:2}).then(u=>u.days.map(d=>[d.day,d.last,d.apps.reduce((a,x)=>a+x.seconds,0)]))", t0 = performance.now(), real = Date.now(), right = () => real + performance.now() - t0; const b4 = await p.ev(day); console.log(ps("Set-Date (Get-Date).AddHours(-6)")); await wait(12000); start(); for (let i = 0; i < 6; i++) { look(); await wait(3500); }
+  const af = await p.ev(day), page = await p.ev("Date.now()"), pc = Date.now(); console.log("clock:", JSON.stringify({ b4, af, real: right(), page, pc }));
+  pc < right() - 5 * 36e5 ? console.log("ok   (the clock really was moved)") : (fails.push("clock not moved"), console.log("FAIL the clock did not move"));
+  af[0][0] === b4[0][0] && Math.abs(af[0][1] - right()) < 90000 && af[0][2] > b4[0][2] + 8 ? console.log("ok   use is still written under the right hour") : (fails.push("wrong clock"), console.log("FAIL use under a wrong clock"));
+  Math.abs(page - right()) < 5000 ? console.log("ok   the screens know the time too") : (fails.push("page clock"), console.log("FAIL page clock")); ps("Set-Date (Get-Date).AddHours(6)"); await wait(6000); }
 // set back to zero from the server
 const count = "CM.native('usage',{days:7}).then(u=>u.days.reduce((n,d)=>n+d.apps.reduce((a,x)=>a+x.seconds,0),0))", was = await p.ev(count); await put("usage_resets", [{ device_id: dev.id, since: Date.now() }]);
 await until("usage starts again from zero (was " + was + "s)", async () => (await p.ev(count)) < Math.min(20, was), 130000);

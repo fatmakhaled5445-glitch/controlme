@@ -28,6 +28,20 @@ Check("and goes on after waking", c2.Advance(8 * 60 * Min + 3000, 0, false, fals
 Check("lock screen is not an app", UsageClock.IsSystemSurface("lockapp.exe") ? 1 : 0, 1);
 Check("chrome is an app", UsageClock.IsSystemSurface("chrome.exe") ? 1 : 0, 0);
 
+// ---- a computer whose own clock is wrong ----
+const long Hr = 60 * Min, Real = 1_798_000_000_000;
+var w = new WallClock(0, Real - Hr);
+Check("not checked yet: wait", w.Settled(Real - 17 * Hr, 5_000) ? 1 : 0, 0);
+Check("clock before the last good time: keep waiting", w.Settled(Real - 17 * Hr, 10 * Min) ? 1 : 0, 0);
+Check("no internet but a sane clock: use it", w.Settled(Real, 3 * Min) ? 1 : 0, 1);
+w.Learn(Real, Real - 17 * Hr, 10_000);
+Check("17 hours behind: the server's time counts", w.Now(Real - 17 * Hr, 10_000), Real);
+Check("and goes on by itself", w.Now(Real - 17 * Hr, 10_000 + Hr), Real + Hr);
+Check("Windows puts its clock right: nothing jumps", w.Now(Real + 2 * Hr, 10_000 + 2 * Hr), Real + 2 * Hr);
+w = new WallClock(0, 0); w.Learn(Real, Real + 20_000, 0);
+Check("20 seconds off: the computer's clock is fine", w.Now(Real + 20_000, 0), Real + 20_000);
+Check("clock moved back by hand: not believed", w.Now(Real - 5 * Hr, 60_000), Real + 80_000);
+
 // ---- the alarm clock ----
 const string One = "{\"id\":\"a\",\"hour\":7,\"minute\":0,\"days\":[],\"snooze\":1,\"on_pc\":true,\"enabled\":true}";
 string Al(string days, string more = "\"on_pc\":true,\"enabled\":true") => "[{\"id\":\"a\",\"hour\":7,\"minute\":0,\"days\":[" + days + "],\"snooze\":1," + more + "}]";

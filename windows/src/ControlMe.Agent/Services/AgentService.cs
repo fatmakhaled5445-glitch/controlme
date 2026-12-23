@@ -80,7 +80,7 @@ public sealed class AgentService : IDisposable
         if (!_supabase.IsConfigured) return false;
         _sawAuthReject = false;
         var ok = await _supabase.HeartbeatAsync(ct);
-        if (ok) LastHeartbeatOkAt = DateTimeOffset.Now;
+        if (ok) LastHeartbeatOkAt = Wall.UtcNow.ToLocalTime();
         else if (_sawAuthReject) DeviceTokenRejected?.Invoke();
         return ok;
     }
@@ -329,12 +329,12 @@ public sealed class AgentService : IDisposable
             if (!await _supabase.HeartbeatAsync(ct)) healthy = false;
             else
             {
-                LastHeartbeatOkAt = DateTimeOffset.Now;
+                LastHeartbeatOkAt = Wall.UtcNow.ToLocalTime();
                 _lastHeartbeat = Environment.TickCount64;
             }
         }
 
-        if (healthy) LastSyncOkAt = DateTimeOffset.Now;
+        if (healthy) LastSyncOkAt = Wall.UtcNow.ToLocalTime();
         return healthy;
     }
 

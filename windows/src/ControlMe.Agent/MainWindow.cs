@@ -157,6 +157,8 @@ public sealed class MainWindow : Window
                 ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
             core.WebMessageReceived += async (_, e) => { if (e.Source.StartsWith(Origin, StringComparison.Ordinal)) await AnswerAsync(e.TryGetWebMessageAsString()); };
             core.ProcessFailed += (_, _) => Dispatcher.BeginInvoke(() => { try { core.Reload(); } catch { } });
+            _toldOffset = Wall.OffsetMs;
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(ClockScript.Replace("OFF", _toldOffset.ToString()));
             core.Navigate(Origin + "index.html?v=" + typeof(MainWindow).Assembly.GetName().Version);
         }
         catch (Exception ex)
@@ -227,7 +229,7 @@ public sealed class MainWindow : Window
                 var n = a.TryGetProperty("days", out var d) ? Math.Clamp(d.GetInt32(), 1, 7) : 7;
                 return new
                 {
-                    days = Enumerable.Range(0, n).Select(i => DateTime.Now.Date.AddDays(-i).ToString("yyyy-MM-dd")).Select(day => (day, m: _service.Usage.MoreOf(day))).Select(x0 => new
+                    days = Enumerable.Range(0, n).Select(i => Wall.Now.Date.AddDays(-i).ToString("yyyy-MM-dd")).Select(day => (day, m: _service.Usage.MoreOf(day))).Select(x0 => new
                     {
                         day = x0.day, unlocks = x0.m.Unlocks, first_use = x0.m.First, last_use = x0.m.Last, hourly = x0.m.Hourly, opens = x0.m.Opens, blocked = x0.m.Blocked,
                         apps = _service.Usage.AppsOf(x0.day).Where(x => x.Seconds >= 10).Select(x => new { key = x.Key, label = x.Label, seconds = x.Seconds, opens = x.Opens }),
@@ -259,7 +261,7 @@ public sealed class MainWindow : Window
             case "alarm.fired.ack": _alarms.ForgetFired(a.GetProperty("ids").EnumerateArray().Select(x => x.GetString()!)); return Ok;
             case "alarm.test": StartRing(a.GetProperty("alarm").GetRawText(), 0, true); return Ok;
             case "alarm.stop": if (_ringing is { } r && !_test) { _alarms.Stopped(r); UsageTracker.AlarmStopped(); } EndRing(); return Ok;
-            case "alarm.snooze": if (_ringing is { } s) _alarms.Snooze(s, _snoozes - 1, DateTime.Now); EndRing(); return Ok;
+            case "alarm.snooze": if (_ringing is { } s) _alarms.Snooze(s, _snoozes - 1, Wall.Now); EndRing(); return Ok;
             case "startup.set":
             {
                 using var key = Registry.CurrentUser.CreateSubKey(RunKey);
@@ -331,43 +333,57 @@ public sealed class MainWindow : Window
             NativeMethods.GetWindowThreadProcessId(hwnd, out var pid);
             var exe = "";
             try { using var p = System.Diagnostics.Process.GetProcessById((int)pid); exe = p.ProcessName.ToLowerInvariant() + ".exe"; } catch { }
-            if (exe.Length > 4 && !AppBlocker.IsProtected(exe) && !_blocker.IsBlocked(exe) && Daily.Ask(exe, DateTime.Now) is { } label)
+            if (exe.Length > 4 && !AppBlocker.IsProtected(exe) && !_blocker.IsBlocked(exe) && Daily.Ask(exe, Wall.Now) is { } label)
             {
                 PauseNotice.Show(label, hwnd, (open, why) =>
                 {
-                    Daily.Answered(exe, open, why, DateTime.Now);
+                    Daily.Answered(exe, open, why, Wall.Now);
                     if (open) { NativeMethods.ShowWindow(hwnd, 9); NativeMethods.SetForegroundWindow(hwnd); }
                 });
                 return;
             }
         }
         if (++_ticks % 15 != 0 || UserPresence.IdleMs() > UsageClock.IdleLimitMs && !UserPresence.DisplayKeptOn()) return;
-        if (Daily.Due(_service.Usage.TotalSeconds(_service.Usage.TodayKey()), DateTime.Now) is { } note)
+        if (Daily.Due(_service.Usage.TotalSeconds(_service.Usage.TodayKey()), Wall.Now) is { } note)
         {
             _noteOpens = note.Page;
             _tray.ShowBalloonTip(8000, note.Title, note.Text, System.Windows.Forms.ToolTipIcon.None);
         }
     }
 
+    // The screens ask the page for the time; give them the right one too.
+    private const string ClockScript = "(()=>{let off=OFF;const D=Date,now=()=>D.now()+off;window.Date=class extends D{constructor(...a){if(a.length)super(...a);else super(now())}static now(){return now()}};window.__clock=(v)=>{off=v}})()";
+    private long _toldOffset;
+    private void TellClock()
+    {
+        var off = Wall.OffsetMs;
+        if (!_ready || Math.Abs(off - _toldOffset) < 2_000) return;
+        _toldOffset = off;
+        _ = _web.CoreWebView2?.ExecuteScriptAsync($"window.__clock&&window.__clock({off})");
+        Event("resume", new { });
+    }
+
     private void Second()
     {
         try { Remind(); } catch (Exception ex) { _log.Warn($"Reminder failed: {ex.Message}"); }
-        if (_alarms.Due(DateTime.Now) is { } due)
+        TellClock();
+        // A clock not yet checked could ring the wrong alarm; Late covers the wait.
+        if (Wall.Settled && _alarms.Due(Wall.Now) is { } due)
         {
             // Two in the same minute: one task is enough for both.
             if (_ringing is not null && !_test) _alarms.Stopped(due.Alarm); else StartRing(due.Alarm, due.Snoozes, false);
         }
         if (_ringing is null) return;
-        if (DateTime.Now - _rangAt > TimeSpan.FromMinutes(30)) { if (!_test) _alarms.Stopped(_ringing); EndRing(); Event("ring.over", new { }); return; }
+        if (Wall.Now - _rangAt > TimeSpan.FromMinutes(30)) { if (!_test) _alarms.Stopped(_ringing); EndRing(); Event("ring.over", new { }); return; }
         // No screen to answer on (page failed): do not beep forever.
-        if (!_ready && DateTime.Now - _rangAt > TimeSpan.FromMinutes(2)) { _alarms.Stopped(_ringing); EndRing(); return; }
+        if (!_ready && Wall.Now - _rangAt > TimeSpan.FromMinutes(2)) { _alarms.Stopped(_ringing); EndRing(); return; }
         if (!_test && !IsActive) BringUp();
     }
 
     private void StartRing(string alarm, int snoozes, bool test)
     {
         if (_ringing is null) _before = (WindowState, IsVisible);
-        (_ringing, _snoozes, _test, _rangAt) = (alarm, snoozes, test, DateTime.Now);
+        (_ringing, _snoozes, _test, _rangAt) = (alarm, snoozes, test, Wall.Now);
         BringUp();
         Topmost = true; WindowState = WindowState.Maximized;
         _beeper.Start();

@@ -43,7 +43,7 @@ public sealed class SiteLog
     /// <summary>One look at the program in front, <paramref name="seconds"/> after the last.</summary>
     public void Look(IntPtr hwnd, string exe, string label, string title, int seconds)
     {
-        if (!On) { _last = ""; return; }
+        if (!On || !Wall.Settled) { _last = ""; return; }
         var site = "";
         if (SiteNames.IsBrowser(exe))
         {
@@ -61,7 +61,7 @@ public sealed class SiteLog
         }
         lock (_lock)
         {
-            var day = DateTime.Now.ToString("yyyy-MM-dd");
+            var day = Wall.Now.ToString("yyyy-MM-dd");
             if (!_days.TryGetValue(day, out var d)) _days[day] = d = new();
             var key = exe + "\n" + site;
             if (!d.TryGetValue(key, out var it)) { if (d.Count >= 400) return; d[key] = it = new(); }
@@ -112,7 +112,7 @@ public sealed class SiteLog
     public object Days(int count)
     {
         lock (_lock)
-            return Enumerable.Range(0, Math.Clamp(count, 1, KeepDays)).Select(i => DateTime.Now.Date.AddDays(-i).ToString("yyyy-MM-dd")).Where(_days.ContainsKey).Select(day => new
+            return Enumerable.Range(0, Math.Clamp(count, 1, KeepDays)).Select(i => Wall.Now.Date.AddDays(-i).ToString("yyyy-MM-dd")).Where(_days.ContainsKey).Select(day => new
             {
                 day,
                 items = _days[day].Select(x => new
@@ -130,7 +130,7 @@ public sealed class SiteLog
         lock (_lock)
         {
             if (!_dirty) return;
-            var oldest = DateTime.Now.Date.AddDays(-KeepDays).ToString("yyyy-MM-dd");
+            var oldest = Wall.Now.Date.AddDays(-KeepDays).ToString("yyyy-MM-dd");
             foreach (var k in _days.Keys.Where(k => string.CompareOrdinal(k, oldest) < 0).ToList()) _days.Remove(k);
             try { Directory.CreateDirectory(AppFolder.Path); File.WriteAllText(_path + ".new", JsonSerializer.Serialize(_days)); File.Move(_path + ".new", _path, true); _dirty = false; } catch { }
         }

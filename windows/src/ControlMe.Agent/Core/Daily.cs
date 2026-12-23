@@ -18,7 +18,7 @@ public static class Daily
 
     private static JsonObject? _data;
     private static readonly object Gate = new();
-    private static string Today => DateTime.Now.ToString("yyyy-MM-dd");
+    private static string Today => Wall.Now.ToString("yyyy-MM-dd");
 
     public static JsonObject Data() { lock (Gate) { if (_data is null) try { _data = JsonNode.Parse(LocalState.Get("daily")) as JsonObject; } catch { } return _data ??= new(); } }
     public static void Set(string json)

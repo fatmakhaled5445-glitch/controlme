@@ -75,7 +75,7 @@ public sealed class UsageTracker : IDisposable
             else if (e.Reason == SessionSwitchReason.SessionUnlock)
             {
                 _locked = false;
-                Day(Today()).Unlocks++;
+                if (Wall.Settled) Day(Today()).Unlocks++;
             }
         }
     }
@@ -124,35 +124,53 @@ public sealed class UsageTracker : IDisposable
 
         lock (_lock)
         {
-            var d = Day(Today());
-            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            if (d.FirstMs == 0) d.FirstMs = now;
-            d.LastMs = now;
-            d.Hourly[DateTime.Now.Hour] += step;
-
-            if (!d.Apps.TryGetValue(key, out var app))
-            {
-                app = new AppAgg { Label = label };
-                d.Apps[key] = app;
-            }
-            app.Seconds += step;
-            if (!string.IsNullOrEmpty(label)) app.Label = label;
-            if (string.IsNullOrEmpty(app.Path) && !string.IsNullOrEmpty(exePath)) app.Path = exePath;
-
-            // An "open" = the foreground app changed to this one.
-            if (_lastKey != key)
-            {
-                d.Opens[key] = d.Opens.TryGetValue(key, out var o) ? o + 1 : 1;
-                _lastKey = key;
-            }
-            // Stretches of use, for «عاداتك». Stay here; only a small summary leaves.
-            var from = now - step * 1000L;
-            if (d.Segs.Count > 0 && d.Segs[^1] is var g && g.K == key && from - g.E < 15_000) g.E = now;
-            else if (d.Segs.Count < 4000) d.Segs.Add(new Seg { K = key, S = from, E = now });
+            // The clock is not checked yet: write it down when it is.
+            _held.Add((Environment.TickCount64, step, key, label, exePath));
+            if (Wall.Settled) WriteHeld();
+            else if (_held.Count > 20_000) _held.RemoveAt(0);
         }
         var title = new System.Text.StringBuilder(512);
         NativeMethods.GetWindowText(hwnd, title, title.Capacity);
         Sites.Look(hwnd, key, label, title.ToString(), step);
+    }
+
+    private readonly List<(long Tick, int Step, string Key, string Label, string? Path)> _held = new();
+
+    /// <summary>Call inside the lock, with the clock settled.</summary>
+    private void WriteHeld()
+    {
+        var zero = Wall.NowMs - Environment.TickCount64;
+        foreach (var h in _held) Write(zero + h.Tick, h.Step, h.Key, h.Label, h.Path);
+        _held.Clear();
+    }
+
+    private void Write(long now, int step, string key, string label, string? exePath)
+    {
+        var at = DateTimeOffset.FromUnixTimeMilliseconds(now).LocalDateTime;
+        var d = Day(at.ToString("yyyy-MM-dd"));
+        if (d.FirstMs == 0) d.FirstMs = now;
+        d.LastMs = now;
+        d.Hourly[at.Hour] += step;
+
+        if (!d.Apps.TryGetValue(key, out var app))
+        {
+            app = new AppAgg { Label = label };
+            d.Apps[key] = app;
+        }
+        app.Seconds += step;
+        if (!string.IsNullOrEmpty(label)) app.Label = label;
+        if (string.IsNullOrEmpty(app.Path) && !string.IsNullOrEmpty(exePath)) app.Path = exePath;
+
+        // An "open" = the foreground app changed to this one.
+        if (_lastKey != key)
+        {
+            d.Opens[key] = d.Opens.TryGetValue(key, out var o) ? o + 1 : 1;
+            _lastKey = key;
+        }
+        // Stretches of use, for «عاداتك». Stay here; only a small summary leaves.
+        var from = now - step * 1000L;
+        if (d.Segs.Count > 0 && d.Segs[^1] is var g && g.K == key && from - g.E < 15_000) g.E = now;
+        else if (d.Segs.Count < 4000) d.Segs.Add(new Seg { K = key, S = from, E = now });
     }
 
     private static string FriendlyLabel(Process p, string fallback)
@@ -167,7 +185,7 @@ public sealed class UsageTracker : IDisposable
         return fallback.Length > 0 ? char.ToUpperInvariant(fallback[0]) + fallback[1..] : fallback;
     }
 
-    private static string Today() => DateTime.Now.ToString("yyyy-MM-dd");
+    private static string Today() => Wall.Now.ToString("yyyy-MM-dd");
 
     private DayData Day(string day)
     {
@@ -200,16 +218,16 @@ public sealed class UsageTracker : IDisposable
     {
         lock (_lock)
         {
-            var list = Enumerable.Range(0, days + 1).Select(i => DateTime.Now.Date.AddDays(i - days).ToString("yyyy-MM-dd")).Where(_days.ContainsKey).Select(x => _days[x]).ToList();
+            var list = Enumerable.Range(0, days + 1).Select(i => Wall.Now.Date.AddDays(i - days).ToString("yyyy-MM-dd")).Where(_days.ContainsKey).Select(x => _days[x]).ToList();
             var labels = new Dictionary<string, string>();
             foreach (var a in list.SelectMany(x => x.Apps)) labels[a.Key] = a.Value.Label;
             var stops = LocalState.Get("alarm_stops").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToArray();
-            return new { now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), segs = list.SelectMany(x => x.Segs).Select(x => new object[] { x.S, x.E, x.K }).ToList(), sessions = Array.Empty<object>(), labels, stops, pauses = JsonSerializer.Deserialize<JsonElement>(Daily.PauseLog()) };
+            return new { now = Wall.NowMs, segs = list.SelectMany(x => x.Segs).Select(x => new object[] { x.S, x.E, x.K }).ToList(), sessions = Array.Empty<object>(), labels, stops, pauses = JsonSerializer.Deserialize<JsonElement>(Daily.PauseLog()) };
         }
     }
 
     /// <summary>Someone switched the alarm off (it did not just give up).</summary>
-    public static void AlarmStopped() => LocalState.Set("alarm_stops", string.Join(',', LocalState.Get("alarm_stops").Split(',', StringSplitOptions.RemoveEmptyEntries).TakeLast(19).Append(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString())));
+    public static void AlarmStopped() => LocalState.Set("alarm_stops", string.Join(',', LocalState.Get("alarm_stops").Split(',', StringSplitOptions.RemoveEmptyEntries).TakeLast(19).Append(Wall.NowMs.ToString())));
 
     /// <summary>The rest of a day's numbers, for the statistics page.</summary>
     public (int Unlocks, long First, long Last, long[] Hourly, Dictionary<string, int> Opens, Dictionary<string, int> Blocked) MoreOf(string day)
@@ -279,7 +297,7 @@ public sealed class UsageTracker : IDisposable
             var list = new List<(string, long)>();
             for (var i = n - 1; i >= 0; i--)
             {
-                var day = DateTime.Now.Date.AddDays(-i).ToString("yyyy-MM-dd");
+                var day = Wall.Now.Date.AddDays(-i).ToString("yyyy-MM-dd");
                 list.Add((day, _days.TryGetValue(day, out var d) ? (long)d.Apps.Values.Sum(a => a.Seconds) : 0));
             }
             return list;
@@ -313,7 +331,7 @@ public sealed class UsageTracker : IDisposable
         {
             for (var i = 1; i <= 3; i++)
             {
-                var day = DateTime.Now.Date.AddDays(-i).ToString("yyyy-MM-dd");
+                var day = Wall.Now.Date.AddDays(-i).ToString("yyyy-MM-dd");
                 if (_finalized.Contains(day) || !_days.ContainsKey(day)) continue;
                 var p = PayloadFor(day);
                 if (p is not null) result.Add(p);
@@ -329,7 +347,13 @@ public sealed class UsageTracker : IDisposable
     /// another account or was set back to zero.</summary>
     public void StartOver(long reset = 0)
     {
-        lock (_lock) { _days.Clear(); _finalized.Clear(); _lastKey = null; Save(); }
+        lock (_lock)
+        {
+            // Days that began after the reset hold nothing old: keep them.
+            var last = reset == 0 ? "9999" : DateTimeOffset.FromUnixTimeMilliseconds(reset).LocalDateTime.ToString("yyyy-MM-dd");
+            foreach (var k in _days.Keys.Where(k => string.CompareOrdinal(k, last) <= 0).ToList()) _days.Remove(k);
+            _finalized.Clear(); _held.Clear(); _lastKey = null; Save();
+        }
         Sites.Clear();
         LocalState.Set("usage_reset", reset.ToString());
         LocalState.Set("alarm_stops", "");
@@ -378,6 +402,7 @@ public sealed class UsageTracker : IDisposable
     {
         lock (_lock)
         {
+            if (!Wall.Settled) return;
             var d = Day(Today());
             d.Blocked[appKey] = d.Blocked.TryGetValue(appKey, out var v) ? v + 1 : 1;
         }
@@ -392,6 +417,9 @@ public sealed class UsageTracker : IDisposable
             if (File.Exists(_path))
             {
                 var store = JsonSerializer.Deserialize<Store>(File.ReadAllText(_path));
+                // An hour has 3600 seconds; a clock that jumped back once wrote more.
+                foreach (var d in store?.Days.Values ?? Enumerable.Empty<DayData>())
+                    for (var h = 0; h < d.Hourly.Length; h++) d.Hourly[h] = Math.Min(d.Hourly[h], 3600);
                 if (store?.Days is not null)
                     return (store.Days, store.Finalized ?? new HashSet<string>());
             }
@@ -402,12 +430,13 @@ public sealed class UsageTracker : IDisposable
 
     private void Save()
     {
+        if (!Wall.Settled) return; // a clock in the wrong year would throw good days away
         // Drop days older than KeepDays so the file stays small.
-        var cutoff = DateTime.Now.Date.AddDays(-KeepDays).ToString("yyyy-MM-dd");
+        var cutoff = Wall.Now.Date.AddDays(-KeepDays).ToString("yyyy-MM-dd");
         foreach (var k in _days.Keys.Where(k => string.CompareOrdinal(k, cutoff) < 0).ToList())
             _days.Remove(k);
         _finalized.RemoveWhere(k => string.CompareOrdinal(k, cutoff) < 0);
-        var recent = DateTime.Now.Date.AddDays(-9).ToString("yyyy-MM-dd");
+        var recent = Wall.Now.Date.AddDays(-9).ToString("yyyy-MM-dd");
         foreach (var k in _days.Where(k => string.CompareOrdinal(k.Key, recent) < 0)) k.Value.Segs.Clear();
         try
         {

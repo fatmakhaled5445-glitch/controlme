@@ -121,7 +121,7 @@ public sealed class Command
         _ => CommandStatus.Pending,
     };
 
-    public bool IsExpired => ExpiresAt.HasValue && ExpiresAt.Value < DateTimeOffset.UtcNow;
+    public bool IsExpired => ExpiresAt.HasValue && ExpiresAt.Value < Wall.UtcNow;
 }
 
 public sealed class CommandResult
@@ -264,7 +264,7 @@ public sealed class AppRule
         }
     }
 
-    public bool IsActiveNow => IsActiveAt(DateTime.Now);
+    public bool IsActiveNow => IsActiveAt(Wall.Now);
 
     public bool IsActiveAt(DateTime localNow)
     {
@@ -314,5 +314,5 @@ public sealed class AppUsageEntry
     public string ProcessName { get; set; } = string.Empty;
     public double CpuPercent { get; set; }
     public long WorkingSetBytes { get; set; }
-    public DateTimeOffset SampledAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset SampledAt { get; set; } = Wall.UtcNow;
 }

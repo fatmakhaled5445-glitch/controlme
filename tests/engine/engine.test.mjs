@@ -251,12 +251,15 @@ test("tasks with a day and an hour, and water", async () => {
 test("usage set back to zero: old numbers do not come back", async () => {
   const owner = user("u1", "o@x");
   const { deviceId, token } = await pair(owner);
-  const today = new Date().toISOString().slice(0, 10), send = (more) => call("POST", "/device/usage", { auth: token, body: { day: today, items: [{ app_key: "com.a", seconds: 300 }], ...more } });
+  const since = Date.now(), today = new Date().toISOString().slice(0, 10), send = (more) => call("POST", "/device/usage", { auth: token, body: { day: today, items: [{ app_key: "com.a", seconds: 300 }], ...more } });
   assert.equal((await call("GET", "/device/rules", { auth: token })).body.usage_reset, undefined);
-  db.tables.usage_resets = [{ device_id: deviceId, since: 1797965000000 }];
-  assert.equal((await call("GET", "/device/rules", { auth: token })).body.usage_reset, 1797965000000);
+  db.tables.usage_resets = [{ device_id: deviceId, since }];
+  assert.equal((await call("GET", "/device/rules", { auth: token })).body.usage_reset, since);
   assert.deepEqual([(await send()).body.ok, (await send()).body.stored], [true, 0]);
-  assert.equal((await send({ usage_reset: 1797965000000 })).body.stored, 1);
+  assert.equal((await send({ usage_reset: since })).body.stored, 1);
+  // An old app never says it was reset: the days after it are still welcome.
+  db.tables.usage_resets = [{ device_id: deviceId, since: since - 30 * 36e5 }];
+  assert.equal((await send()).body.stored, 1);
 });
 
 test("screen sharing and remote control are gone, and old apps are answered calmly", async () => {

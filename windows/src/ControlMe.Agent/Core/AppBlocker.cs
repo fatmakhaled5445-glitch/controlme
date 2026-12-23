@@ -132,7 +132,7 @@ public sealed class AppBlocker : IDisposable
             var existing = mine.FirstOrDefault(r => r.Blocked && r.BlockedUntil is null && r.Until is null && r.AllowedFrom is null && r.ActiveDays is null)
                 ?? mine.FirstOrDefault(r => r.BlockedUntil is not null);
             if (existing is { Blocked: true, BlockedUntil: null, Until: null, AllowedFrom: null, ActiveDays: null }) return null;
-            var until = DateTimeOffset.UtcNow + duration;
+            var until = Wall.UtcNow + duration;
             if (existing?.BlockedUntil is { } prev && prev > until) until = prev;
             // Timed rules (every night…) stay next to it.
             _rules.RemoveAll(r => r.BlockedUntil is not null &&
@@ -193,7 +193,7 @@ public sealed class AppBlocker : IDisposable
             // not silently cancel an unexpired temp lock. It survives
             // unless the backend now has a permanent/scheduled block for
             // the same app, which dominates it anyway.
-            var now = DateTimeOffset.UtcNow;
+            var now = Wall.UtcNow;
             foreach (var temp in _rules.Where(r =>
                          r.BlockedUntil is { } u && u > now).ToList())
             {
@@ -250,7 +250,7 @@ public sealed class AppBlocker : IDisposable
         lock (_lock)
         {
             // Finished TEMP_LOCKs open by themselves, also after a restart.
-            if (_rules.RemoveAll(r => r.BlockedUntil is { } u && u <= DateTimeOffset.UtcNow) > 0) SaveRules();
+            if (_rules.RemoveAll(r => r.BlockedUntil is { } u && u <= Wall.UtcNow) > 0) SaveRules();
             active = _rules.Where(r => r.IsActiveNow).ToList();
             locked = new HashSet<string>(_commandLocks, StringComparer.OrdinalIgnoreCase);
             foreach (var r in active) locked.Add(r.Executable);
@@ -300,7 +300,7 @@ public sealed class AppBlocker : IDisposable
         if (!told.Add(exe)) return;
         LogBlockEvent(exe);
         var mine = active.Where(r => string.Equals(r.Executable, exe, StringComparison.OrdinalIgnoreCase)).ToList();
-        var times = mine.Select(r => r.OpensAt(DateTime.Now)).ToList();
+        var times = mine.Select(r => r.OpensAt(Wall.Now)).ToList();
         bool command; lock (_lock) command = _commandLocks.Contains(exe);
         Closed?.Invoke(exe, mine.Select(r => r.DisplayName).FirstOrDefault(n => n.Length > 0) ?? exe[..^4],
             command || times.Count == 0 || times.Contains(null) ? null : times.Max(), mine.Count == 0 && !command);

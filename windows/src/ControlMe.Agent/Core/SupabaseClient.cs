@@ -64,12 +64,24 @@ public sealed class SupabaseClient : IDisposable
     {
         _config = config;
         _log = log;
-        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        _http = new HttpClient(new TellsTime()) { Timeout = TimeSpan.FromSeconds(15) };
         if (config.SupabaseUrl.Length > 0)
             _http.BaseAddress = new Uri(
                 config.SupabaseUrl.TrimEnd('/') + "/functions/v1/command-engine/");
         if (config.SupabaseAnonKey.Length > 0)
             _http.DefaultRequestHeaders.Add("apikey", config.SupabaseAnonKey);
+    }
+
+    /// <summary>Every answer of our server carries the right time.</summary>
+    private sealed class TellsTime : DelegatingHandler
+    {
+        public TellsTime() : base(new HttpClientHandler()) { }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
+        {
+            var resp = await base.SendAsync(req, ct);
+            if (resp.Headers.Date is { } at) Wall.Learn(at);
+            return resp;
+        }
     }
 
     private HttpRequestMessage NewRequest(HttpMethod method, string path, object? body = null)
@@ -344,7 +356,7 @@ public sealed class SupabaseClient : IDisposable
         if (!IsConfigured) return null;
         try
         {
-            using var req = NewRequest(HttpMethod.Get, $"device/rules?day={DateTime.Now:yyyy-MM-dd}&from={new DateTimeOffset(DateTime.Now.Date).ToUnixTimeMilliseconds()}");
+            using var req = NewRequest(HttpMethod.Get, $"device/rules?day={Wall.Now:yyyy-MM-dd}&from={new DateTimeOffset(Wall.Now.Date).ToUnixTimeMilliseconds()}");
             if (await SendJsonAsync(req, "App-rule fetch", ct) is not { } d || !d.TryGetProperty("rules", out var arr)) return null;
             Dictionary<string, int>? limits = null;
             if (d.TryGetProperty("limits", out var l) && l.ValueKind == JsonValueKind.Array)

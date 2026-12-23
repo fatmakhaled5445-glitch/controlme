@@ -1007,7 +1007,11 @@ async function deviceUsageUpload(
   }
   // Set back to zero, and the device has not heard yet: its numbers are old.
   const reset = await usageReset(client, device.deviceId);
-  if (reset && Number(body.usage_reset) !== reset) return json(200, { ok: true, stored: 0, stats_stored: false });
+  // A day that began after it holds nothing old: take it, so an app from
+  // before 3.1.1, which never says it was reset, is not refused forever.
+  // Three hours ahead of UTC covers where the app is used.
+  const resetDay = new Date(reset + 3 * 3_600_000).toISOString().slice(0, 10);
+  if (reset && day <= resetDay && Number(body.usage_reset) !== reset) return json(200, { ok: true, stored: 0, stats_stored: false });
   const items = Array.isArray(body.items) ? body.items : [];
   if (items.length > 300) return json(400, { error: "Too many items (max 300)" });
   const rows: Record<string, unknown>[] = [];
