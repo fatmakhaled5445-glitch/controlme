@@ -44,12 +44,18 @@ await until("usage starts again from zero (was " + was + "s)", async () => (awai
 console.log("alarm at", await p.ev(alarmIn(1.2))); await wait(3000); await p.ev("document.querySelector('nav [data-to=alarm]').click()"); await wait(500); desk("w4-alarm"); ps("(Get-Process ControlMe.Agent).CloseMainWindow()"); await wait(1500); console.log("copies after closing the window:", run("ControlMe.Agent"));
 await until("the alarm rings", () => p.ev("!!document.querySelector('.ring .q')"), 120000); await wait(1500); desk("w5-ring"); await until("solving the sums stops it", () => p.ev(solve), 3000); await wait(700); desk("w6-stopped"); await p.ev("document.querySelector('.ring [data-r=open]').click()"); await p.ev("CM.event('resume')"); await until("the one-time alarm is switched off", async () => (await state()).alarms?.[0]?.enabled === false, 30000);
 await p.ev("document.querySelector('nav [data-to=usage]').click()"); await wait(1200); desk("w7-usage"); await p.ev("document.querySelector('nav [data-to=home]').click()"); await wait(700); await p.shot(path.join(out, "w8-home.png"));
-// the computer's own clock jumps back six hours while it is on
-{ const day = "CM.native('usage',{days:2}).then(u=>u.days.map(d=>[d.day,d.last_use,d.apps.reduce((a,x)=>a+x.seconds,0)]))", t0 = performance.now(), real = Date.now(), right = () => real + performance.now() - t0; const b4 = await p.ev(day); ps("Stop-Service w32time,vmictimesync -Force -ErrorAction SilentlyContinue"); console.log(ps("Set-Date (Get-Date).AddHours(-6)")); await wait(12000); start(); for (let i = 0; i < 6; i++) { look(); await wait(3500); }
-  const af = await p.ev(day), page = await p.ev("Date.now()"), pc = Date.now(); console.log("clock:", JSON.stringify({ b4, af, real: right(), page, pc }));
-  pc < right() - 5 * 36e5 ? console.log("ok   (the clock really was moved)") : (fails.push("clock not moved"), console.log("FAIL the clock did not move"));
-  af[0][0] === b4[0][0] && Math.abs(af[0][1] - right()) < 90000 && af[0][2] > b4[0][2] + 8 ? console.log("ok   use is still written under the right hour") : (fails.push("wrong clock"), console.log("FAIL use under a wrong clock"));
-  Math.abs(page - right()) < 5000 ? console.log("ok   the screens know the time too") : (fails.push("page clock"), console.log("FAIL page clock")); ps("Set-Date (Get-Date).AddHours(6)"); await wait(6000); }
+// the computer's own clock is six hours behind, then six ahead, while it is on
+{ const day = "CM.native('usage',{days:2}).then(u=>u.days.map(d=>[d.day,d.last_use,d.apps.reduce((a,x)=>a+x.seconds,0)]))", t0 = performance.now(), real = Date.now(), right = () => real + performance.now() - t0;
+  await put("app_rules", []); await put("alarms", []); await p.ev("CM.sync()"); ps("Stop-Service w32time,vmictimesync -Force -ErrorAction SilentlyContinue");
+  for (const [name, by, off] of [["behind", -6, -6], ["ahead", 12, 6]]) {
+    const b4 = await p.ev(day); ps(`Set-Date (Get-Date).AddHours(${by})`); await wait(12000); ps("Get-Process msinfo32 -ErrorAction SilentlyContinue | Stop-Process -Force"); ps("Start-Process msinfo32"); await wait(4000);
+    for (let i = 0; i < 7; i++) { look1(); await wait(3500); } desk("w9-clock-" + name);
+    const af = await p.ev(day), page = await p.ev("Date.now()"), pc = Date.now(), n = "clock " + name; console.log(n + ":", JSON.stringify({ b4, af, real: right(), page, pc }));
+    const say = (ok, what) => ok ? console.log("ok   " + n + ": " + what) : (fails.push(n + " " + what), console.log("FAIL " + n + ": " + what));
+    say(Math.abs(pc - right() - off * 36e5) < 6e5, "(it really was moved)"); say(af[0][0] === b4[0][0] && Math.abs(af[0][1] - right()) < 60000 && af[0][2] >= b4[0][2] + 8, "use is still written under the right hour"); say(Math.abs(page - right()) < 5000, "the screens know the time too");
+    await put("usage_resets", [{ device_id: dev.id, since: Math.round(right()) }]); const s0 = performance.now(); let left; do { await wait(1000); left = await p.ev(count); } while (left >= Math.min(20, af[0][2]) && performance.now() - s0 < 130000); say(left < 20, "starting from zero works (" + left + "s left)");
+  }
+  ps("Set-Date (Get-Date).AddHours(-6)"); await wait(6000); }
 const log = ps("Get-Content $env:LOCALAPPDATA\\ControlMe\\crash.log -ErrorAction SilentlyContinue"); if (log && !log.startsWith("ERR")) { fails.push("crash log"); console.log("FAIL crash log\n" + log.slice(0, 4000)); }
 // the update: the published 3.3.0 installer really replaces this copy
 const upd = (sha) => p.ev(`CM.native('update',{url:'https://github.com/fatmakhaled5445-glitch/controlme/releases/download/v3.3.0/controlme-setup.exe',sha:'${sha}'})`); const bad = await upd("0".repeat(64)); bad.error === "file" ? console.log("ok   a file that is not the published one is refused") : (fails.push("sha"), console.log("FAIL", JSON.stringify(bad)));
