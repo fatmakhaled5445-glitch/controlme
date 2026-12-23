@@ -48,6 +48,12 @@ fun main() {
     // Still open now.
     check("open now", run(Ev(H, M.RESUMED, "a", "A"), end = H + 7 * MIN).seconds["a"], 420L)
 
+    // An alarm that rang for 50 minutes is not 50 minutes of use.
+    val rang = M.compute(sequenceOf(Ev(7 * H, M.RESUMED, "alarm", "Ring"), Ev(7 * H + 50 * MIN, M.PAUSED, "alarm", "Ring"),
+        Ev(8 * H, M.RESUMED, "alarm", "List"), Ev(8 * H + MIN, M.PAUSED, "alarm", "List")), 0L, 24 * H, { false }, rings = { it == "alarm" })
+    check("a ringing alarm counts two minutes at most", rang.seconds["alarm"], 180L)
+    check("and the hours agree", rang.hourly.sum(), 180)
+
     // Launcher time is not app time; per-app sum equals the hourly sum.
     val day = run(
         Ev(H, M.RESUMED, "home", "L"), Ev(H + MIN, M.PAUSED, "home", "L"),

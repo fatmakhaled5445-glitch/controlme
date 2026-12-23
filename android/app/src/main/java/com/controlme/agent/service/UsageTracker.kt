@@ -170,6 +170,12 @@ object UsageTracker {
             setOf("android", "com.android.systemui", context.packageName)
     }
 
+    /** Apps that can ring: the phone's clock, Alarmy and the like. */
+    private fun alarmApps(context: Context): Set<String> = runCatching {
+        context.packageManager.queryIntentActivities(Intent(android.provider.AlarmClock.ACTION_SET_ALARM), 0)
+            .mapNotNull { it.activityInfo?.packageName }.toSet()
+    }.getOrDefault(emptySet()) + "droom.sleepIfUCan"
+
     private const val PREF_SINCE = "usage_since"
     private const val PREF_RESET = "usage_reset"
 
@@ -200,7 +206,7 @@ object UsageTracker {
                 yield(UsageMath.Ev(ev.timeStamp, ev.eventType, ev.packageName ?: "", ev.className ?: ""))
             }
         }
-        val r = UsageMath.compute(stream, start, end, { it in skip }, midnight)
+        val r = UsageMath.compute(stream, start, end, { it in skip }, midnight, alarmApps(context)::contains)
         return Snapshot(
             seconds = r.seconds, opens = r.opens, hourly = r.hourly,
             unlocks = r.unlocks, screenOns = r.screenOns,
@@ -220,7 +226,7 @@ object UsageTracker {
         while (events.hasNextEvent()) { events.getNextEvent(ev); list.add(UsageMath.Ev(ev.timeStamp, ev.eventType, ev.packageName ?: "", ev.className ?: "")) }
         val segs = org.json.JSONArray(); val labels = org.json.JSONObject()
         fun name(p: String) { if (p.isNotEmpty() && !labels.has(p)) labels.put(p, labelOf(context, p)) }
-        UsageMath.compute(list.asSequence(), start, now, { it in skip }) { p, a, b -> if (b - a >= 1_000L) { segs.put(org.json.JSONArray().put(a).put(b).put(p)); name(p) } }
+        UsageMath.compute(list.asSequence(), start, now, { it in skip }, rings = alarmApps(context)::contains) { p, a, b -> if (b - a >= 1_000L) { segs.put(org.json.JSONArray().put(a).put(b).put(p)); name(p) } }
         val looks = org.json.JSONArray()
         UsageMath.looks(list.asSequence(), now) { it in skip }.forEach { looks.put(org.json.JSONArray().put(it.from).put(it.to).put(it.first)); name(it.first) }
         val stops = org.json.JSONArray(prefs.getString("alarm_stops", "[]") ?: "[]")

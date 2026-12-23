@@ -22,6 +22,8 @@ object UsageMath {
     const val STOPPED = 23
     const val SHUTDOWN = 26
     const val STARTUP = 27
+    /** The most one opening of an alarm app counts for. */
+    const val RING_MS = 2 * 60_000L
 
     data class Ev(val time: Long, val type: Int, val pkg: String = "", val cls: String = "")
 
@@ -54,7 +56,7 @@ object UsageMath {
 
     /** [events] in time order; they may start before [start] so an app
      *  already open at midnight counts from midnight. */
-    fun compute(events: Sequence<Ev>, start: Long, end: Long, excluded: (String) -> Boolean, midnight: Long = start, onUse: ((String, Long, Long) -> Unit)? = null): Result {
+    fun compute(events: Sequence<Ev>, start: Long, end: Long, excluded: (String) -> Boolean, midnight: Long = start, rings: (String) -> Boolean = { false }, onUse: ((String, Long, Long) -> Unit)? = null): Result {
         val screens = HashMap<String, MutableSet<String>>() // pkg -> resumed screens
         val openAt = HashMap<String, Long>()
         val lastCloseAt = HashMap<String, Long>()
@@ -77,8 +79,10 @@ object UsageMath {
         fun close(pkg: String, at: Long) {
             screens.remove(pkg)
             val from = maxOf(openAt.remove(pkg) ?: return, start)
-            val to = minOf(at, end)
-            lastCloseAt[pkg] = to
+            // An alarm rings with its own screen open, for an hour if nobody
+            // wakes up: that is not somebody using the phone.
+            val to = minOf(at, end, if (rings(pkg)) from + RING_MS else Long.MAX_VALUE)
+            lastCloseAt[pkg] = minOf(at, end)
             if (to <= from || excluded(pkg)) return
             totals[pkg] = (totals[pkg] ?: 0L) + (to - from)
             addHours(from, to)
