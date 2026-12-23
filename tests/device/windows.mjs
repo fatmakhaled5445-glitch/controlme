@@ -49,7 +49,8 @@ await p.ev("document.querySelector('nav [data-to=usage]').click()"); await wait(
   await put("app_rules", []); await put("alarms", []); await p.ev("CM.sync()"); ps("Stop-Service w32time,vmictimesync -Force -ErrorAction SilentlyContinue");
   for (const [name, by, off] of [["behind", -6, -6], ["ahead", 12, 6]]) {
     const b4 = await p.ev(day); ps(`Set-Date (Get-Date).AddHours(${by})`); await wait(12000); ps("Get-Process msinfo32 -ErrorAction SilentlyContinue | Stop-Process -Force"); ps("Start-Process msinfo32"); await wait(4000);
-    for (let i = 0; i < 7; i++) { look1(); await wait(3500); } desk("w9-clock-" + name);
+    fs.writeFileSync(path.join(here, "click.ps1"), fs.readFileSync(path.join(here, "press.ps1"), "utf8").replace(/New-Object Drawing\.Point .*?; Start-Sleep/, "New-Object Drawing.Point 500, 66; Start-Sleep"));
+    for (let i = 0; i < 7; i++) { try { execSync(`powershell -NoProfile -ExecutionPolicy Bypass -File "${path.join(here, "click.ps1")}"`); } catch (e) { console.log(e.message); } if (i % 3 === 0) console.log(look1()); await wait(3500); } desk("w9-clock-" + name);
     const af = await p.ev(day), page = await p.ev("Date.now()"), pc = Date.now(), n = "clock " + name; console.log(n + ":", JSON.stringify({ b4, af, real: right(), page, pc }));
     const say = (ok, what) => ok ? console.log("ok   " + n + ": " + what) : (fails.push(n + " " + what), console.log("FAIL " + n + ": " + what));
     say(Math.abs(pc - right() - off * 36e5) < 6e5, "(it really was moved)"); say(af[0][0] === b4[0][0] && Math.abs(af[0][1] - right()) < 60000 && af[0][2] >= b4[0][2] + 8, "use is still written under the right hour"); say(Math.abs(page - right()) < 5000, "the screens know the time too");
