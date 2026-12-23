@@ -1,0 +1,67 @@
+ready
+ok   the app opens
+ok   signing in links the computer
+{"id":"2626c9bf-81f1-47c0-860a-750a275ea1bf","status":"online","last_seen_at":"2026-12-23T18:30:16.853Z","fcm_token":null,"created_at":"2026-12-23T18:30:16.618Z","owner_id":"u1","platform":"windows","name":"الكمبيوتر","model":"runnervm8z2it","os_version":"Microsoft Windows NT 10.0.26100.0","hw":"b0d1fc56a9499b1e86231c870cb332df948a7881","agent_version":"windows-3.5.1"}
+ok   the computer knows it is linked
+ok   program names reach the server
+7zfm.exe compil32.exe microsoft.datatools.integrationservices.exe vcredist_x64.exe vc_redist.x64.exe vc_redist.x86.exe firefox.exe mingw64.exe devenv.exe windowsterminal.exe wix314.exe
+ok   opening it twice keeps one copy
+ok   the other program opened
+before: ok=True idleMs=141891 tick=190875 last=48984 front=charmap hwnd=131206
+after:  ok=True idleMs=312 tick=191187 last=190875 front=charmap hwnd=131206
+before: ok=True idleMs=4968 tick=195843 last=190875 front=charmap hwnd=131206
+after:  ok=True idleMs=313 tick=196156 last=195843 front=charmap hwnd=131206
+before: ok=True idleMs=4953 tick=200796 last=195843 front=charmap hwnd=131206
+after:  ok=True idleMs=313 tick=201125 last=200812 front=charmap hwnd=131206
+before: ok=True idleMs=4953 tick=205765 last=200812 front=charmap hwnd=131206
+after:  ok=True idleMs=313 tick=206078 last=205765 front=charmap hwnd=131206
+before: ok=True idleMs=4969 tick=210734 last=205765 front=charmap hwnd=131206
+after:  ok=True idleMs=312 tick=211062 last=210750 front=charmap hwnd=131206
+before: ok=True idleMs=4953 tick=215703 last=210750 front=charmap hwnd=131206
+after:  ok=True idleMs=313 tick=216031 last=215718 front=charmap hwnd=131206
+file: {"Days":{"2026-12-23":{"Apps":{"charmap.exe":{"Label":"Character Map","Path":"C:\\Windows\\System32\\charmap.exe","Seconds":30,"Details":{}}},"Unlocks":0,"FirstMs":1798050628329,"LastMs":1798050655329,"Hourly":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,30,0,0,0,0,0],"Opens":{"charmap.exe":1},"Blocked":{},"Segs":[{"K":"charmap.exe","S":1798050625329,"E":1798050655329}]}},"Finalized":[]}
+usage: [{"key":"charmap.exe","label":"Character Map","opens":1,"seconds":30}]
+ok   use counted: 30s
+sites: {"can":true,"days":[{"day":"2026-12-23","items":[{"app":"chrome.exe","pages":[{"s":3,"t":"Untitled"},{"s":33,"t":"Example Domain"}],"seconds":36,"site":"example.com","visits":1}]}],"on":true}
+ok   example.com in Chrome counted: 36s, with its page name
+ok   still open before the lock arrives
+ok   the open program is closed
+ok   and does not stay open again
+timeline: {"labels":{"charmap.exe":"Character Map","chrome.exe":"Google Chrome","windowsterminal.exe":"Windows Terminal Host"},"now":1798050791736,"pauses":[],"segs":[[1798050625329,1798050661329,"charmap.exe"],[1798050661329,1798050697329,"chrome.exe"],[1798050697329,1798050787329,"windowsterminal.exe"],[1798050787329,1798050790329,"charmap.exe"]],"sessions":[],"stops":[]}
+ok   stretches of use: 39s
+ok   the computer hears about it
+pauses: [[1798050804704,"msinfo32.exe",0,""]]
+ok   a pause came up, and 'not now' is remembered
+ok   the task reminder comes
+ok   usage starts again from zero (was 177s)
+alarm at 18:35
+copies after closing the window: 1
+ok   the alarm rings
+ok   solving the sums stops it
+ok   the one-time alarm is switched off
+before: ok=True idleMs=672 tick=491359 last=490687 front=ControlMe.Agent hwnd=66076
+after:  ok=True idleMs=312 tick=491671 last=491359 front=ControlMe.Agent hwnd=66076
+before: ok=True idleMs=641 tick=504687 last=504046 front=msinfo32 hwnd=983554
+after:  ok=True idleMs=328 tick=505015 last=504687 front=msinfo32 hwnd=983554
+before: ok=True idleMs=640 tick=517968 last=517328 front=msinfo32 hwnd=983554
+after:  ok=True idleMs=312 tick=518296 last=517984 front=msinfo32 hwnd=983554
+clock behind: {"b4":[["2026-12-23",1798050898329,42],["2026-12-22",0,0]],"af":[["2026-12-23",1798050958329,69],["2026-12-22",0,0]],"real":1798050958699.6343,"page":1798050958701,"pc":1798029358674}
+ok   clock behind: (it really was moved)
+ok   clock behind: use is still written under the right hour
+ok   clock behind: the screens know the time too
+ok   clock behind: starting from zero works (0s left)
+before: ok=True idleMs=844 tick=601609 last=600765 front=msinfo32 hwnd=1049090
+after:  ok=True idleMs=312 tick=601937 last=601625 front=msinfo32 hwnd=1049090
+before: ok=True idleMs=781 tick=615515 last=614734 front=msinfo32 hwnd=1049090
+after:  ok=True idleMs=313 tick=615828 last=615515 front=msinfo32 hwnd=1049090
+before: ok=True idleMs=1203 tick=630234 last=629031 front=msinfo32 hwnd=1049090
+after:  ok=True idleMs=312 tick=630546 last=630234 front=msinfo32 hwnd=1049090
+clock ahead: {"b4":[["2026-12-23",0,0],["2026-12-22",0,0]],"af":[["2026-12-23",1798051069345,48],["2026-12-22",0,0]],"real":1798051071166.3643,"page":1798051071174,"pc":1798072670975}
+ok   clock ahead: (it really was moved)
+ok   clock ahead: use is still written under the right hour
+ok   clock ahead: the screens know the time too
+ok   clock ahead: starting from zero works (0s left)
+ok   a file that is not the published one is refused
+update: {"error":"","ok":true}
+ok   the installer closes this copy and puts the published one in place
+ALL PASSED

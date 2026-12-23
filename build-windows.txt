@@ -1,0 +1,4 @@
+  Determining projects to restore...
+  Restored D:\a\controlme\controlme\windows\src\ControlMe.Agent\ControlMe.Agent.csproj (in 15.27 sec).
+  ControlMe.Agent -> D:\a\controlme\controlme\windows\src\ControlMe.Agent\bin\Release\net8.0-windows\win-x64\ControlMe.Agent.dll
+  ControlMe.Agent -> D:\a\controlme\controlme\windows\publish\
