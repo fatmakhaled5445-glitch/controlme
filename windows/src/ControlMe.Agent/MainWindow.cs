@@ -352,15 +352,18 @@ public sealed class MainWindow : Window
     }
 
     // The screens ask the page for the time; give them the right one too.
-    private const string ClockScript = "(()=>{let off=OFF;const D=Date,now=()=>D.now()+off;window.Date=class extends D{constructor(...a){if(a.length)super(...a);else super(now())}static now(){return now()}};window.__clock=(v)=>{off=v}})()";
-    private long _toldOffset;
+    // The page is told the time itself, not a difference: the browser goes
+    // on with the old clock for a minute after the computer's is moved.
+    private const string ClockScript = "(()=>{let zero=null;const D=Date,now=()=>zero===null?D.now()+OFF:Math.round(zero+performance.now());window.Date=class extends D{constructor(...a){if(a.length)super(...a);else super(now())}static now(){return now()}};window.__clock=(t)=>{zero=t-performance.now()}})()";
+    private long _toldOffset, _toldAt = long.MinValue / 2;
     private void TellClock()
     {
         var off = Wall.OffsetMs;
-        if (!_ready || Math.Abs(off - _toldOffset) < 2_000) return;
-        _toldOffset = off;
-        _ = _web.CoreWebView2?.ExecuteScriptAsync($"window.__clock&&window.__clock({off})");
-        Event("resume", new { });
+        var moved = Math.Abs(off - _toldOffset) >= 2_000;
+        if (!_ready || !moved && Environment.TickCount64 - _toldAt < 10_000) return;
+        (_toldOffset, _toldAt) = (off, Environment.TickCount64);
+        _ = _web.CoreWebView2?.ExecuteScriptAsync($"window.__clock&&window.__clock({Wall.NowMs})");
+        if (moved) Event("resume", new { });
     }
 
     private void Second()
