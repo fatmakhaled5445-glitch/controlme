@@ -57,6 +57,23 @@ public static class Daily
                 return new("يومك خلص", parts.Length > 0 ? string.Join("، ", parts) : "رتّب بكرة في دقيقة", "evening");
             }
         }
+        if (d["remind"] is JsonArray tasks)
+        {
+            var ms = new DateTimeOffset(now).ToUnixTimeMilliseconds(); var told = LocalState.Get("remind_told").Split('|', StringSplitOptions.RemoveEmptyEntries).ToList();
+            foreach (var x in tasks.OfType<JsonObject>())
+            {
+                var at = Num(x, "at"); var key = $"{x["id"]}@{at}";
+                if (at > ms || ms - at > 2 * 3_600_000 || told.Contains(key)) continue;
+                told.Add(key); LocalState.Set("remind_told", string.Join('|', told.TakeLast(60)));
+                return new((string?)x["title"] ?? "", "مهمة ميعادها دلوقتي", "tasks");
+            }
+        }
+        if (d["water"] is JsonObject w && Flag(w, "on") && now.Hour is >= 10 and <= 21)
+        {
+            var (cups, of) = (same ? Num(w, "cups") : 0, Num(w, "of", 8)); var ms = new DateTimeOffset(now).ToUnixTimeMilliseconds();
+            var last = Math.Max(new DateTimeOffset(now.Date.AddHours(8)).ToUnixTimeMilliseconds(), Math.Max(same ? Num(w, "last") : 0, long.TryParse(LocalState.Get("water_told"), out var v) ? v : 0));
+            if (cups < of && ms - last >= 2 * 3_600_000) { LocalState.Set("water_told", ms.ToString()); return new("اشرب مياه", $"شربت {cups} من {of} النهارده.", "food"); }
+        }
         if (d["quiet"] is JsonArray { Count: > 0 } q && Once("quiet_told", string.Join(",", q.Select(x => $"{x!["id"]}{x["seen"]}"))))
             return new(string.Join(" و", q.Select(x => $"«{x!["name"]}»")) + " ما بعتش أرقام من يومين", "افتح محاميحو عليه عشان الحساب والقفل يفضلوا شغالين.", "devices");
         return null;

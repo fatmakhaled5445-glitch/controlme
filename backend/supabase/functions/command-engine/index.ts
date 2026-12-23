@@ -873,27 +873,35 @@ async function usageReset(client: SupabaseClient, deviceId: string): Promise<num
 
 /** What a device needs to remind by itself during the day. */
 async function daily(client: SupabaseClient, owner: string, deviceId: string, day: string, from: number) {
-  const [goals, prefs, pauses, open, done, devs] = await Promise.all([
+  const [goals, prefs, pauses, open, done, devs, water] = await Promise.all([
     client.from("usage_goals").select("minutes, created_at").eq("owner_id", owner),
-    client.from("user_prefs").select("evening_on, evening_min, goal_on, created_at").eq("owner_id", owner),
+    client.from("user_prefs").select("evening_on, evening_min, goal_on, water_on, water_cups, created_at").eq("owner_id", owner),
     client.from("app_pauses").select("label, keys").eq("owner_id", owner),
-    client.from("tasks").select("title, sort, created_at").eq("owner_id", owner).eq("done", false).limit(500),
+    client.from("tasks").select("id, title, sort, due, remind_min, created_at").eq("owner_id", owner).eq("done", false).limit(500),
     client.from("tasks").select("id").eq("owner_id", owner).eq("done", true).gte("done_at", new Date(from).toISOString()).limit(500),
     client.from("devices").select("id, name, last_seen_at").eq("owner_id", owner),
+    client.from("fit_water_logs").select("ml, logged_at").eq("owner_id", owner).eq("day", day),
   ]);
-  if ([goals, prefs, pauses, open, done, devs].some((r) => r.error)) return null;
+  if ([goals, prefs, pauses, open, done, devs, water].some((r) => r.error)) return null;
   const last = <T extends { created_at: string }>(l: T[] | null) => [...(l ?? [])].sort((a, b) => a.created_at < b.created_at ? 1 : -1)[0];
   const others = (devs.data ?? []).filter((d) => d.id !== deviceId), ids = others.map((d) => d.id as string);
   const used = ids.length ? await client.from("usage_daily").select("seconds").in("device_id", ids).eq("day", day) : { data: [], error: null };
   if (used.error) return null;
-  const tasks = [...(open.data ?? [])].sort((a, b) => ((a.sort ?? 0) - (b.sort ?? 0)) || (a.created_at < b.created_at ? -1 : 1));
-  const p = last(prefs.data as { created_at: string; evening_on: boolean; evening_min: number; goal_on: boolean }[] | null), now = Date.now();
+  // Same order as the screens: pinned, late, by the hour, then as written.
+  const late = (x: { due?: string | null }) => x.due && x.due < day ? 0 : 1, all = open.data ?? [];
+  const tasks = all.filter((x) => !x.due || x.due <= day).sort((a, b) => ((a.sort ?? 0) - (b.sort ?? 0)) || (late(a) - late(b)) || ((a.remind_min ?? 1441) - (b.remind_min ?? 1441)) || (a.created_at < b.created_at ? -1 : 1));
+  // Hours are the device's own: `from` is its midnight.
+  const remind = all.filter((x) => x.due && x.remind_min != null).map((x) => ({ id: x.id, title: x.title, at: from + Math.round((Date.parse(x.due) - Date.parse(day)) / 864e5) * 864e5 + x.remind_min * 6e4 }))
+    .filter((x) => x.at > Date.now() - 18e5 && x.at < Date.now() + 7 * 864e5).sort((a, b) => a.at - b.at).slice(0, 50);
+  const drunk = water.data ?? [];
+  const p = last(prefs.data as { created_at: string; evening_on: boolean; evening_min: number; goal_on: boolean; water_on: boolean; water_cups: number }[] | null), now = Date.now();
   return {
     goal: (last(goals.data as { created_at: string; minutes: number }[] | null))?.minutes ?? 0,
     others: (used.data ?? []).reduce((a: number, x) => a + Number(x.seconds), 0),
     next: tasks[0]?.title ?? "", left: tasks.length, done: (done.data ?? []).length,
     evening_on: p?.evening_on ?? true, evening_min: p?.evening_min ?? 1320, goal_on: p?.goal_on ?? true,
-    pauses: pauses.data ?? [],
+    pauses: pauses.data ?? [], remind,
+    water: { on: p?.water_on ?? false, of: p?.water_cups ?? 8, cups: Math.round(drunk.reduce((a: number, x) => a + Number(x.ml), 0) / 250), last: Math.max(0, ...drunk.map((x) => Date.parse(x.logged_at) || 0)) },
     // Silent for two days, but not simply given up on.
     quiet: others.filter((d) => d.last_seen_at && now - Date.parse(d.last_seen_at) > 48 * 36e5 && now - Date.parse(d.last_seen_at) < 14 * 864e5)
       .map((d) => ({ id: d.id, name: d.name, seen: d.last_seen_at })),

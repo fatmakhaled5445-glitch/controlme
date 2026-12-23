@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
             "session.set" -> { AccountStore.save(this, args.optString("session")); reply(ok()) }
             "status" -> reply(status())
             "usage" -> reply(JSONObject().put("days", usage(args.optInt("days", 7))))
+            "keepOn" -> { val on = args.optBoolean("on"); runOnUiThread { if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }; reply(ok()) }
             "daily.set" -> { args.optJSONObject("daily")?.let { com.controlme.agent.service.Daily.set(this, it) }; reply(ok()) }
             "widget.pin" -> reply(ok(com.controlme.agent.ui.DayWidget.pin(this)))
             "update" -> {

@@ -29,6 +29,10 @@ object Daily {
     private const val GOAL_ID = 21
     private const val EVENING_ID = 22
     private const val QUIET_ID = 23
+    private const val WATER_ID = 24
+    private const val REMIND_AT = "remind_at"
+    /** A reminder this late is no longer one. */
+    private const val LATE_MS = 2 * 3_600_000L
 
     private fun prefs(c: Context) = c.getSharedPreferences("controlme", Context.MODE_PRIVATE)
     fun data(c: Context): JSONObject = runCatching { JSONObject(prefs(c).getString(KEY, "{}")!!) }.getOrDefault(JSONObject())
@@ -36,6 +40,7 @@ object Daily {
         // The screens do not know about quiet devices in the same words; keep the last.
         val old = data(c); if (!d.has("quiet") && old.has("quiet")) d.put("quiet", old.get("quiet"))
         prefs(c).edit().putString(KEY, d.put("day", UsageTracker.todayString()).toString()).apply()
+        runCatching { remind(c, d) }
         DayWidget.refresh(c)
     }
 
@@ -51,6 +56,8 @@ object Daily {
         val d = data(c)
         runCatching { goal(c, d) }
         runCatching { evening(c, d) }
+        runCatching { remind(c, d) }
+        runCatching { water(c, d) }
         runCatching { quiet(c, d) }
         runCatching { DayWidget.refresh(c) }
     }
@@ -86,6 +93,41 @@ object Daily {
         val a = when { done == 0 -> ""; done == 1 -> "خلصت مهمة"; done == 2 -> "خلصت مهمتين"; done <= 10 -> "خلصت $done مهام"; else -> "خلصت $done مهمة" }
         val b = if (left > 0) "فاضل $left" else ""
         notify(c, EVENING_ID, "يومك خلص", listOf(a, b).filter { it.isNotEmpty() }.joinToString("، ").ifEmpty { "رتّب بكرة في دقيقة" }, "evening")
+    }
+
+    /**
+     * Tasks with an hour. Says the ones that are due and wakes the phone for
+     * the next one, so a phone asleep on the table is not late.
+     */
+    @Synchronized fun remind(c: Context, d: JSONObject = data(c)) {
+        val list = d.optJSONArray("remind") ?: JSONArray(); val now = System.currentTimeMillis(); val p = prefs(c)
+        val told = p.getStringSet("remind_told", emptySet()).orEmpty(); val fresh = told.filter { (it.substringAfterLast('@').toLongOrNull() ?: 0L) > now - 86_400_000L }.toMutableSet()
+        var next = 0L
+        for (i in 0 until list.length()) {
+            val x = list.getJSONObject(i); val at = x.optLong("at"); val key = x.optString("id") + "@" + at
+            if (at > now) { if (next == 0L || at < next) next = at; continue }
+            if (now - at < LATE_MS && fresh.add(key)) notify(c, 1000 + (x.optString("id").hashCode() and 0xffff), x.optString("title"), "مهمة ميعادها دلوقتي", "tasks")
+        }
+        if (fresh != told) p.edit().putStringSet("remind_told", fresh).apply()
+        val am = c.getSystemService(android.app.AlarmManager::class.java)
+        val pi = PendingIntent.getBroadcast(c, 79, Intent(c, RemindReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        if (next == 0L) { if (p.getLong(REMIND_AT, 0L) != 0L) { am.cancel(pi); p.edit().putLong(REMIND_AT, 0L).apply() }; return }
+        if (p.getLong(REMIND_AT, 0L) == next && booted == android.os.Process.myPid()) return // already set by this run
+        booted = android.os.Process.myPid(); p.edit().putLong(REMIND_AT, next).apply()
+        runCatching { if (Alarms.canBeExact(c)) am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, next, pi) else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, next, pi) }
+            .onFailure { runCatching { am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, next, pi) } }
+    }
+    private var booted = 0
+
+    /** Every two hours of the day without a glass, while the phone is in use. */
+    private fun water(c: Context, d: JSONObject) {
+        val w = d.optJSONObject("water") ?: return; if (!w.optBoolean("on")) return
+        val k = Calendar.getInstance(); if (k.get(Calendar.HOUR_OF_DAY) !in 10..21 || !c.getSystemService(PowerManager::class.java).isInteractive) return
+        val same = d.optString("day") == UsageTracker.todayString(); val cups = if (same) w.optInt("cups") else 0; val of = w.optInt("of", 8); if (cups >= of) return
+        k.set(Calendar.HOUR_OF_DAY, 8); k.set(Calendar.MINUTE, 0); val now = System.currentTimeMillis()
+        if (now - maxOf(k.timeInMillis, if (same) w.optLong("last") else 0L, prefs(c).getLong("water_told", 0L)) < 2 * 3_600_000L) return
+        prefs(c).edit().putLong("water_told", now).apply()
+        notify(c, WATER_ID, "اشرب مياه", "شربت $cups من $of النهارده.", "food")
     }
 
     private fun quiet(c: Context, d: JSONObject) {
@@ -126,6 +168,9 @@ object Daily {
     }
     fun alive(c: Context) = prefs(c).edit().putLong("alive_at", System.currentTimeMillis()).apply()
 }
+
+/** Wakes for a task that has an hour. */
+class RemindReceiver : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { runCatching { Daily.remind(c) } } }
 
 /** «وقفة قبل ما تفتح»: ten seconds and a question before chosen apps. */
 object Pauses {

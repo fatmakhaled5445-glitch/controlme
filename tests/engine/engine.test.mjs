@@ -229,13 +229,23 @@ test("the day's facts ride along: goal, other devices, tasks, pauses, a quiet de
   const owner = user("u1", "o@x"); user("u2", "p@x");
   const { deviceId, token } = await pair(owner), today = new Date().toISOString().slice(0, 10), from = Date.now() - 36e5, ask = async () => (await call("GET", `/device/rules?day=${today}&from=${from}`, { auth: token })).body.daily;
   assert.equal((await call("GET", "/device/rules", { auth: token })).body.daily, undefined);
-  assert.deepEqual(await ask(), { goal: 0, others: 0, next: "", left: 0, done: 0, evening_on: true, evening_min: 1320, goal_on: true, pauses: [], quiet: [] });
+  assert.deepEqual(await ask(), { goal: 0, others: 0, next: "", left: 0, done: 0, evening_on: true, evening_min: 1320, goal_on: true, pauses: [], remind: [], water: { on: false, of: 8, cups: 0, last: 0 }, quiet: [] });
   db.tables.devices.push({ id: "d-tab", owner_id: "u1", name: "Tab", last_seen_at: new Date(Date.now() - 60 * 36e5).toISOString() }, { id: "d-new", owner_id: "u1", name: "PC", last_seen_at: new Date().toISOString() }, { id: "d-x", owner_id: "u2", name: "X", last_seen_at: new Date(Date.now() - 60 * 36e5).toISOString() });
   db.tables.usage_daily = [{ device_id: "d-new", day: today, app_key: "a", seconds: 100 }, { device_id: deviceId, day: today, app_key: "a", seconds: 7 }, { device_id: "d-x", day: today, app_key: "a", seconds: 9 }, { device_id: "d-new", day: "2020-01-01", app_key: "a", seconds: 5 }];
   db.tables.usage_goals = [{ owner_id: "u1", minutes: 240, created_at: "2026-01-01" }, { owner_id: "u2", minutes: 1, created_at: "2027-01-01" }];
   db.tables.app_pauses = [{ owner_id: "u1", label: "Instagram", keys: ["ig"] }, { owner_id: "u2", label: "no", keys: ["x"] }];
   db.tables.tasks = [{ id: "1", owner_id: "u1", title: "b", done: false, sort: 0, created_at: "1" }, { id: "2", owner_id: "u1", title: "first", done: false, sort: -1, created_at: "2" }, { id: "3", owner_id: "u1", title: "c", done: true, done_at: new Date().toISOString(), created_at: "3" }, { id: "4", owner_id: "u2", title: "x", done: false, created_at: "0" }];
   const d = await ask(); assert.deepEqual([d.goal, d.others, d.next, d.left, d.done, d.pauses.map((x) => x.label), d.quiet.map((x) => x.name)], [240, 100, "first", 2, 1, ["Instagram"], ["Tab"]]);
+});
+
+test("tasks with a day and an hour, and water", async () => {
+  const { token } = await pair(user("u1", "o@x")), d0 = new Date(), day = (n) => new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth(), d0.getUTCDate() + n)).toISOString().slice(0, 10), from = Date.parse(day(0));
+  const mk = (id, due, min, more) => ({ id, owner_id: "u1", title: id, done: false, due, remind_min: min, created_at: id, ...more });
+  db.tables.tasks = [mk("a", null, null), mk("b", day(0), 1439), mk("c", day(-1), null), mk("d", day(1), 60), mk("e", day(20), 60), mk("f", day(1), null)];
+  db.tables.fit_water_logs = [{ owner_id: "u1", day: day(0), ml: 250, logged_at: "2026-12-23T10:00:00Z" }, { owner_id: "u1", day: day(0), ml: 250, logged_at: "2026-12-23T11:00:00Z" }]; db.tables.user_prefs = [{ owner_id: "u1", evening_on: true, evening_min: 1320, goal_on: true, water_on: true, water_cups: 10, created_at: "1" }];
+  const d = (await call("GET", `/device/rules?day=${day(0)}&from=${from}`, { auth: token })).body.daily;
+  assert.deepEqual([d.next, d.left], ["c", 3], "late first; tomorrow is not today's business"); assert.deepEqual(d.remind.map((x) => [x.id, (x.at - from) / 6e4]).filter((x) => x[0] === "d"), [["d", 1500]]); assert.ok(!d.remind.some((x) => x.id === "e"));
+  assert.deepEqual([d.water.on, d.water.of, d.water.cups, d.water.last], [true, 10, 2, Date.parse("2026-12-23T11:00:00Z")]);
 });
 
 test("usage set back to zero: old numbers do not come back", async () => {

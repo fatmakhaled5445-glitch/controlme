@@ -9,6 +9,7 @@ Decisions made by the owner (December 2026). Do not undo them:
 - The person who locks sees analytics only while the owner has «يشوف تحليلاتي» on (`share_stats`, off by default, checked by `lock_stats`). `dashboard/lock/stats.js` is a copy of `app-ui/stats.js`: keep them equal.
 - «عاداتك» (goal, week, sleep, quick looks, focus, locks) is computed in `app-ui/insights.js`; `day_insights` holds one small summary per device per day, owner only. Never show a conclusion before there are enough days for it.
 - Reminders, the pause before an app, the widget: `Daily.kt` / `Daily.cs`, same words in both. Updates install only the file whose sha256 GitHub publishes.
+- `app-ui/life.js` reads tasks as people say them («بكرة الساعة 5 …») and holds the ready workouts and meals. No calorie counting or body targets: kept out on purpose.
 - Light and dark both exist (`app-ui/theme.js`); every new colour needs both.
 - Keep the colours in `app-ui/app.css`.
 

@@ -12,6 +12,7 @@
     usage: '<path d="M5 20v-7M12 20V5M19 20v-10"/>', lock: '<rect x="5" y="11" width="14" height="9.500" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', plus: '<path d="M12 5v14M5 12h14"/>',
     back: '<path d="M9 5l7 7-7 7"/>', chk: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', dots: '<path d="M12 5.500v.01M12 12v.01M12 18.500v.01"/>',
+    list: '<path d="M4 7l1.500 1.500L8.500 5.500M4 16l1.500 1.500 3-3M12 7h8M12 16h8"/>',
     phone: '<rect x="6" y="2.500" width="12" height="19" rx="3"/><path d="M11 18.500h2"/>', pc: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19.500h20"/>',
     devs: '<rect x="2" y="5" width="13" height="10" rx="2"/><rect x="16" y="8" width="6" height="12" rx="1.500"/><path d="M5 19h7"/>',
     gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/>',
@@ -34,7 +35,7 @@
   // ---- state ----------------------------------------------------------------------
   let info = { platform: "web", version: "" }, st = { linked: false, perms: [], locks: [] }, mine = [], page = "home", stack = [], ui = {}, icons = {}, ring = null, updateTo = "";
   const isPc = () => info.platform === "windows";
-  const go = (p, keepStack) => { if (!keepStack) { if (["home", "alarm", "gym", "food", "usage"].includes(p)) stack = p === "home" ? [] : ["home"]; else stack.push(page); } page = p; ui = {}; closeSheet(); render(); const m = $("main"); if (m) m.scrollTop = 0; refreshNative(); if (p === "usage") loadLog(); };
+  const go = (p, keepStack) => { if (!keepStack) { if (["home", "alarm", "gym", "food", "usage"].includes(p)) stack = p === "home" ? [] : ["home"]; else stack.push(page); } if ((page === "train") !== (p === "train")) native("keepOn", { on: p === "train" }); page = p; ui = {}; closeSheet(); render(); const m = $("main"); if (m) m.scrollTop = 0; refreshNative(); if (p === "usage") loadLog(); };
   const back = () => { go(stack.pop() || "home", true); };
   let toastTimer;
   function toast(text, action, fn) {
@@ -45,16 +46,47 @@
   }
 
   // ---- pages ------------------------------------------------------------------------
-  const head = (title, sub, right) => `<div class="head"><div class="row" style="min-width:0">${stack.length && !["home", "alarm", "gym", "food", "usage"].includes(page) ? `<button class="sq ${page === "week" ? "" : "narrow"}" data-do="back" aria-label="رجوع">${ic("back")}</button>` : ""}<div class="col"><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div></div>${right || ""}</div>`;
+  const head = (title, sub, right) => `<div class="head"><div class="row" style="min-width:0">${stack.length && !["home", "alarm", "gym", "food", "usage"].includes(page) ? `<button class="sq ${["week", "train", "progress", "shop"].includes(page) ? "" : "narrow"}" data-do="back" aria-label="رجوع">${ic("back")}</button>` : ""}<div class="col"><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div></div>${right || ""}</div>`;
   const plus = (act, label) => `<button class="sq teal" data-do="${act}" aria-label="${label}">${ic("plus", 24, 2.2)}</button>`;
   const need = () => (st.perms || []).filter((p) => !p.ok && !p.optional);
 
+  // -- tasks --
+  const DOW = (n) => DAYS.find((d) => js(d[0]) === n)[2];
+  const dueName = (d) => d === today() ? "النهارده" : d === ago(-1) ? "بكرة" : d === ago(1) ? "امبارح" : Math.abs(at(d) - at(today())) < 6.5 * 864e5 ? DOW(at(d).getDay()) : at(d).toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "long" });
+  const mm = (m) => clock(Math.floor(m / 60), m % 60);
+  const repName = (r) => r === "day" ? "كل يوم" : r ? "كل " + DOW(+r.slice(2)) : "";
+  const isLate = (x) => !!x.due && (x.due < today() || (x.due === today() && x.remind_min != null && x.remind_min < new Date().getHours() * 60 + new Date().getMinutes()));
+  // Pinned first, then what has an hour today, then the rest as it was written.
+  const byTask = (a, b) => (a.sort || 0) - (b.sort || 0) || (a.due && a.due < today() ? 0 : 1) - (b.due && b.due < today() ? 0 : 1) || (a.remind_min == null ? 1441 : a.remind_min) - (b.remind_min == null ? 1441 : b.remind_min) || (a.created_at < b.created_at ? -1 : 1);
+  const forDay = (x) => !x.due || x.due <= today();
+  function taskRow(x, noDay) {
+    const meta = x.done ? "" : [x.due && !noDay && x.due !== today() ? `<span class="${x.due < today() ? "late" : ""}">${x.due < today() ? "من " : ""}${dueName(x.due)}</span>` : "", x.remind_min != null ? `<span class="${x.due === today() && isLate(x) ? "late" : ""}">${mm(x.remind_min)}</span>` : "", x.repeat ? `<span>${repName(x.repeat)}</span>` : ""].join("");
+    return `<div class="task ${x.done ? "done" : ""}"><button class="row grow" style="min-height:50px" role="checkbox" aria-checked="${!!x.done}" data-do="task" data-id="${x.id}"><span class="box ${x.done ? "on" : ""}">${ic("chk", 16, 3.2)}</span><span class="col grow"><span class="t">${esc(x.title)}</span>${meta ? `<span class="meta">${meta}</span>` : ""}</span></button><button class="more" data-do="taskEdit" data-id="${x.id}" aria-label="تعديل ${esc(x.title)}">${ic("dots", 20)}</button></div>`;
+  }
+  function tasks() {
+    const open = t("tasks").filter((x) => !x.done), tm = ago(-1), done = doneToday(), late = open.filter((x) => x.due && x.due < today()).sort(byTask);
+    const box = (title, l, extra, noDay) => l.length ? `<section class="card" style="padding-bottom:8px"><div class="between" style="padding-bottom:4px"><h2>${title}</h2>${extra || ""}</div>${l.map((x) => taskRow(x, noDay)).join("")}</section>` : "";
+    return `<div class="wrap">${head("المهام", open.length ? "باقي " + open.length : "", plus("taskNew", "مهمة جديدة"))}
+      ${box("متأخر", late, `<button class="link" data-do="lateToday">هاتهم للنهارده</button>`)}
+      ${box("النهارده", open.filter((x) => !x.due || x.due === today()).sort(byTask))}
+      ${box("بكرة", open.filter((x) => x.due === tm).sort(byTask), "", 1)}
+      ${box("بعدين", open.filter((x) => x.due > tm).sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : byTask(a, b)))}
+      ${box("خلصت النهارده", done)}
+      ${open.length || done.length ? "" : `<div class="card empty">اكتبها زي ما بتقولها:<br>«بكرة الساعة 5 أكلم أحمد»</div>`}</div>`;
+  }
+  // Everything starts empty. Four taps and the week has a shape.
+  function startCard() {
+    if (CM.lsGet("mh:start") === "off" || !CM.x.at) return "";
+    const l = [["planNew", "تمرين جاهز", t("fit_workout_exercises").length], ["foodFill", "أكل الأسبوع", t("fit_meals").length], ["alarmNew", "منبّه الصبح", t("alarms").length], ["goal", "هدف للشاشة", !!goal()]], left = l.filter((x) => !x[2]);
+    if (left.length < 2) return "";
+    return `<section class="card fire stack wide"><div class="between"><h2>ابدأ في دقيقة</h2><button class="link" style="color:#fff" data-do="startOff">مش دلوقتي</button></div><div class="g2">${l.map(([a, n, ok]) => `<button class="btn white" data-do="${a}" ${ok ? "disabled" : ""}>${ok ? ic("chk", 18, 3) : ""}${n}</button>`).join("")}</div></section>`;
+  }
   function tasksCard() {
-    const list = t("tasks").filter((x) => !x.done || (x.done_at && iso(new Date(x.done_at)) === today())).sort((a, b) => a.done - b.done || (a.sort || 0) - (b.sort || 0) || (a.created_at < b.created_at ? -1 : 1));
+    const list = t("tasks").filter((x) => x.done ? x.done_at && iso(new Date(x.done_at)) === today() : forDay(x)).sort((a, b) => a.done - b.done || byTask(a, b)), more = t("tasks").filter((x) => !x.done && !forDay(x)).length;
     const left = list.filter((x) => !x.done).length;
     return `<section class="card" style="padding-bottom:8px"><div class="between" style="padding-bottom:6px"><h2>مهام النهارده</h2><span class="sub">${left ? "باقي " + left : list.length ? "خلصت كله" : ""}</span></div>
-      ${list.map((x) => `<div class="task ${x.done ? "done" : ""}"><button class="row grow" style="min-height:50px" role="checkbox" aria-checked="${!!x.done}" data-do="task" data-id="${x.id}"><span class="box ${x.done ? "on" : ""}">${ic("chk", 16, 3.2)}</span><span class="t">${esc(x.title)}</span></button><button class="more" data-do="taskEdit" data-id="${x.id}" aria-label="تعديل ${esc(x.title)}">${ic("dots", 20)}</button></div>`).join("")}
-      <button class="link row" data-do="taskNew" style="min-height:50px">${ic("plus", 26, 2.2)}ضيف مهمة</button></section>`;
+      ${list.map((x) => taskRow(x)).join("")}
+      <div class="between"><button class="link row" data-do="taskNew" style="min-height:50px">${ic("plus", 26, 2.2)}ضيف مهمة</button><button class="link" data-do="go" data-to="tasks">${more ? `الجاي (${more})` : "كل المهام"}</button></div></section>`;
   }
   function home() {
     const h = new Date().getHours(), n = nextAlarm(), g = gym(today()), f = foods(today()), u = usageOf(0, "all");
@@ -64,6 +96,7 @@
       ${quietDevs().map((d) => `<button class="card tight between warn wide" data-do="go" data-to="devices"><span class="col"><b>«${esc(d.name)}» ما بعتش أرقام من يومين</b><span class="sub">افتح محاميحو عليه</span></span></button>`).join("")}
       ${eveningNow() ? `<button class="card fire between wide" data-do="go" data-to="evening"><span class="col"><b style="font-size:18px">يومك خلص</b><span class="sub">شوف عملت إيه ورتّب بكرة</span></span>${ic("chk", 26, 2.4)}</button>` : ""}
       ${pc.length ? `<button class="card tight between warn wide" data-do="go" data-to="settings"><span class="col"><b>${pc.some((x) => x.key === "usage") ? "حساب الاستخدام واقف" : "التطبيق محتاج إذن"}</b><span class="sub">ناقص ${pc.map((x) => esc(x.title)).join("، ")}</span></span><span class="link row">كمّل</span></button>` : ""}
+      ${startCard()}
       ${tasksCard()}
       <div class="stack"><button class="card fire row" data-do="noteNew" data-mic="1" style="padding:16px 18px"><span class="sq" style="border-radius:50%;background:#fff;color:#4B3BD0">${ic("mic", 24, 2)}</span><span class="col"><b style="font-size:17px">قول فكرة</b><span class="sub">اتكلم وهي بتتكتب لوحدها</span></span></button>
       <button class="card tight between" data-do="go" data-to="alarm"><span class="col"><span class="small">المنبّه الجاي</span><b style="font-size:20px">${n ? when(n.at) : "مفيش منبّه"}</b></span><span class="sub" style="color:var(--pinkink);font-weight:600">${n ? MISSION[n.a.mission][0] : "اضبط واحد"}</span></button>
@@ -74,18 +107,18 @@
   }
 
   // -- the end of the day --
-  const pref = () => ({ evening_on: true, evening_min: 1320, goal_on: true, ...[...t("user_prefs")].sort((a, b) => a.created_at < b.created_at ? 1 : -1)[0] });
-  const setPref = (c) => { const p = pref(); if (p.id) patch("user_prefs", p.id, c); else { const { evening_on, evening_min, goal_on } = p; add("user_prefs", { evening_on, evening_min, goal_on, ...c }); } };
+  const pref = () => ({ evening_on: true, evening_min: 1320, goal_on: true, water_on: false, water_cups: 8, rest_sec: 60, ...[...t("user_prefs")].sort((a, b) => a.created_at < b.created_at ? 1 : -1)[0] });
+  const setPref = (c) => { const p = pref(); if (p.id) patch("user_prefs", p.id, c); else { const { id, created_at, ...all } = p; add("user_prefs", { ...all, ...c }); } };
   const eveningNow = () => { const p = pref(), d = new Date(), m = d.getHours() * 60 + d.getMinutes(); return p.evening_on && m >= p.evening_min && CM.lsGet("mh:evening") !== today(); };
   const quietDevs = () => (CM.x.devices || []).filter((d) => d.id !== st.device_id && d.last_seen_at && Date.now() - Date.parse(d.last_seen_at) > 1728e5 && Date.now() - Date.parse(d.last_seen_at) < 12096e5);
-  const openTasks = () => t("tasks").filter((x) => !x.done).sort((a, b) => (a.sort || 0) - (b.sort || 0) || (a.created_at < b.created_at ? -1 : 1));
+  const openTasks = (tomorrow) => t("tasks").filter((x) => !x.done && (!x.due || x.due <= (tomorrow ? ago(-1) : today()))).sort(byTask);
   const doneToday = () => t("tasks").filter((x) => x.done && x.done_at && iso(new Date(x.done_at)) === today());
   function evening() {
-    const left = openTasks(), done = doneToday(), g = goal(), u = usageOf(0, "all"), n = nextAlarm(), gy = gym(today()), f = foods(today()).list.filter((x) => x.log).length, first = left[0] && (left[0].sort || 0) < 0 ? left[0].id : "";
+    const left = openTasks(1), done = doneToday(), g = goal(), u = usageOf(0, "all"), n = nextAlarm(), gy = gym(today()), f = foods(today()).list.filter((x) => x.log).length, first = left[0] && (left[0].sort || 0) < 0 ? left[0].id : "";
     return `<div class="wrap">${head("يومك خلص", nice(new Date()))}
       <section class="card stack"><h2>${done.length ? `خلصت ${many(done.length, "مهمة", "مهمتين", "مهام", "مهمة")}` : "النهارده"}</h2>${done.map((x) => `<div class="row">${`<span class="box on">${ic("chk", 16, 3.2)}</span>`}<span style="overflow-wrap:anywhere">${esc(x.title)}</span></div>`).join("")}
         <div class="kpis"><div><b>${dur(u.total)}</b><span class="small">${g ? (u.total <= g.minutes * 60 ? "شاشة، جوه الهدف" : "شاشة، عديت الهدف") : "شاشة"}</span></div>${gy.list.length ? `<div><b>${gy.full} من ${gy.list.length}</b><span class="small">تمرين</span></div>` : ""}${f ? `<div><b>${f}</b><span class="small">${f === 1 ? "وجبة" : "وجبات"}</span></div>` : ""}</div></section>
-      ${left.length ? `<section class="card stack"><div class="col"><h2>هيستناك بكرة</h2><span class="sub">دوس على أهم حاجة تبقى أول حاجة</span></div>${left.map((x) => `<div class="task"><button class="row grow" style="min-height:50px" role="radio" aria-checked="${x.id === first}" data-do="firstTask" data-id="${x.id}"><span class="box round ${x.id === first ? "on" : ""}" style="width:26px;height:26px">${ic("chk", 14, 3.2)}</span><span class="t">${esc(x.title)}</span>${x.id === first ? '<span class="sub">أول حاجة</span>' : ""}</button><button class="more" data-do="taskEdit" data-id="${x.id}" aria-label="تعديل ${esc(x.title)}">${ic("dots", 20)}</button></div>`).join("")}<button class="link row" data-do="taskNew">${ic("plus", 26, 2.2)}ضيف مهمة لبكرة</button></section>` : `<section class="card stack"><h2>بكرة فاضي</h2><button class="link row" data-do="taskNew">${ic("plus", 26, 2.2)}ضيف مهمة لبكرة</button></section>`}
+      ${left.length ? `<section class="card stack"><div class="col"><h2>هيستناك بكرة</h2><span class="sub">دوس على أهم حاجة تبقى أول حاجة</span></div>${left.map((x) => `<div class="task"><button class="row grow" style="min-height:50px" role="radio" aria-checked="${x.id === first}" data-do="firstTask" data-id="${x.id}"><span class="box round ${x.id === first ? "on" : ""}" style="width:26px;height:26px">${ic("chk", 14, 3.2)}</span><span class="t">${esc(x.title)}</span>${x.remind_min != null ? `<span class="sub">${mm(x.remind_min)}</span>` : ""}${x.id === first ? '<span class="sub">أول حاجة</span>' : ""}</button><button class="more" data-do="taskEdit" data-id="${x.id}" aria-label="تعديل ${esc(x.title)}">${ic("dots", 20)}</button></div>`).join("")}<button class="link row" data-do="taskNew" data-due="1">${ic("plus", 26, 2.2)}ضيف مهمة لبكرة</button></section>` : `<section class="card stack"><h2>بكرة فاضي</h2><button class="link row" data-do="taskNew" data-due="1">${ic("plus", 26, 2.2)}ضيف مهمة لبكرة</button></section>`}
       <button class="card tight between ${n ? "" : "warn"}" data-do="go" data-to="alarm"><span class="col"><span class="small">المنبّه</span><b style="font-size:20px">${n ? when(n.at) : "مفيش منبّه"}</b></span><span class="link row">${n ? "غيّره" : "اضبط واحد"}</span></button>
       <button class="btn" data-do="dayDone">تمام، تصبح على خير</button></div>`;
   }
@@ -104,7 +137,8 @@
     return `<div class="wrap">${head("نوت", "اتكلم أو اكتب", plus("noteNew", "نوت جديدة"))}
       <button class="card fire stack" data-do="noteNew" data-mic="1" style="align-items:center;padding:24px"><span class="mic">${ic("mic", 38, 2)}</span><span style="font-weight:600">دوس واتكلم</span></button>
       <button class="btn soft" data-do="noteNew">اكتب بالكيبورد</button>
-      ${list.map((n) => `<button class="card" data-do="noteEdit" data-id="${n.id}"><div class="between"><h2 style="font-size:17px">${esc(n.title || String(n.body).split("\n")[0].slice(0, 40) || "نوت")}</h2><span class="small" style="flex:none">${n.pinned ? "مثبتة" : when(n.updated_at || n.created_at).replace(/ \d.*/, "")}</span></div>${n.title || String(n.body).length > 40 ? `<p style="margin-top:4px;color:var(--ink2);line-height:1.8;overflow-wrap:anywhere;white-space:pre-line">${esc(String(n.body).slice(0, 220))}</p>` : ""}</button>`).join("") || '<div class="empty">أول نوت هتظهر هنا</div>'}</div>`;
+      ${list.length > 4 ? `<input class="in" type="search" data-find placeholder="دوّر في النوت" aria-label="دوّر في النوت" value="${esc(ui.q || "")}">` : ""}
+      ${list.map((n) => `<button class="card" data-do="noteEdit" data-id="${n.id}" data-text="${esc((n.title + " " + n.body).toLowerCase())}" ${ui.q && !(n.title + " " + n.body).toLowerCase().includes(ui.q.toLowerCase()) ? "hidden" : ""}><div class="between"><h2 style="font-size:17px">${esc(n.title || String(n.body).split("\n")[0].slice(0, 40) || "نوت")}</h2><span class="small" style="flex:none">${n.pinned ? "مثبتة" : when(n.updated_at || n.created_at).replace(/ \d.*/, "")}</span></div>${n.title || String(n.body).length > 40 ? `<p style="margin-top:4px;color:var(--ink2);line-height:1.8;overflow-wrap:anywhere;white-space:pre-line">${esc(String(n.body).slice(0, 220))}</p>` : ""}</button>`).join("") || '<div class="empty">أول نوت هتظهر هنا</div>'}</div>`;
   }
 
   // -- alarms --
@@ -144,12 +178,15 @@
   function weekDays() { const back = isoDow(new Date()) === 6 ? 0 : isoDow(new Date()) === 7 ? 1 : isoDow(new Date()) + 1; return DAYS.map((d, i) => { const x = new Date(); x.setHours(12); x.setDate(x.getDate() - back + i); return { iso: iso(x), n: d[1], full: d[2] }; }); }
   function gymPage() {
     const day = ui.day || today(), g = gym(day), isToday = day === today();
+    const any = t("fit_workout_exercises").length, month = t("fit_workout_sessions").filter((x) => x.finished_at && x.day.slice(0, 7) === today().slice(0, 7)).length, over = g.s && g.s.finished_at;
+    if (!any) return `<div class="wrap">${head("التمرين", "", plus("exNew", "تمرين جديد"))}<section class="card fire stack"><div class="col" style="gap:4px"><h2>خطة جاهزة</h2><span class="sub">اختار هتتمرن فين وأنهي أيام، والباقي علينا</span></div><button class="btn white" data-do="planNew">اعمل خطتي</button></section><button class="btn soft" data-do="exNew">أكتب تماريني بنفسي</button></div>`;
     return `<div class="wrap">${head("التمرين", (isToday ? "النهارده" : at(day).toLocaleDateString("ar-EG", { weekday: "long" })) + (g.title ? ": " + esc(g.title) : ""), plus("exNew", "تمرين جديد"))}
       <div class="card days">${weekDays().map((d) => { const x = gym(d.iso); return `<button class="wd ${x.list.length ? "plan" : ""} ${x.sets.length ? "ok" : ""} ${d.iso === day ? "sel" : ""}" data-do="gymDay" data-day="${d.iso}" aria-label="${d.full}${x.sets.length ? "، اتمرنت" : ""}"><span class="small">${d.n}</span><i>${ic("chk", 16, 3)}</i></button>`; }).join("")}</div>
+      ${isToday && g.list.length && !over ? `<button class="btn" data-do="train">${g.sets.length ? "كمّل التمرين" : "ابدأ التمرين"}</button>` : ""}
       ${g.list.map(({ e, n, of }) => `<div class="card tight between"><button class="col grow" data-do="exEdit" data-id="${e.id}" style="min-height:48px;justify-content:center"><b style="font-size:17px">${esc(e.name_cache)}</b><span class="sub">${exSub(e)}</span></button><button class="count ${n >= of ? "full" : ""}" data-do="set" data-id="${e.id}" ${isToday ? "" : "disabled"} aria-label="${esc(e.name_cache)} ${n} من ${of}"><span dir="ltr">${n} / ${of}</span></button></div>`).join("") || `<div class="card empty">مفيش تمارين في اليوم ده</div>`}
-      ${g.list.length && isToday ? `<div class="sub" style="text-align:center">دوس على الرقم بعد كل مجموعة</div>` : ""}
-      <button class="btn soft" data-do="dayName">${g.title ? "غيّر اسم اليوم" : "سمّي اليوم، زي صدر أو رجل"}</button>
-      ${g.list.length && isToday ? `<button class="btn" data-do="gymDone" ${g.s && g.s.finished_at ? "disabled" : ""}>${g.s && g.s.finished_at ? "تمام، خلصت تمرين النهارده" : "خلصت التمرين"}</button>` : ""}</div>`;
+      ${g.list.length && isToday && (over || g.sets.length) ? `<button class="btn ${over ? "" : "soft"}" data-do="gymDone" ${over ? "disabled" : ""}>${over ? "تمام، خلصت تمرين النهارده" : "خلصت التمرين"}</button>` : ""}
+      <button class="card tight between" data-do="go" data-to="progress"><span class="col"><b>تقدمك</b><span class="sub">${month ? `اتمرنت ${many(month, "مرة", "مرتين", "مرات")} الشهر ده` : "أوزانك وعدد تمريناتك"}</span></span><span class="link row">شوف</span></button>
+      <div class="g2"><button class="btn soft" data-do="dayName">${g.title ? "اسم اليوم" : "سمّي اليوم"}</button><button class="btn soft" data-do="planNew">خطة جديدة</button></div></div>`;
   }
   function dayRow(weekday) {
     const p = plan() || add("fit_workout_plans", { name: "تمريني", status: "active" });
@@ -158,6 +195,54 @@
   function session() {
     const g = gym(today());
     return g.s || add("fit_workout_sessions", { day: today(), plan_id: plan() ? plan().id : null, workout_day_id: g.d ? g.d.id : null, started_at: new Date().toISOString() });
+  }
+
+  // -- working out, one exercise at a time --
+  let rest = null, tick = 0; // {until, go: "rest" | "hold", total, e}
+  const lastTime = (name, sid) => { const l = t("fit_session_sets").filter((x) => x.exercise_name === name && x.done && x.session_id !== sid); if (!l.length) return null; const s = l.sort((a, b) => a.created_at < b.created_at ? 1 : -1)[0].session_id; return l.filter((x) => x.session_id === s).sort((a, b) => (+b.actual_weight || 0) - (+a.actual_weight || 0) || (b.actual_reps || 0) - (a.actual_reps || 0))[0]; };
+  function beep() {
+    try { const c = beep.c = beep.c || new (window.AudioContext || window.webkitAudioContext)(); c.resume(); [0, .25, .5].forEach((s) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = s === .5 ? 1040 : 780; g.gain.setValueAtTime(.35, c.currentTime + s); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + s + .2); o.connect(g).connect(c.destination); o.start(c.currentTime + s); o.stop(c.currentTime + s + .22); }); } catch { /* silent */ }
+    try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch { /* no motor */ }
+  }
+  // A sound is only allowed after a tap: open it on the tap, use it later.
+  const beepReady = () => { try { beep.c = beep.c || new (window.AudioContext || window.webkitAudioContext)(); beep.c.resume(); } catch { /* silent */ } };
+  const mss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  function runTimer() {
+    clearInterval(tick);
+    tick = setInterval(() => {
+      if (!rest) return clearInterval(tick); const s = Math.ceil((rest.until - Date.now()) / 1000), el = $("[data-left]"); if (s > 0) { if (el) el.textContent = mss(s); return; }
+      const r = rest; rest = null; clearInterval(tick); beep(); if (r.go === "hold") logSet(r.e); else if (page === "train" && !layer.firstChild) render();
+    }, 200);
+  }
+  function train() {
+    const g = gym(today()), i = Math.min(ui.i == null ? Math.max(0, g.list.findIndex((x) => x.n < x.of)) : ui.i, g.list.length - 1), x = g.list[i], all = g.list.every((q) => q.n >= q.of);
+    if (!x) return gymPage();
+    const top = `${head("التمرين", `${i + 1} من ${g.list.length}`, `<button class="btn soft" style="width:auto;min-height:48px" data-do="gymDone">إنهاء</button>`)}<div class="dash" aria-hidden="true">${g.list.map((q, k) => `<i class="${q.n >= q.of ? "on" : k === i ? "now" : ""}"></i>`).join("")}</div>`;
+    if (rest) { const s = Math.max(1, Math.ceil((rest.until - Date.now()) / 1000)), nx = rest.go === "hold" ? null : x;
+      return `<div class="wrap">${top}<section class="card rest"><h2>${rest.go === "hold" ? esc(rest.e.name_cache) : "راحة"}</h2><div class="big" data-left role="timer">${mss(s)}</div>${nx ? `<div class="sub">بعدها: ${esc(nx.e.name_cache)}، مجموعة ${Math.min(nx.n + 1, nx.of)}</div>` : ""}<div class="g2" style="width:100%">${rest.go === "hold" ? "" : `<button class="btn soft" data-do="restMore">+15 ثانية</button>`}<button class="btn" data-do="restSkip" ${rest.go === "hold" ? 'style="grid-column:1/-1"' : ""}>${rest.go === "hold" ? "كفاية كده" : "يلا"}</button></div></section></div>`; }
+    if (all && ui.i == null) return `<div class="wrap">${top}<section class="card fire rest"><h2 style="font-size:24px">خلصت كل التمارين</h2><div class="sub">${g.sets.length} مجموعة${g.s && g.s.started_at ? ` في ${dur(Math.max(60, (Date.now() - new Date(g.s.started_at)) / 1000))}` : ""}</div><button class="btn white" data-do="gymDone">خلصت التمرين</button></section></div>`;
+    const e = x.e, l = lastTime(e.name_cache, g.s && g.s.id), did = g.sets.filter((q) => q.exercise_name === e.name_cache).sort((a, b) => b.set_index - a.set_index)[0], v = ui.v && ui.v.id === e.id ? ui.v : (ui.v = { id: e.id, w: +(did ? did.actual_weight : l && l.actual_weight || e.weight) || 0, r: (did && did.actual_reps) || e.reps || 0 });
+    const step = (k, val, unit, by) => `<div class="step"><button data-do="step" data-k="${k}" data-n="${-by}" aria-label="قلّل ${unit}">−</button><b>${val}<span>${unit}</span></b><button data-do="step" data-k="${k}" data-n="${by}" aria-label="زوّد ${unit}">+</button></div>`, full = x.n >= x.of;
+    return `<div class="wrap">${top}<section class="card stack"><div class="col" style="gap:6px"><h1>${esc(e.name_cache)}</h1>${Life.how(e.name_cache) ? `<p style="line-height:1.8;color:var(--ink2)">${Life.how(e.name_cache)}</p>` : ""}</div>
+      <div class="between"><b style="font-size:18px">${full ? "خلصت مجموعاته" : `مجموعة ${x.n + 1} من ${x.of}`}</b>${l && (l.actual_weight || l.actual_reps) ? `<span class="sub">آخر مرة: ${[l.actual_weight ? +l.actual_weight + " كجم" : "", l.actual_reps ? many(l.actual_reps, "عدّة", "عدّتين", "عدّات", "عدّة") : ""].filter(Boolean).join("، ")}</span>` : ""}</div>
+      ${e.duration_sec ? "" : `<div class="g2">${step("w", v.w, "كجم", 2.5)}${step("r", v.r, "عدّة", 1)}</div>`}
+      ${full ? `<button class="btn" data-do="exGo" data-n="${i + 1 < g.list.length ? i + 1 : ""}">${i + 1 < g.list.length ? "التمرين اللي بعده" : "تمام"}</button>` : e.duration_sec ? `<button class="btn" data-do="hold" data-id="${e.id}">ابدأ ${e.duration_sec >= 120 ? Math.round(e.duration_sec / 60) + " دقايق" : e.duration_sec + " ثانية"}</button><button class="btn soft" data-do="setDone" data-id="${e.id}">عملتها</button>` : `<button class="btn" data-do="setDone" data-id="${e.id}">خلصت المجموعة</button>`}</section>
+      <div class="g2"><button class="btn soft" data-do="exGo" data-n="${i - 1}" ${i ? "" : "disabled"}>اللي قبله</button><button class="btn soft" data-do="exGo" data-n="${i + 1}" ${i + 1 < g.list.length ? "" : "disabled"}>اللي بعده</button></div>
+      <button class="link" style="text-align:center" data-do="restLen">الراحة بين المجموعات: ${pref().rest_sec} ثانية</button></div>`;
+  }
+  function logSet(e, v) {
+    const g = gym(today()), x = g.list.find((q) => q.e.id === e.id); if (!x) return;
+    add("fit_session_sets", { session_id: session().id, exercise_name: e.name_cache, set_index: x.n + 1, planned_reps: e.reps || null, actual_reps: v ? v.r || null : e.reps || null, planned_weight: e.weight || null, actual_weight: v ? v.w || null : e.weight || null, done: true });
+    // A heavier weight is the new starting point.
+    if (v && v.w && v.w !== +e.weight) patch("fit_workout_exercises", e.id, { weight: v.w });
+    ui.i = null; const left = gym(today()).list.some((q) => q.n < q.of); if (left && page === "train") { rest = { go: "rest", until: Date.now() + pref().rest_sec * 1000 }; runTimer(); } render();
+  }
+  function progress() {
+    const byId = new Map(t("fit_workout_sessions").map((x) => [x.id, x.day])), pr = Life.progress(t("fit_session_sets").filter((x) => x.done && byId.has(x.session_id)).map((x) => ({ ...x, day: byId.get(x.session_id) }))), days = new Set(t("fit_workout_sessions").filter((x) => x.finished_at || t("fit_session_sets").some((q) => q.session_id === x.id)).map((x) => x.day));
+    const wk = weekDays()[0].iso, inWeek = (k) => [...days].filter((d) => d >= Life.plus(wk, -7 * k) && d < Life.plus(wk, 7 - 7 * k)).length, weeks = Array.from({ length: 8 }, (_, i) => inWeek(7 - i)), max = Math.max(3, ...weeks);
+    return `<div class="wrap">${head("تقدمك", "آخر شهرين")}
+      <section class="card stack"><div class="between"><h2>التمرينات في الأسبوع</h2><span class="sub">الأسبوع ده ${weeks[7]}</span></div><div class="week" style="height:110px">${weeks.map((n, i) => `<button class="${i === 7 ? "on" : ""}" tabindex="-1" aria-label="${n}"><span class="small">${n || ""}</span><i style="height:${n / max * 74 + 4}px"></i></button>`).join("")}</div></section>
+      ${pr.map((x) => { const u = x.key === "w" ? "كجم" : "عدّة", up = x.best - x.first; return `<section class="card tight between"><span class="col grow"><b style="font-size:17px">${esc(x.name)}</b><span class="sub">أحسن حاجة ${x.best} ${u}${up > 0 ? `، زدت ${+up.toFixed(2)}` : ""}</span></span><span class="spark" style="width:110px" aria-hidden="true">${x.list.slice(-6).map((q) => `<i style="height:${Math.max(12, q[x.key] / x.best * 100)}%"></i>`).join("")}</span></section>`; }).join("") || `<div class="card empty">أول ما تتمرن وتسجل أوزانك، هتشوف هنا بتزيد قد إيه</div>`}</div>`;
   }
 
   // -- food --
@@ -169,16 +254,26 @@
     return { list: list.sort((a, b) => ORDER.indexOf(a.cat) - ORDER.indexOf(b.cat)) };
   }
   function food() {
-    const f = foods(today()), w = t("fit_water_logs").filter((x) => x.day === today()), cups = Math.min(8, Math.round(w.reduce((a, x) => a + x.ml, 0) / 250));
+    const f = foods(today()), w = t("fit_water_logs").filter((x) => x.day === today()), of = pref().water_cups, cups = Math.min(of, Math.round(w.reduce((a, x) => a + x.ml, 0) / 250)), buy = t("shop_items").filter((x) => !x.done).length;
     return `<div class="wrap">${head("الأكل", "وجبات النهارده", plus("mealNew", "وجبة جديدة"))}
-      ${f.list.map((x) => `<div class="card tight row"><button class="row grow" role="checkbox" aria-checked="${!!x.log}" data-do="meal" data-id="${x.m ? x.m.id : ""}" data-log="${x.log ? x.log.id : ""}" style="min-height:48px"><span class="box round ${x.log ? "on" : ""}">${ic("chk", 18, 3)}</span><span class="col grow"><span class="small">${MEAL[x.cat]}</span><b style="font-size:17px;overflow-wrap:anywhere">${esc(x.name)}</b></span></button>${x.m ? `<button class="more" data-do="mealEdit" data-id="${x.m.id}" aria-label="تعديل ${esc(x.name)}">${ic("dots", 20)}</button>` : ""}</div>`).join("") || `<div class="card empty">ضيف أكلك وعلّم عليه لما تاكله</div>`}
-      <section class="card stack"><div class="between"><h2>المياه</h2><span class="sub">${cups} من 8 كوبايات</span></div><div class="cups">${Array.from({ length: 8 }, (_, i) => `<button class="cup ${i < cups ? "on" : ""}" data-do="cup" data-n="${i + 1}" aria-label="كوباية ${i + 1}"></button>`).join("")}</div></section>
-      <button class="btn soft" data-do="go" data-to="week">رتّب أكل الأسبوع</button></div>`;
+      ${f.list.map((x) => `<div class="card tight row"><button class="row grow" role="checkbox" aria-checked="${!!x.log}" data-do="meal" data-id="${x.m ? x.m.id : ""}" data-log="${x.log ? x.log.id : ""}" style="min-height:48px"><span class="box round ${x.log ? "on" : ""}">${ic("chk", 18, 3)}</span><span class="col grow"><span class="small">${MEAL[x.cat]}</span><b style="font-size:17px;overflow-wrap:anywhere">${esc(x.name)}</b></span></button>${x.m ? `<button class="more" data-do="mealEdit" data-id="${x.m.id}" aria-label="تعديل ${esc(x.name)}">${ic("dots", 20)}</button>` : ""}</div>`).join("") || (t("fit_meals").length ? `<div class="card empty">مفيش وجبات النهارده</div>` : `<section class="card fire stack"><div class="col" style="gap:4px"><h2>أسبوع أكل جاهز</h2><span class="sub">فطار وغدا وعشا، وتغيّر اللي مش عاجبك</span></div><button class="btn white" data-do="foodFill">املالي الأسبوع</button></section>`)}
+      <section class="card stack"><div class="between"><h2>المياه</h2><button class="link" data-do="water">${cups} من ${of} كوبايات</button></div><div class="cups">${Array.from({ length: of }, (_, i) => `<button class="cup ${i < cups ? "on" : ""}" data-do="cup" data-n="${i + 1}" aria-label="كوباية ${i + 1}"></button>`).join("")}</div>
+        <div class="between"><span>فكّرني أشرب</span><button class="sw" role="switch" aria-checked="${!!pref().water_on}" aria-label="فكّرني أشرب" data-do="waterOn"><span></span></button></div></section>
+      <div class="g2"><button class="btn soft" data-do="go" data-to="week">أكل الأسبوع</button><button class="btn soft" data-do="go" data-to="shop">المشتريات${buy ? ` (${buy})` : ""}</button></div></div>`;
   }
   function week() {
     const wd = ui.wd == null ? new Date().getDay() : ui.wd, list = t("fit_meals").filter((m) => m.weekday == null || m.weekday === wd).sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category));
     return `<div class="wrap">${head("أكل الأسبوع", "", plus("mealNew", "وجبة جديدة"))}<div class="card days">${DAYS.map((d) => `<button class="day ${js(d[0]) === wd ? "on" : ""}" data-do="weekDay" data-n="${js(d[0])}" aria-label="${d[2]}">${d[1]}</button>`).join("")}</div>
-      ${list.map((m) => `<button class="card tight between" data-do="mealEdit" data-id="${m.id}"><span class="col"><span class="small">${MEAL[m.category]}</span><b style="font-size:17px">${esc(m.name)}</b></span><span class="small">${m.weekday == null ? "كل يوم" : ""}</span></button>`).join("") || '<div class="card empty">اليوم ده لسه فاضي</div>'}</div>`;
+      ${list.map((m) => `<button class="card tight between" data-do="mealEdit" data-id="${m.id}"><span class="col"><span class="small">${MEAL[m.category]}</span><b style="font-size:17px">${esc(m.name)}</b></span><span class="small">${m.weekday == null ? "كل يوم" : ""}</span></button>`).join("") || '<div class="card empty">اليوم ده لسه فاضي</div>'}
+      ${list.some((m) => m.weekday != null) ? `<button class="btn soft" data-do="dayCopy">انسخ اليوم ده ليوم تاني</button>` : ""}
+      ${Life.fillWeek(t("fit_meals")).length ? `<button class="btn soft" data-do="foodFill">املا الفاضي بأكل جاهز</button>` : `<button class="btn soft" data-do="shopFill">طلّع المشتريات</button>`}</div>`;
+  }
+  function shop() {
+    const l = [...t("shop_items")].sort((a, b) => a.done - b.done || (a.created_at < b.created_at ? -1 : 1)), done = l.filter((x) => x.done).length;
+    return `<div class="wrap">${head("المشتريات", l.length ? `باقي ${l.length - done}` : "", plus("shopNew", "حاجة جديدة"))}
+      ${l.length ? `<section class="card" style="padding-block:8px">${l.map((x) => `<div class="task ${x.done ? "done" : ""}"><button class="row grow" style="min-height:50px" role="checkbox" aria-checked="${!!x.done}" data-do="buy" data-id="${x.id}"><span class="box ${x.done ? "on" : ""}">${ic("chk", 16, 3.2)}</span><span class="t">${esc(x.name)}</span></button></div>`).join("")}</section>` : `<div class="card empty">هات اللي محتاجه لأكل الأسبوع، أو ضيف بنفسك</div>`}
+      ${t("fit_meals").length ? `<button class="btn ${l.length ? "soft" : ""}" data-do="shopFill">هات من أكل الأسبوع</button>` : ""}
+      <div class="g2">${l.length - done ? `<button class="btn soft" data-do="shopShare">ابعتها لحد</button>` : ""}${done ? `<button class="btn soft" data-do="shopClear">شيل اللي اتشترى</button>` : ""}</div></div>`;
   }
 
   // -- statistics --
@@ -392,9 +487,9 @@
   }
 
   // ---- draw ----------------------------------------------------------------------
-  const PAGES = { home, evening, notes, alarm, gym: gymPage, food, week, usage, locked, devices, settings };
-  const TABS = [["home", "اليوم", "home"], ["alarm", "المنبّه", "alarm"], ["gym", "التمرين", "gym"], ["food", "الأكل", "food"], ["usage", "التحليلات", "usage"], ["locked", "المقفولة", "lock", 1], ["notes", "نوت", "mic", 1], ["devices", "أجهزتي", "devs", 1], ["settings", "الإعدادات", "gear", 1]];
-  const TABOF = { week: "food", evening: "home" };
+  const PAGES = { home, evening, tasks, train, progress, shop, notes, alarm, gym: gymPage, food, week, usage, locked, devices, settings };
+  const TABS = [["home", "اليوم", "home"], ["alarm", "المنبّه", "alarm"], ["gym", "التمرين", "gym"], ["food", "الأكل", "food"], ["usage", "التحليلات", "usage"], ["tasks", "المهام", "list", 1], ["locked", "المقفولة", "lock", 1], ["notes", "نوت", "mic", 1], ["devices", "أجهزتي", "devs", 1], ["settings", "الإعدادات", "gear", 1]];
+  const TABOF = { week: "food", evening: "home", train: "gym", progress: "gym", shop: "food" };
   const themeSeg = (o, now) => `<div class="seg" role="group" aria-label="الشكل">${o.map(([k, l]) => `<button type="button" class="${now === k ? "on" : ""}" aria-pressed="${now === k}" data-do="theme" data-id="${k}">${l}</button>`).join("")}</div>`;
   function render() {
     if (!CM.session || CM.session.dead) { const f = document.activeElement; if (f && f.closest && f.closest("form") && !ui.redraw) return; ui.redraw = 0; app.innerHTML = login(); return; }
@@ -418,9 +513,37 @@
   let submit = () => {};
   const confirmSheet = (title, text, yes, fn, danger) => { sheet(`<h2>${title}</h2><p style="line-height:1.8;color:var(--ink2)">${text}</p><button class="btn ${danger ? "danger" : ""}">${yes}</button><button type="button" class="btn soft" data-do="close">رجوع</button>`); submit = () => { closeSheet(); fn(); }; };
 
-  function taskSheet(x) {
-    sheet(`<h2>${x ? "تعديل المهمة" : "مهمة جديدة"}</h2><input class="in" name="v" maxlength="300" autofocus enterkeyhint="done" aria-label="المهمة" value="${esc(x ? x.title : "")}"><button class="btn">${x ? "حفظ" : "ضيف"}</button>${x ? '<button type="button" class="btn danger" data-do="taskDel" data-id="' + x.id + '">امسح</button>' : ""}`);
-    submit = (d) => { const v = d.get("v").trim(); if (!v) return; if (x) { patch("tasks", x.id, { title: v }); closeSheet(); } else { add("tasks", { title: v, done: false }); const i = $(".sheet [name=v]"); i.value = ""; i.focus(); toast("اتضافت"); } };
+  // «بكرة الساعة 5 أكلم أحمد»: the day and the hour are understood and shown,
+  // and whatever is chosen by hand wins over the words.
+  function taskSheet(x, day) {
+    let hand = !!x, v = x ? { due: x.due || null, min: x.remind_min == null ? null : x.remind_min, repeat: x.repeat || null } : { due: day || null, min: null, repeat: null };
+    const base = { ...v };
+    const f = sheet(`<h2>${x ? "تعديل المهمة" : "مهمة جديدة"}</h2><div class="row"><input class="in grow" name="v" maxlength="300" autofocus enterkeyhint="done" autocomplete="off" aria-label="المهمة" placeholder="بكرة الساعة 5 أكلم أحمد" value="${esc(x ? x.title : "")}"><button type="button" class="sq" data-talk aria-label="اتكلم" style="background:var(--soft)">${ic("mic", 22, 2)}</button></div><div class="sub" data-say role="status" hidden></div>
+      <div class="chips" data-days></div><div class="g2"><label class="f">فكّرني الساعة<input class="in" type="time" name="time"></label><label class="f">تتكرر<select class="in" name="rep"><option value="">مرة واحدة</option><option value="day">كل يوم</option>${DAYS.map((d) => `<option value="w:${js(d[0])}">كل ${d[2]}</option>`).join("")}</select></label></div>
+      <button class="btn">${x ? "حفظ" : "ضيف"}</button>${x ? '<button type="button" class="btn danger" data-do="taskDel" data-id="' + x.id + '">امسح</button>' : ""}`);
+    const show = () => {
+      const o = [["", "أي وقت"], [today(), "النهارده"], [ago(-1), "بكرة"]], other = v.due && !o.some((q) => q[0] === v.due);
+      $("[data-days]", f).innerHTML = o.map(([d, l]) => `<button type="button" class="chip ${(v.due || "") === d ? "on" : ""}" aria-pressed="${(v.due || "") === d}" data-due="${d}">${l}</button>`).join("") + `<label class="chip row ${other ? "on" : ""}" style="position:relative;gap:0;cursor:pointer">${other ? dueName(v.due) : "يوم تاني"}<input type="date" name="date" aria-label="يوم تاني" min="${today()}" value="${v.due || ""}" style="position:absolute;inset:0;opacity:0;width:100%;cursor:pointer"></label>`;
+      f.time.value = v.min == null ? "" : `${String(Math.floor(v.min / 60)).padStart(2, "0")}:${String(v.min % 60).padStart(2, "0")}`; f.rep.value = v.repeat || "";
+    };
+    const read = () => { if (hand) return; const p = Life.parse(f.v.value); v = p.due || p.min != null || p.repeat ? { due: p.due, min: p.min, repeat: p.repeat } : { ...base }; show(); };
+    const fix = () => { if ((v.min != null || v.repeat) && !v.due) v.due = v.repeat && v.repeat !== "day" ? Life.nextDue(v.repeat, null, ago(1)) : today(); };
+    show(); f.v.addEventListener("input", read);
+    f.addEventListener("click", (e) => { const b = e.target.closest("[data-due]"); if (b) { hand = true; v.due = b.dataset.due || null; if (!v.due) { v.min = null; v.repeat = null; } show(); } const d = e.target.closest("[name=date]"); if (d && d.showPicker) try { d.showPicker(); } catch { /* opens by itself */ } });
+    f.addEventListener("change", (e) => { if (!["date", "time", "rep"].includes(e.target.name)) return; hand = true; if (e.target.name === "date") v.due = e.target.value || null; if (e.target.name === "time") { const m = e.target.value.split(":").map(Number); v.min = e.target.value ? m[0] * 60 + m[1] : null; } if (e.target.name === "rep") { v.repeat = e.target.value || null; if (v.repeat && v.repeat !== "day") v.due = null; } fix(); show(); });
+    const say = $("[data-say]", f); $("[data-talk]", f).onclick = async () => {
+      if (mic) return native("dictate.stop"); say.hidden = false; f.v.focus(); if (isPc()) say.textContent = "شباك الإملاء بتاع الويندوز بيفتح فوق"; else { say.textContent = "بيسمعك"; mic = { got(e) { if (e.text != null) { f.v.value = e.text; read(); } if (e.error || e.end) { mic = null; say.textContent = e.error || ""; say.hidden = !e.error; } } }; }
+      const r = await native("dictate.start"); if (!r || !r.ok) { mic = null; say.textContent = (r && r.error) || "الكلام مش شغال هنا. اكتب بالكيبورد."; }
+    };
+    onClose = () => { if (mic) native("dictate.stop"); mic = null; };
+    submit = (d) => {
+      const raw = d.get("v").trim(); if (!raw) return; const p = Life.parse(raw), same = !hand && (p.due || p.min != null || p.repeat); fix();
+      // Words that were understood leave the title, unless the choice was changed by hand.
+      const title = same || (!x && hand && p.title !== raw) ? p.title : raw, row = { title, due: v.due, remind_min: v.min, repeat: v.repeat };
+      if (x) { patch("tasks", x.id, row); closeSheet(); return; }
+      add("tasks", { ...row, done: false }); toast(v.due || v.min != null ? `اتضافت: ${[v.repeat ? repName(v.repeat) : dueName(v.due), v.min != null ? mm(v.min) : ""].filter(Boolean).join("، ")}` : "اتضافت"); hand = false; v = { ...base }; f.v.value = ""; show(); f.v.focus();
+      if (row.remind_min != null && (st.perms || []).some((q) => q.key === "notify" && !q.ok)) native("perm.open", { key: "notify" });
+    };
   }
 
   // Notes save themselves: closing the sheet in any way keeps the text.
@@ -430,7 +553,7 @@
     const f = sheet(`<div class="between"><h2>${n ? "نوت" : "نوت جديدة"}</h2>${n ? `<button type="button" class="link" data-do="pin" data-id="${n.id}">${n.pinned ? "شيل التثبيت" : "ثبّتها"}</button>` : ""}</div>
       <textarea class="in" name="v" aria-label="النوت" ${talk ? "" : "autofocus"} placeholder="اكتب هنا">${esc(start)}</textarea>
       <div class="fire card stack" style="align-items:center;padding:16px"><button type="button" class="mic" aria-label="اتكلم">${ic("mic", 38, 2)}</button><div class="sub" data-mic role="status">دوس واتكلم</div></div>
-      <button class="btn">تمام</button>${n ? `<button type="button" class="btn danger" data-do="noteDel" data-id="${n.id}">امسح</button>` : ""}`, null, () => {
+      <button class="btn">تمام</button>${n ? `<button type="button" class="btn soft" data-do="noteTask" data-id="${n.id}">حوّلها لمهمة</button><button type="button" class="btn danger" data-do="noteDel" data-id="${n.id}">امسح</button>` : ""}`, null, () => {
       if (mic) native("dictate.stop"); mic = null;
       const v = box.value.trim(); if (f.dataset.gone || v === start.trim()) return;
       if (n) v ? patch("notes", n.id, { body: v }) : del("notes", n.id); else if (v) { add("notes", { title: "", body: v, pinned: false, updated_at: new Date().toISOString() }); toast("اتحفظت"); }
@@ -491,7 +614,7 @@
   function exSheet(e) {
     const day0 = e ? t("fit_workout_days").find((x) => x.id === e.workout_day_id).weekday : at(ui.day || today()).getDay(), sel = new Set([day0]);
     const num = (n, l, v, max) => `<label class="f">${l}<input class="in" name="${n}" type="number" inputmode="decimal" min="0" max="${max}" step="any" value="${v || ""}"></label>`;
-    const f = sheet(`<h2>${e ? "تعديل التمرين" : "تمرين جديد"}</h2><label class="f">اسم التمرين<input class="in" name="name" required maxlength="80" ${e ? "" : "autofocus"} value="${esc(e ? e.name_cache : "")}" placeholder="زي: ضغط"></label>
+    const f = sheet(`<h2>${e ? "تعديل التمرين" : "تمرين جديد"}</h2><label class="f">اسم التمرين<input class="in" name="name" required maxlength="80" ${e ? "" : "autofocus"} value="${esc(e ? e.name_cache : "")}" placeholder="زي: ضغط" list="exn" autocomplete="off"></label><datalist id="exn">${Life.names.map((x) => `<option value="${x}">`).join("")}</datalist>
       <div class="g2">${num("sets", "كام مجموعة", e ? e.sets : 3, 30)}${num("reps", "كام عدّة", e ? e.reps : 12, 999)}${num("weight", "الوزن (كجم)", e ? +e.weight : "", 999)}${num("sec", "أو كام ثانية", e ? e.duration_sec : "", 7200)}</div>
       ${e ? "" : `<div class="sub">في أنهي أيام؟</div><div class="days">${DAYS.map((d) => `<button type="button" class="day ${sel.has(js(d[0])) ? "on" : ""}" aria-label="${d[2]}" aria-pressed="${sel.has(js(d[0]))}" data-d="${js(d[0])}">${d[1]}</button>`).join("")}</div>`}
       <button class="btn">حفظ</button>${e ? `<button type="button" class="btn danger" data-do="exDel" data-id="${e.id}">امسح التمرين</button>` : ""}`);
@@ -508,10 +631,12 @@
     const wd = page === "week" ? (ui.wd == null ? new Date().getDay() : ui.wd) : new Date().getDay(); let cat = m ? m.category : (() => { const h = new Date().getHours(); return h < 11 ? "breakfast" : h < 17 ? "lunch" : "dinner"; })(), rep = m ? (m.weekday == null ? "every" : "day") : page === "week" ? "day" : "once";
     const name = DAYS.find((d) => js(d[0]) === (m && m.weekday != null ? m.weekday : wd))[2];
     const f = sheet(`<h2>${m ? "تعديل الوجبة" : "وجبة جديدة"}</h2><div class="pills" data-c>${[["breakfast", "فطار"], ["lunch", "غدا"], ["dinner", "عشا"], ["snack_pm", "سناك"]].map(([k, l]) => `<button type="button" class="pill ${cat === k || (k === "snack_pm" && MEAL[cat] === "سناك") ? "on" : ""}" data-cat="${k}">${l}</button>`).join("")}</div>
-      <label class="f">هتاكل إيه؟<input class="in" name="name" required maxlength="120" ${m ? "" : "autofocus"} value="${esc(m ? m.name : "")}" placeholder="زي: فول وبيض"></label>
+      <label class="f">هتاكل إيه؟<input class="in" name="name" required maxlength="120" ${m ? "" : "autofocus"} value="${esc(m ? m.name : "")}" placeholder="زي: فول وبيض"></label><div class="chips" data-ideas></div>
       <label class="f">إمتى<select class="in" name="rep">${(m || page === "week" ? [] : [["once", "النهارده بس"]]).concat([["day", "كل " + name], ["every", "كل يوم"]]).map(([k, l]) => `<option value="${k}" ${rep === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <button class="btn">حفظ</button>${m ? `<button type="button" class="btn danger" data-do="mealDel" data-id="${m.id}">امسح الوجبة</button>` : ""}`);
-    f.addEventListener("click", (e) => { const b = e.target.closest("[data-cat]"); if (!b) return; cat = b.dataset.cat; f.querySelectorAll("[data-cat]").forEach((x) => x.classList.toggle("on", x === b)); });
+    f.addEventListener("click", (e) => { const b = e.target.closest("[data-cat]"); if (!b) return; cat = b.dataset.cat; f.querySelectorAll("[data-cat]").forEach((x) => x.classList.toggle("on", x === b)); ideas(); });
+    const ideas = () => { const mineToo = [...new Set(t("fit_meals").concat(t("fit_food_logs")).filter((x) => (MEAL[x.category || x.meal_category]) === MEAL[cat]).map((x) => x.name))]; $("[data-ideas]", f).innerHTML = [...new Set([...mineToo.slice(-4), ...Life.ideas(cat)])].slice(0, 8).map((x) => `<button type="button" class="chip" data-idea="${esc(x)}">${esc(x)}</button>`).join(""); };
+    ideas(); f.addEventListener("click", (e) => { const b = e.target.closest("[data-idea]"); if (b) f.querySelector("[name=name]").value = b.dataset.idea; });
     submit = (d) => {
       const n = d.get("name").trim(), r = d.get("rep"); if (!n) return;
       if (r === "once") { add("fit_food_logs", { day: today(), meal_category: cat, name: n }); toast("اتسجلت"); }
@@ -528,8 +653,15 @@
     back, close: closeSheet, go: (d) => go(d.to),
     flip() { ui = { up: !ui.up, email: $("[name=email]").value, redraw: 1 }; render(); },
     async forgot() { const e = $("[name=email]").value.trim(); if (!e) { ui.err = "اكتب الإيميل الأول"; ui.redraw = 1; return render(); } const r = await CM.recover(e); ui = { email: e, err: r.ok ? "بعتنالك إيميل عشان تغيّر الباسورد" : r.error, redraw: 1 }; render(); },
-    task(d) { const x = find("tasks", d.id); patch("tasks", x.id, { done: !x.done, done_at: x.done ? null : new Date().toISOString() }); },
-    taskNew: () => taskSheet(), taskEdit: (d) => taskSheet(find("tasks", d.id)), taskDel(d) { closeSheet(); undo("tasks", del("tasks", d.id), "اتمسحت"); },
+    task(d) {
+      const x = find("tasks", d.id), now = new Date().toISOString();
+      // A repeating task moves on to its next day and leaves a finished copy behind.
+      if (x.repeat && !x.done) { const was = x.due, c = add("tasks", { title: x.title, done: true, done_at: now, due: today() }); patch("tasks", x.id, { due: Life.nextDue(x.repeat, x.due, today()) }); toast(`المرة الجاية ${dueName(find("tasks", x.id).due)}`, "رجّعها", () => { patch("tasks", x.id, { due: was }); if (c) del("tasks", c.id); }); return; }
+      patch("tasks", x.id, { done: !x.done, done_at: x.done ? null : now });
+    },
+    lateToday() { t("tasks").filter((x) => !x.done && x.due && x.due < today()).forEach((x) => patch("tasks", x.id, { due: today() })); },
+    startOff() { CM.lsSet("mh:start", "off"); render(); },
+    taskNew: (d) => taskSheet(null, d && d.due ? ago(-1) : null), taskEdit: (d) => taskSheet(find("tasks", d.id)), taskDel(d) { closeSheet(); undo("tasks", del("tasks", d.id), "اتمسحت"); },
     noteNew: (d) => noteSheet(null, d.mic), noteEdit: (d) => noteSheet(find("notes", d.id)), noteDel(d) { $(".sheet").dataset.gone = 1; closeSheet(); undo("notes", del("notes", d.id), "اتمسحت"); },
     pin(d) { const n = find("notes", d.id); closeSheet(); patch("notes", n.id, { pinned: !n.pinned }); },
     alarmNew: () => alarmSheet(), alarmEdit: (d) => alarmSheet(find("alarms", d.id)),
@@ -537,16 +669,50 @@
     alarmDel(d) { closeSheet(); undo("alarms", del("alarms", d.id), "المنبّه اتمسح"); pushAlarms(); },
     async alarmTest() { const a = (nextAlarm() || { a: t("alarms")[0] }).a, r = await native("alarm.test", { alarm: a }); if (!r) startRing({ alarm: a, snoozes: 0, test: true }); },
     gymDay(d) { ui.day = d.day; render(); }, exNew: () => exSheet(), exEdit: (d) => exSheet(find("fit_workout_exercises", d.id)), exDel(d) { closeSheet(); undo("fit_workout_exercises", del("fit_workout_exercises", d.id), "التمرين اتمسح"); },
+    train() { ui = {}; go("train"); }, exGo(d) { rest = null; ui.i = d.n === "" ? null : +d.n; ui.v = null; render(); },
+    step(d) { const k = d.k, v = ui.v; v[k] = Math.max(0, Math.min(k === "w" ? 500 : 200, +(v[k] + +d.n).toFixed(2))); render(); },
+    setDone(d) { const e = find("fit_workout_exercises", d.id); beep.c || beepReady(); logSet(e, e.duration_sec ? null : ui.v); },
+    hold(d) { const e = find("fit_workout_exercises", d.id); beepReady(); rest = { go: "hold", e, until: Date.now() + e.duration_sec * 1000 }; runTimer(); render(); },
+    restMore() { if (rest) { rest.until += 15000; render(); } }, restSkip() { const r = rest; rest = null; if (r && r.go === "hold") logSet(r.e); else render(); },
+    restLen() { const l = [30, 60, 90, 120]; setPref({ rest_sec: l[(l.indexOf(pref().rest_sec) + 1) % l.length] }); },
+    planNew() {
+      let place = "h", used = false; const sel = new Set([6, 1, 3]), have = t("fit_workout_exercises").length;
+      const f = sheet(`<h2>خطة تمرين جاهزة</h2><div class="chips" data-g="place"><button type="button" class="chip on" data-v="h">في البيت</button><button type="button" class="chip" data-v="g">في الجيم</button></div><div class="chips" data-g="used"><button type="button" class="chip on" data-v="">لسه ببدأ</button><button type="button" class="chip" data-v="1">متعوّد</button></div>
+        <div class="sub">في أنهي أيام؟</div><div class="days">${DAYS.map((d) => `<button type="button" class="day ${sel.has(js(d[0])) ? "on" : ""}" aria-label="${d[2]}" aria-pressed="${sel.has(js(d[0]))}" data-d="${js(d[0])}">${d[1]}</button>`).join("")}</div>
+        <p class="sub" style="line-height:1.8">خطة عامة. لو عندك إصابة أو حالة صحية أو حمل، اسأل دكتور الأول، ووقّف لو حسيت بألم.</p>${have ? `<p style="color:var(--pinkink)">هتتشال تمارينك الحالية وتتحط الخطة مكانها. تسجيلاتك القديمة هتفضل.</p>` : ""}<div class="err" role="alert"></div><button class="btn">اعمل الخطة</button>`);
+      f.addEventListener("click", (e) => { const c = e.target.closest("[data-v]"), b = e.target.closest("[data-d]"); if (c) { const g = c.parentElement; g.querySelectorAll(".chip").forEach((q) => q.classList.toggle("on", q === c)); g.dataset.g === "place" ? place = c.dataset.v : used = !!c.dataset.v; } if (b) { const v = +b.dataset.d; sel.has(v) ? sel.delete(v) : sel.add(v); b.classList.toggle("on"); b.setAttribute("aria-pressed", sel.has(v)); } });
+      submit = () => {
+        if (!sel.size) { $(".sheet .err").textContent = "اختار يوم على الأقل"; return; }
+        t("fit_workout_exercises").slice().forEach((x) => del("fit_workout_exercises", x.id)); t("fit_workout_days").filter((x) => x.title).forEach((x) => patch("fit_workout_days", x.id, { title: null }));
+        Life.plan(place, [...sel], used).forEach((d) => { const r = dayRow(d.weekday); patch("fit_workout_days", r.id, { title: d.title }); d.list.forEach((x, i) => add("fit_workout_exercises", { workout_day_id: r.id, weight: null, ...x, sort: i })); });
+        closeSheet(); go("gym"); toast("خطتك جاهزة");
+      };
+    },
     set(d) {
       const e = find("fit_workout_exercises", d.id), g = gym(today()), x = g.list.find((q) => q.e.id === e.id);
       if (x.n >= x.of) return g.sets.filter((q) => q.exercise_name === e.name_cache).forEach((q) => del("fit_session_sets", q.id));
       add("fit_session_sets", { session_id: session().id, exercise_name: e.name_cache, set_index: x.n + 1, planned_reps: e.reps || null, actual_reps: e.reps || null, planned_weight: e.weight || null, actual_weight: e.weight || null, done: true });
     },
-    gymDone() { patch("fit_workout_sessions", session().id, { finished_at: new Date().toISOString() }); toast("برافو"); },
+    gymDone() { rest = null; const g = gym(today()); if (!g.sets.length) { if (page === "train") go("gym"); return; } patch("fit_workout_sessions", session().id, { finished_at: new Date().toISOString() }); if (page === "train") go("gym"); toast("برافو"); },
     dayName() { const day = ui.day || today(), g = gym(day); sheet(`<h2>اسم اليوم</h2><input class="in" name="v" maxlength="40" autofocus aria-label="اسم اليوم" value="${esc(g.title || "")}" placeholder="زي: صدر"><button class="btn">حفظ</button>`); submit = (d) => { patch("fit_workout_days", dayRow(at(day).getDay()).id, { title: d.get("v").trim() || null }); closeSheet(); }; },
     meal(d) { if (d.log) { const l = find("fit_food_logs", d.log); if (d.id) del("fit_food_logs", d.log); else { del("fit_food_logs", d.log); undo("fit_food_logs", l, "اتشالت"); } } else { const m = find("fit_meals", d.id); add("fit_food_logs", { day: today(), meal_category: m.category, name: m.name }); } },
     mealNew: () => mealSheet(), mealEdit: (d) => mealSheet(find("fit_meals", d.id)), mealDel(d) { closeSheet(); undo("fit_meals", del("fit_meals", d.id), "الوجبة اتمسحت"); },
-    cup(d) { const w = t("fit_water_logs").filter((x) => x.day === today()), cups = Math.min(8, Math.round(w.reduce((a, x) => a + x.ml, 0) / 250)), n = +d.n === cups ? cups - 1 : +d.n; if (n > cups) for (let i = cups; i < n; i++) add("fit_water_logs", { day: today(), ml: 250 }); else { let cut = (cups - n) * 250; for (const x of [...w].reverse()) { if (cut <= 0) break; del("fit_water_logs", x.id); cut -= x.ml; } if (cut < 0) add("fit_water_logs", { day: today(), ml: -cut }); } },
+    water() {
+      sheet(`<h2>كام كوباية في اليوم؟</h2><div class="chips">${[6, 8, 10, 12].map((n) => `<button type="button" class="chip ${pref().water_cups === n ? "on" : ""}" data-w="${n}">${n}</button>`).join("")}</div><button class="btn soft">تمام</button>`, (f) => f.addEventListener("click", (e) => { const b = e.target.closest("[data-w]"); if (b) { setPref({ water_cups: +b.dataset.w }); closeSheet(); } })); submit = closeSheet; },
+    waterOn() { const on = !pref().water_on; setPref({ water_on: on }); if (on) toast("هنفكّرك كل ساعتين، من 10 الصبح لـ10 بالليل"); },
+    foodFill() { const l = Life.fillWeek(t("fit_meals"), new Date().getDate() % 7); if (!l.length) return; const ids = l.map((m) => (add("fit_meals", m) || {}).id); if (page !== "week") go("week"); toast("أسبوعك جاهز. دوس على أي وجبة تغيّرها", "شيلهم", () => ids.forEach((i) => i && del("fit_meals", i))); },
+    dayCopy() {
+      const from = ui.wd == null ? new Date().getDay() : ui.wd, sel = new Set(); const f = sheet(`<h2>انسخ أكل ${DOW(from)} لـ</h2><div class="days">${DAYS.map((d) => `<button type="button" class="day" aria-label="${d[2]}" aria-pressed="false" data-d="${js(d[0])}" ${js(d[0]) === from ? "disabled style='opacity:.3'" : ""}>${d[1]}</button>`).join("")}</div><p class="sub">اللي متسجل لنفس الوجبة في الأيام دي هيتبدّل.</p><button class="btn">انسخ</button>`);
+      f.addEventListener("click", (e) => { const b = e.target.closest("[data-d]"); if (!b) return; const v = +b.dataset.d; sel.has(v) ? sel.delete(v) : sel.add(v); b.classList.toggle("on"); b.setAttribute("aria-pressed", sel.has(v)); });
+      submit = () => { if (!sel.size) return; const src = t("fit_meals").filter((m) => m.weekday === from), cats = new Set(src.map((m) => m.category)); t("fit_meals").filter((m) => m.weekday != null && sel.has(m.weekday) && cats.has(m.category)).forEach((m) => del("fit_meals", m.id)); sel.forEach((w) => src.forEach((m) => add("fit_meals", { name: m.name, category: m.category, weekday: w }))); closeSheet(); toast("اتنسخ"); };
+    },
+    buy(d) { const x = find("shop_items", d.id); patch("shop_items", x.id, { done: !x.done }); },
+    shopNew() { sheet(`<h2>محتاج إيه؟</h2><input class="in" name="v" maxlength="120" autofocus enterkeyhint="done" autocomplete="off" aria-label="محتاج إيه" placeholder="لبن، عيش، بيض"><button class="btn">ضيف</button>`); submit = (d) => { const l = d.get("v").split(/[،,\n]/).map((x) => x.trim()).filter(Boolean); if (!l.length) return; l.forEach((name) => add("shop_items", { name, done: false })); const i = $(".sheet [name=v]"); i.value = ""; i.focus(); toast("اتضاف"); }; },
+    shopFill() { const l = Life.shopping(t("fit_meals"), t("shop_items").map((x) => x.name)); l.forEach((name) => add("shop_items", { name, done: false })); if (page !== "shop") go("shop"); toast(l.length ? `اتضاف ${many(l.length, "حاجة واحدة", "حاجتين", "حاجات", "حاجة")}` : "كله موجود في القايمة"); },
+    shopClear() { const l = t("shop_items").filter((x) => x.done).map((x) => ({ ...x })); l.forEach((x) => del("shop_items", x.id)); toast("اتشالوا", "رجّعهم", () => l.forEach(({ id, name, done }) => add("shop_items", { id, name, done }))); },
+    async shopShare() { const r = await native("share", { text: "المشتريات:\n" + t("shop_items").filter((x) => !x.done).map((x) => "- " + x.name).join("\n") }); if (isPc() && r) toast("اتنسخت. الصقها في أي شات"); },
+    noteTask(d) { const n = find("notes", d.id); $(".sheet").dataset.gone = 1; closeSheet(); taskSheet(); const i = $(".sheet [name=v]"); i.value = String(n.title || n.body).split("\n")[0].slice(0, 300); i.dispatchEvent(new Event("input", { bubbles: true })); },
+    cup(d) { const w = t("fit_water_logs").filter((x) => x.day === today()), cups = Math.min(pref().water_cups, Math.round(w.reduce((a, x) => a + x.ml, 0) / 250)), n = +d.n === cups ? cups - 1 : +d.n; if (n > cups) for (let i = cups; i < n; i++) add("fit_water_logs", { day: today(), ml: 250, logged_at: new Date().toISOString() }); else { let cut = (cups - n) * 250; for (const x of [...w].reverse()) { if (cut <= 0) break; del("fit_water_logs", x.id); cut -= x.ml; } if (cut < 0) add("fit_water_logs", { day: today(), ml: -cut }); } },
     weekDay(d) { ui.wd = +d.n; render(); },
     who(d) { ui.who = d.id; ui.all = 0; ui.hour = null; render(); }, ago(d) { ui.range = "day"; ui.ago = +d.n; ui.hour = null; render(); }, allApps() { ui.all = 1; render(); }, allSites() { ui.allSites = 1; render(); },
     view(d) { ui = { view: d.id }; render(); $("main").scrollTop = 0; },
@@ -725,7 +891,7 @@
   function pushDaily() {
     if (!CM.hasNative || !CM.session || !CM.x.at) return; const p = pref(), g = goal(), l = openTasks();
     const others = (CM.x.usage || []).filter((u) => u.day === today() && u.device_id !== st.device_id && (CM.x.devices || []).some((d) => d.id === u.device_id)).reduce((a, u) => a + u.seconds, 0);
-    const d = { goal: g ? g.minutes : 0, others, next: l[0] ? l[0].title : "", left: l.length, done: doneToday().length, evening_on: p.evening_on, evening_min: p.evening_min, goal_on: p.goal_on, pauses: t("app_pauses").map((x) => ({ label: x.label, keys: x.keys })) }, s = JSON.stringify(d) + today();
+    const d = { goal: g ? g.minutes : 0, others, next: l[0] ? l[0].title : "", left: l.length, remind: t("tasks").filter((x) => !x.done && x.due && x.remind_min != null).map((x) => ({ id: x.id, title: x.title, at: +new Date(x.due + "T00:00:00") + x.remind_min * 6e4 })).filter((x) => x.at > Date.now() - 18e5 && x.at < Date.now() + 7 * 864e5).sort((a, b) => a.at - b.at).slice(0, 50), water: (() => { const w = t("fit_water_logs").filter((x) => x.day === today()); return { on: !!p.water_on, of: p.water_cups, cups: Math.round(w.reduce((a, x) => a + x.ml, 0) / 250), last: Math.max(0, ...w.map((x) => +new Date(x.logged_at || 0))) }; })(), done: doneToday().length, evening_on: p.evening_on, evening_min: p.evening_min, goal_on: p.goal_on, pauses: t("app_pauses").map((x) => ({ label: x.label, keys: x.keys })) }, s = JSON.stringify(d).replace(/"last":\d+/, "") + today();
     if (s !== told) { told = s; native("daily.set", { daily: d }); }
   }
   CM.changed.push(() => {
@@ -743,6 +909,7 @@
   const openAt = (p) => { if (p === "habits") { go("usage"); ui.view = "habits"; render(); } else if (PAGES[p]) go(p); };
   CM.on("open", (d) => openAt(d.page));
   CM.on("update", (d) => { if (d.pct != null) upd = { pct: d.pct }; else if (d.state === "asked") upd = { text: "وافق على التثبيت من الشاشة اللي ظهرت" }; else if (d.state === "cancelled") upd = { text: "اتلغى. دوس «حدّث» لما تحب" }; else if (d.state === "failed") upd = { text: "الموبايل رفض التثبيت", site: 1 }; if (!layer.firstChild && !ring) render(); });
+  document.addEventListener("input", (e) => { if (!e.target.matches("[data-find]")) return; ui.q = e.target.value; const q = ui.q.trim().toLowerCase(); app.querySelectorAll("[data-text]").forEach((c) => { c.hidden = !!q && !c.dataset.text.includes(q); }); });
   document.addEventListener("change", (e) => { if (e.target.matches("[data-evening]")) { setPref({ evening_min: +e.target.value }); toast("تمام"); } });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { refreshNative(); CM.sync().then(link); } });
   window.addEventListener("online", () => CM.sync());

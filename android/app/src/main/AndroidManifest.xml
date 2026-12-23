@@ -77,6 +77,7 @@
             android:theme="@android:style/Theme.Material.NoActionBar" />
 
         <receiver android:name=".service.UpdateReceiver" android:exported="false" />
+        <receiver android:name=".service.RemindReceiver" android:exported="false" />
 
         <receiver android:name=".ui.DayWidget" android:exported="false" android:label="يومي">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>

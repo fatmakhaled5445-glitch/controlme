@@ -98,17 +98,18 @@
   const today = () => iso(new Date());
   const ago = (n) => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - n); return iso(d); };
   const TABLES = {
-    tasks: () => `select=id,title,done,done_at,sort,created_at&or=(done.is.false,done_at.gte.${ago(2)})&order=created_at&limit=500`,
+    tasks: () => `select=id,title,done,done_at,sort,due,remind_min,repeat,created_at&or=(done.is.false,done_at.gte.${ago(2)})&order=created_at&limit=500`,
     notes: () => "select=id,title,body,pinned,created_at,updated_at&order=updated_at.desc&limit=500",
     alarms: () => "select=*&order=hour,minute",
     usage_goals: () => "select=id,minutes,created_at,updated_at&order=created_at",
-    user_prefs: () => "select=id,evening_on,evening_min,goal_on,created_at&order=created_at",
+    user_prefs: () => "select=id,evening_on,evening_min,goal_on,water_on,water_cups,rest_sec,created_at&order=created_at",
     app_pauses: () => "select=id,label,keys,created_at&order=created_at&limit=100",
+    shop_items: () => "select=id,name,done,created_at&order=created_at&limit=300",
     fit_workout_plans: () => "select=id,name,status&status=eq.active&order=created_at&limit=1",
     fit_workout_days: () => "select=id,plan_id,weekday,title,kind&limit=100",
     fit_workout_exercises: () => "select=id,workout_day_id,name_cache,sets,reps,weight,duration_sec,sort,created_at&order=sort,created_at&limit=500",
-    fit_workout_sessions: () => `select=id,plan_id,workout_day_id,day,finished_at,started_at&day=gte.${ago(8)}`,
-    fit_session_sets: () => `select=id,session_id,exercise_name,set_index,done,created_at&created_at=gte.${ago(8)}&limit=1000`,
+    fit_workout_sessions: () => `select=id,plan_id,workout_day_id,day,finished_at,started_at&day=gte.${ago(60)}&order=day.desc&limit=200`,
+    fit_session_sets: () => `select=id,session_id,exercise_name,set_index,done,actual_reps,actual_weight,created_at&created_at=gte.${ago(60)}&order=created_at.desc&limit=1000`,
     fit_meals: () => "select=id,name,category,weekday,created_at&order=created_at&limit=500",
     fit_food_logs: () => `select=id,day,meal_category,name,logged_at&day=gte.${ago(8)}&order=logged_at`,
     fit_water_logs: () => `select=id,day,ml,logged_at&day=gte.${ago(1)}&order=logged_at`,
