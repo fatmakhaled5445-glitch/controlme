@@ -47,7 +47,9 @@ const soon = new Date(Date.now() + 150000), sm = +sh("date +%H").trim() * 60 + +
 /RemindReceiver/.test(sh("dumpsys alarm")) ? console.log("ok   the phone will wake for it") : (fails.push("remind alarm"), console.log("FAIL no wake-up set")); sh("input keyevent 223"); await until("the reminder comes while it sleeps", () => said("Call Ahmed"), 200000); console.log(sh("dumpsys power | grep mWakefulness=").trim()); sh("input keyevent 224"); await wait(1000); sh("wm dismiss-keyguard"); sh(`am start -n ${P}/.MainActivity`); await wait(2500); await put("tasks", []);
 // set back to zero from the server
 const zero = Date.now(); await put("usage_resets", [{ device_id: dev.id, since: zero }]); await put("usage_daily", []);
-await until("usage starts again from zero", () => p.ev("CM.native('usage',{days:7}).then(u=>u.days.every(d=>d.apps.reduce((a,x)=>a+x.seconds,0)<20))"), 120000); await until("and the site log is empty", () => p.ev("CM.native('sites',{days:30}).then(r=>!r.days.length)"));
+await p.ev("CM.native('usage',{days:7}).then(u=>u.days.reduce((n,d)=>n+d.apps.reduce((a,x)=>a+x.seconds,0),0))").then((n) => console.log("before the reset:", n + "s"));
+// This app is on screen and counts too, so what is left is the time since then and no more.
+await until("usage starts again from zero", async () => { const left = await p.ev("CM.native('usage',{days:7}).then(u=>u.days.reduce((n,d)=>n+d.apps.reduce((a,x)=>a+x.seconds,0),0))"), since = (Date.now() - zero) / 1000; if (left <= since + 5) console.log("left:", left, "of", since); return left <= since + 5; }, 120000); await until("and the site log is empty", () => p.ev("CM.native('sites',{days:30}).then(r=>!r.days.length)"));
 // lock
 const pick = apps.find((a) => /chrome/.test(a.key)) || apps.find((a) => /calculator|deskclock|calendar|contacts|messaging|photos/.test(a.key));
 await put("app_rules", [{ id: "r1", device_id: dev.id, package_name: pick.key, app_label: pick.label, action: "block", schedule: { until: new Date(Date.now() + 6 * 60000).toISOString() }, created_at: "2026", created_by: "u2" }]); await wait(82000);
