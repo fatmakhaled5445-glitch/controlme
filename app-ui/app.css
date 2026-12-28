@@ -66,7 +66,7 @@ main{flex:1;min-height:0;overflow-y:auto;padding:calc(20px + var(--top)) 20px 24
 .cup{width:32px;height:48px;border:2px solid var(--water);border-radius:6px 6px 12px 12px}.cup.on{background:var(--water)}
 .app{display:flex;flex-direction:column;gap:7px}
 .bar{height:8px;border-radius:4px;background:var(--soft)}.bar i{display:block;height:8px;border-radius:4px;background:var(--teal)}
-.bar.over i,h2+.app .bar i{background:var(--pink)}
+.bar.over i,h2+.app>.bar i{background:var(--pink)}
 .ico{width:30px;height:30px;border-radius:9px;flex:none;object-fit:contain;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
 .week{display:flex;align-items:flex-end;justify-content:space-between;height:140px;gap:6px}
 .week button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;height:100%}
@@ -91,6 +91,10 @@ nav .only-wide,nav .brand,nav .foot{display:none}
 .axis{display:flex;justify-content:space-between;direction:ltr;font-size:11px;color:var(--sub)}
 .line{display:flex;align-items:center;gap:12px;min-height:52px;width:100%}.line+.line{border-top:1px solid var(--soft)}.line .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
 button.app{width:100%}
+.app>.row>.grow{min-width:0}.app .n{text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fold{width:48px;height:48px;border-radius:14px;background:var(--soft);color:var(--teal);display:flex;align-items:center;justify-content:center;flex:none}.fold svg{transition:transform .15s}.fold[aria-expanded=true] svg{transform:rotate(180deg)}
+.under{border-inline-start:3px solid var(--soft);padding-inline-start:12px;margin-top:4px}
+@media (prefers-reduced-motion:reduce){.fold svg{transition:none}}
 label.f{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--sub)}
 .in{width:100%;min-height:52px;border:2px solid var(--line);border-radius:16px;padding:10px 16px;background:var(--field);color:var(--ink);font-size:16px}
 textarea.in{resize:none;line-height:1.8;min-height:150px}

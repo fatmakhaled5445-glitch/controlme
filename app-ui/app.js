@@ -6,7 +6,7 @@
   const LOCK_URL = "controlme-dashboard.vercel.app/lock", SITE = "controlme-dashboard.vercel.app/download";
 
   // ---- small helpers ------------------------------------------------------------
-  const P = {
+  const P = { down: '<path d="M6 9l6 6 6-6"/>',
     home: '<path d="M4 11l8-7 8 7v9H4z"/>', alarm: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M4 5l3-2.5M20 5l-3-2.500"/>',
     gym: '<path d="M7 7v10M17 7v10M4 9.500v5M20 9.500v5M7 12h10"/>', food: '<path d="M7 3v7a2.500 2.500 0 0 1-5 0V3M4.500 12.500V21M18 3c-2.500 1.500-3.500 4-3.500 7.500H18V3zM18 10.500V21"/>',
     usage: '<path d="M5 20v-7M12 20V5M19 20v-10"/>', lock: '<rect x="5" y="11" width="14" height="9.500" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
@@ -309,14 +309,24 @@
       <div class="hours">${u.hourly.map((v, i) => `<button class="${i === h ? "on" : ""}" data-do="hour" data-n="${i}" aria-label="${clock(i, 0)} ${dur(v)}"><i style="height:${Math.max(3, v / max * 100)}%"></i></button>`).join("")}</div><div class="axis"><span>12 ص</span><span>6 ص</span><span>12 م</span><span>6 م</span><span>12 ص</span></div></section>`;
   }
   const browsers = (a) => Stats.groupOf(a.key, a.label)[0] === "web";
-  function sitesCard(p) {
-    const here = p.who === "all" || p.who === st.device_id; if (!CM.hasNative || !here) return "";
-    const list = Stats.sites(log.days, p.days), sum = list.reduce((a, x) => a + x.sec, 0), show = list.slice(0, ui.allSites ? 200 : 8);
-    const body = !log.on ? `<div class="between"><span class="sub">تسجيل المواقع مقفول</span><button class="pill on" data-do="sitesOn">شغّله</button></div>`
-      : !log.can ? `<div class="between"><span class="sub">عشان نعرف فتحت إيه على كروم، فعّل محاميحو في «إمكانية الوصول»</span><button class="pill on" data-do="perm" data-key="sites">افتح</button></div>`
-      : !list.length ? `<div class="sub">${p.k === "day" && !p.from ? "افتح أي موقع وهيظهر هنا" : "مفيش مواقع متسجلة في الوقت ده"}</div>`
-      : `<div>${show.map((x) => `<button class="line" data-do="site" data-k="${esc(x.site)}">${letter(x.site)}<span class="col grow"><b class="n" dir="ltr">${esc(x.site)}</b><span class="sub">${many(x.visits || 1, "مرة", "مرتين", "مرات")}${x.pages.length ? "، " + many(x.pages.length, "صفحة", "صفحتين", "صفحات") : ""}</span></span><b>${sec(x.sec)}</b></button>`).join("")}</div>${list.length > show.length ? `<button class="link" data-do="allSites">كل المواقع (${list.length})</button>` : ""}`;
-    return `<section class="card stack"><div class="between"><div class="col"><h2>المواقع اللي فتحتها</h2><span class="sub">على الجهاز ده، ومحفوظة عليه بس</span></div>${sum ? `<b>${dur(sum)}</b>` : ""}</div>${body}</section>`;
+  // The sites a browser opened, under that browser. They are kept on the
+  // device that saw them, so another device's are not here to show.
+  const unfolded = new Set(), fullList = new Set(), isIn = (set, a) => [...a.keys].some((k) => set.has(k)); // the same browser has another key on each device
+  const sitesOf = (a, p) => p.who === "all" || p.who === st.device_id ? Stats.sites(log.days, p.days, a.keys).filter((x) => x.site) : [];
+  function siteLines(a, p, all) {
+    const list = sitesOf(a, p), show = all ? list : list.slice(0, 8), away = Object.keys(a.devs).some((d) => d !== st.device_id);
+    if (!list.length && (p.who !== "all" && p.who !== st.device_id || !(st.device_id in a.devs))) return `<div class="sub">المواقع بتتحفظ على الجهاز اللي فتحها بس. افتح محاميحو عليه وهتلاقيها</div>`;
+    const stop = !log.on ? `<div class="between"><span class="sub">تسجيل المواقع مقفول</span><button type="button" class="pill on" data-do="sitesOn">شغّله</button></div>`
+      : !log.can ? `<div class="between"><span class="sub">عشان المواقع تظهر، فعّل محاميحو في «إمكانية الوصول»</span><button type="button" class="pill on" data-do="perm" data-key="sites">افتح</button></div>` : "";
+    if (!list.length) return stop || `<div class="sub">مفيش مواقع متسجلة في الوقت ده</div>`;
+    return `${stop}<div>${show.map((x) => `<button type="button" class="line" data-do="site" data-k="${esc(x.site)}" data-id="${esc(a.key)}">${letter(x.site)}<span class="col grow"><b class="n" dir="ltr">${esc(x.site)}</b><span class="sub">${many(x.visits || 1, "مرة", "مرتين", "مرات")}${x.pages.length ? "، " + many(x.pages.length, "صفحة", "صفحتين", "صفحات") : ""}</span></span><b>${sec(x.sec)}</b></button>`).join("")}</div>${list.length > show.length ? `<button type="button" class="link" data-do="allSites" data-id="${esc(a.key)}">كل المواقع (${list.length})</button>` : ""}${away ? `<div class="small">مواقع الجهاز ده بس</div>` : ""}`;
+  }
+  function appRow(a, max, p) {
+    const web = CM.hasNative && browsers(a), n = web ? sitesOf(a, p).length : 0, open = web && isIn(unfolded, a), bar = `<span class="bar"><i style="width:${Math.max(2, a.sec / max * 100)}%"></i></span>`;
+    const facts = [a.opens ? `فتحته ${many(a.opens, "مرة", "مرتين", "مرات")}` : "", n ? many(n, "موقع", "موقعين", "مواقع", "موقع") : web && st.device_id in a.devs && (!log.on || !log.can) ? "المواقع مش متسجلة" : ""].filter(Boolean).join("، ");
+    const row = `<span class="row">${icon(a)}<span class="col grow"><b class="n" dir="auto">${esc(a.label)}</b>${facts ? `<span class="sub">${facts}</span>` : ""}</span><b>${sec(a.sec)}</b></span>`;
+    if (!web) return `<button class="app" data-do="app" data-id="${esc(a.key)}">${row}${bar}</button>`;
+    return `<div class="app"><div class="row"><button class="grow" data-do="app" data-id="${esc(a.key)}">${row}</button><button class="fold" data-do="unfold" data-id="${esc(a.key)}" aria-expanded="${open}" aria-label="مواقع ${esc(a.label)}">${ic("down")}</button></div>${bar}${open ? `<div class="under stack">${siteLines(a, p, isIn(fullList, a))}</div>` : ""}</div>`;
   }
   function usage() {
     const p = period(), s = src(), u = Stats.build(s, p.days, p.who), one = p.k === "day", devs = CM.x.devices || [], off = need().find((x) => x.key === "usage"), locks = lockRows().length;
@@ -324,19 +334,18 @@
     const time = (ms) => { const d = new Date(ms); return clock(d.getHours(), d.getMinutes()); };
     const kpis = [[u.unlocks, "مرة فتحت الجهاز"], [u.opens, "مرة فتحت تطبيق"], [u.apps.length, "تطبيق"], ...(one ? [[u.first ? time(u.first) : "", "أول استخدام"], [u.last ? time(u.last) : "", "آخر استخدام"]] : [[u.active ? dur(u.total / u.active) : 0, "متوسط اليوم"]]), [u.blocked, "محاولة فتح المقفول"]].filter((x) => x[0]);
     const old = one ? (p.from ? "اليوم اللي قبله" : "امبارح كله") : p.k === "week" ? "الـ7 أيام اللي قبلهم" : "الـ30 يوم اللي قبلهم";
-    const list = u.apps.slice(0, ui.all ? 200 : 8), devSec = devs.map((d) => [d, u.apps.reduce((a, x) => a + (x.devs[d.id] || 0), 0)]).filter((x) => x[1] >= 60);
+    const list = u.apps.filter((a, i) => i < (ui.all ? 200 : 8) || CM.hasNative && browsers(a) && sitesOf(a, p).length), devSec = devs.map((d) => [d, u.apps.reduce((a, x) => a + (x.devs[d.id] || 0), 0)]).filter((x) => x[1] >= 60);
     return `<div class="wrap stats">${head("التحليلات", ui.view ? "كل أجهزتك" : one ? dayName(p.from) : p.k === "week" ? "آخر 7 أيام" : "آخر 30 يوم", `<button class="sq" data-do="go" data-to="devices" aria-label="أجهزتي">${ic("devs")}</button>`)}
       ${off ? `<button class="card between warn wide" data-do="perm" data-key="usage"><span class="col"><b>الموبايل ده مش بيتحسب</b><span class="sub">فعّل «بيانات الاستخدام»</span></span><span class="link row">افتحه</span></button>` : ""}
       <div class="seg wide" role="group" aria-label="القسم">${[["", "الأرقام"], ["habits", "عاداتك"]].map(([k, l]) => `<button class="${(ui.view || "") === k ? "on" : ""}" aria-pressed="${(ui.view || "") === k}" data-do="view" data-id="${k}">${l}</button>`).join("")}</div>
       ${ui.view === "habits" ? habits() + "</div>" : `<div class="stack wide"><div class="seg" role="group" aria-label="المدة">${[["day", "يوم"], ["week", "7 أيام"], ["month", "30 يوم"]].map(([k, l]) => `<button class="${p.k === k ? "on" : ""}" aria-pressed="${p.k === k}" data-do="range" data-id="${k}">${l}</button>`).join("")}</div>
       ${devs.length > 1 ? `<div class="pills" role="group" aria-label="الجهاز">${[["all", "كل الأجهزة"], ...devs.map((d) => [d.id, d.name])].map(([k, l]) => `<button class="pill ${p.who === k ? "on" : ""}" aria-pressed="${p.who === k}" data-do="who" data-id="${k}">${esc(l)}</button>`).join("")}</div>` : ""}</div>
-      <section class="card stack"><div><div data-total style="font-size:44px;font-weight:700;line-height:1.3">${sec(u.total)}</div><div class="sub">${before >= 60 ? `${old}: ${dur(before)}` : "وانت بتستخدم الجهاز فعلًا بس"}</div></div>
+      <section class="card stack"><div><div data-total style="font-size:44px;font-weight:700;line-height:1.3">${sec(u.total)}</div><div class="sub">${before >= 60 ? `${old}: ${dur(before)}` : "طول ما الجهاز مفتوح"}</div></div>
         ${u.total ? `<div class="kpis">${kpis.map(([v, l]) => `<div><b>${v}</b><span class="small">${l}</span></div>`).join("")}</div>` : `<div class="sub">لسه مفيش أرقام للوقت ده</div>`}</section>
       <section class="card stack"><h2>${one ? "الأيام" : "كل يوم"}</h2>${dayBars(shown.map((d) => ({ day: d, s: all.perDay[d] })), one ? p.from : -1)}</section>
       ${hoursCard(u, one)}
       ${u.groups.length ? `<section class="card stack"><h2>وقتك راح في إيه</h2>${u.groups.map((g) => `<div class="app"><div class="between"><span>${g.l}</span><span>${dur(g.sec)} <span class="sub">${Math.round(g.sec / u.total * 100)}%</span></span></div><div class="bar"><i style="width:${Math.max(2, g.sec / u.groups[0].sec * 100)}%"></i></div></div>`).join("")}</section>` : ""}
-      ${u.apps.length ? `<section class="card stack"><h2>التطبيقات</h2>${list.map((a) => `<button class="app" data-do="app" data-id="${esc(a.key)}"><span class="row">${icon(a)}<span class="col grow"><b class="n" dir="auto">${esc(a.label)}</b>${a.opens ? `<span class="sub">فتحته ${many(a.opens, "مرة", "مرتين", "مرات")}</span>` : ""}</span><b>${sec(a.sec)}</b></span><span class="bar"><i style="width:${Math.max(2, a.sec / u.apps[0].sec * 100)}%"></i></span></button>`).join("")}${u.apps.length > list.length ? `<button class="link" data-do="allApps">كل التطبيقات (${u.apps.length})</button>` : ""}</section>` : ""}
-      ${sitesCard(p)}
+      ${u.apps.length ? `<section class="card stack"><h2>التطبيقات</h2>${list.map((a) => appRow(a, u.apps[0].sec, p)).join("")}${u.apps.length > list.length ? `<button class="link" data-do="allApps">كل التطبيقات (${u.apps.length})</button>` : ""}</section>` : ""}
       ${devSec.length > 1 ? `<section class="card stack"><h2>الأجهزة</h2>${devSec.map(([d, v]) => `<div class="between"><span class="row">${ic(d.platform === "windows" ? "pc" : "phone")}${esc(d.name)}</span><b>${dur(v)}</b></div>`).join("")}</section>` : ""}
       <button class="card tight between wide" data-do="go" data-to="locked"><b>التطبيقات المقفولة</b><b style="color:var(--pinkink)">${locks || ""}</b></button></div>`}`;
   }
@@ -414,14 +423,14 @@
     const facts = [[dur(a.sec), "الوقت"], [a.opens, "مرة فتحته"], [a.opens > 1 ? sec(a.sec / a.opens) : 0, "في المرة"], [Math.round(a.sec / u.total * 100) + "%", "من وقتك"], [a.blocked, "محاولة وهو مقفول"]].filter((x) => x[0]);
     sheet(`<div class="row">${icon(a)}<h2 class="grow" dir="auto" style="text-align:right">${esc(a.label)}</h2></div><div class="kpis">${facts.map(([v, l]) => `<div><b>${v}</b><span class="small">${l}</span></div>`).join("")}</div>
       ${names.length > 1 ? `<div class="card">${used.map((id) => { const d = devs.find((q) => q.id === id); return d ? `<div class="between"><span>${esc(d.name)}</span><b>${sec(a.devs[id])}</b></div>` : ""; }).join("")}</div>` : names.length ? `<div class="sub">على ${esc(names[0])}</div>` : ""}
-      ${sites.length ? `<h2>المواقع</h2><div class="card tight">${sites.map((x) => `<button type="button" class="line" data-do="site" data-k="${esc(x.site)}"><b class="n grow" dir="ltr">${esc(x.site)}</b><b>${sec(x.sec)}</b></button>`).join("")}</div>` : web && here && CM.hasNative && log.on && !log.can ? `<button type="button" class="card between warn" data-do="perm" data-key="sites"><span class="sub">فعّل محاميحو في «إمكانية الوصول» عشان المواقع تظهر</span><span class="link row">افتح</span></button>` : ""}
+      ${sites.length ? `<h2>المواقع</h2><div class="card tight">${sites.map((x) => `<button type="button" class="line" data-do="site" data-k="${esc(x.site)}" data-id="${esc(a.key)}"><b class="n grow" dir="ltr">${esc(x.site)}</b><b>${sec(x.sec)}</b></button>`).join("")}</div>` : web && here && CM.hasNative && log.on && !log.can ? `<button type="button" class="card between warn" data-do="perm" data-key="sites"><span class="sub">فعّل محاميحو في «إمكانية الوصول» عشان المواقع تظهر</span><span class="link row">افتح</span></button>` : ""}
       ${titles.length ? `<h2>فتحت فيه إيه</h2><div class="card tight">${pageLines(titles.slice(0, 60))}</div>` : ""}${`<div class="between"><span class="col grow"><b>وقفة قبل ما يفتح</b><span class="sub">10 ثواني وسؤال</span></span><button type="button" class="sw" role="switch" aria-checked="${!!pauseOf(a.keys)}" aria-label="وقفة قبل ما يفتح" data-do="pauseApp" data-id="${esc(a.key)}"><span></span></button></div>`}<button class="btn soft">تمام</button>`); submit = closeSheet;
   }
   const pauseOf = (keys) => t("app_pauses").find((x) => x.keys.some((k) => keys.has(k)));
   const addPause = (a) => add("app_pauses", { label: String(a.label).slice(0, 80), keys: [...a.keys].slice(0, 20) });
-  function siteSheet(name) {
-    const x = Stats.sites(log.days, period().days).find((q) => q.site === name); if (!x) return;
-    sheet(`<h2 dir="ltr" style="text-align:right;overflow-wrap:anywhere">${esc(x.site)}</h2><div class="kpis"><div><b>${sec(x.sec)}</b><span class="small">الوقت</span></div><div><b>${x.visits || 1}</b><span class="small">مرة فتحته</span></div></div>${x.pages.length ? `<h2>الصفحات</h2><div class="card tight">${pageLines(x.pages.slice(0, 100))}</div>` : ""}<button class="btn soft">تمام</button>`); submit = closeSheet;
+  function siteSheet(name, key) {
+    const p = period(), a = Stats.build(src(), p.days, p.who).apps.find((q) => q.key === key), x = a && sitesOf(a, p).find((q) => q.site === name); if (!x) return;
+    sheet(`<h2 dir="ltr" style="text-align:right;overflow-wrap:anywhere">${esc(x.site)}</h2><div class="kpis"><div><b>${sec(x.sec)}</b><span class="small">الوقت</span></div><div><b>${x.visits || 1}</b><span class="small">مرة فتحته</span></div></div><div class="sub">من ${esc(a.label)}</div>${x.pages.length ? `<h2>الصفحات</h2><div class="card tight">${pageLines(x.pages.slice(0, 100))}</div>` : ""}<button class="btn soft">تمام</button>`); submit = closeSheet;
   }
 
   // -- locks --
@@ -714,7 +723,7 @@
     noteTask(d) { const n = find("notes", d.id); $(".sheet").dataset.gone = 1; closeSheet(); taskSheet(); const i = $(".sheet [name=v]"); i.value = String(n.title || n.body).split("\n")[0].slice(0, 300); i.dispatchEvent(new Event("input", { bubbles: true })); },
     cup(d) { const w = t("fit_water_logs").filter((x) => x.day === today()), cups = Math.min(pref().water_cups, Math.round(w.reduce((a, x) => a + x.ml, 0) / 250)), n = +d.n === cups ? cups - 1 : +d.n; if (n > cups) for (let i = cups; i < n; i++) add("fit_water_logs", { day: today(), ml: 250, logged_at: new Date().toISOString() }); else { let cut = (cups - n) * 250; for (const x of [...w].reverse()) { if (cut <= 0) break; del("fit_water_logs", x.id); cut -= x.ml; } if (cut < 0) add("fit_water_logs", { day: today(), ml: -cut }); } },
     weekDay(d) { ui.wd = +d.n; render(); },
-    who(d) { ui.who = d.id; ui.all = 0; ui.hour = null; render(); }, ago(d) { ui.range = "day"; ui.ago = +d.n; ui.hour = null; render(); }, allApps() { ui.all = 1; render(); }, allSites() { ui.allSites = 1; render(); },
+    who(d) { ui.who = d.id; ui.all = 0; ui.hour = null; render(); }, ago(d) { ui.range = "day"; ui.ago = +d.n; ui.hour = null; render(); }, allApps() { ui.all = 1; render(); }, allSites(d) { fullList.add(d.id); render(); }, unfold(d) { const p = period(), a = Stats.build(src(), p.days, p.who).apps.find((x) => x.key === d.id); if (!a) return; const was = isIn(unfolded, a); a.keys.forEach((k) => was ? unfolded.delete(k) : unfolded.add(k)); render(); const b = document.querySelector(`.fold[data-id="${CSS.escape(d.id)}"]`); if (b) b.focus({ preventScroll: true }); },
     view(d) { ui = { view: d.id }; render(); $("main").scrollTop = 0; },
     goal() {
       const g = goal(), now = g ? g.minutes : 240, pick = [120, 180, 240, 300, 360];
@@ -722,7 +731,7 @@
       submit = (d) => { const m = (+d.get("h") || 0) * 60 + (+d.get("m") || 0); if (m < 15) { $(".sheet .err").textContent = "أقل حاجة ربع ساعة"; return; } if (g) patch("usage_goals", g.id, { minutes: m }); else add("usage_goals", { minutes: m }); closeSheet(); };
     },
     goalDel() { closeSheet(); t("usage_goals").slice().forEach((g) => del("usage_goals", g.id)); toast("الهدف اتشال"); },
-    range(d) { ui = { range: d.id, who: ui.who }; render(); }, hour(d) { ui.hour = +d.n; render(); }, app: (d) => appSheet(d.id), site: (d) => siteSheet(d.k),
+    range(d) { ui = { range: d.id, who: ui.who }; render(); }, hour(d) { ui.hour = +d.n; render(); }, app: (d) => appSheet(d.id), site: (d) => siteSheet(d.k, d.id),
     theme(d) { Theme.set(d.id); render(); },
     async sitesOn() { await native("sites.set", { on: !log.on }); await loadLog(); render(); },
     sitesClear: () => confirmSheet("تمسح سجل المواقع؟", "كل المواقع والصفحات المتسجلة على الجهاز ده هتتمسح، ومش هترجع.", "امسح السجل", async () => { await native("sites.clear"); await loadLog(); toast("السجل اتمسح"); }, 1),
