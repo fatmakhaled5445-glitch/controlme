@@ -18,6 +18,7 @@ start(); if (!(await until("the other program opened", () => run(app) === 1, 200
 const look = () => { try { return execSync(`powershell -NoProfile -ExecutionPolicy Bypass -File "${path.join(here, "presence.ps1")}"`, { encoding: "utf8" }).trim(); } catch (e) { return e.message; } };
 for (let i = 0; i < 6; i++) { console.log(look()); await wait(4000); } desk("w3-using");
 console.log("file:", ps("Get-Content $env:LOCALAPPDATA\\ControlMe\\usage.json").slice(0, 700));
+const secs = () => p.ev("CM.native('usage',{days:1}).then(u=>u.days[0].apps.reduce((a,x)=>a+x.seconds,0))");
 const used = await p.ev("CM.native('usage',{days:1}).then(u=>u.days[0].apps)"); console.log("usage:", JSON.stringify(used)); const sec = used.find((a) => a.key === app + ".exe")?.seconds || 0; sec >= 18 && sec <= 50 ? console.log("ok   use counted: " + sec + "s") : (fails.push("usage " + sec), console.log("FAIL use counted: " + sec));
 // what was open in Chrome
 ps("Start-Process chrome -ArgumentList '--no-first-run','--no-default-browser-check','--new-window','https://example.com'"); await wait(8000);
@@ -44,6 +45,10 @@ await until("usage starts again from zero (was " + was + "s)", async () => (awai
 console.log("alarm at", await p.ev(alarmIn(1.2))); await wait(3000); await p.ev("document.querySelector('nav [data-to=alarm]').click()"); await wait(500); desk("w4-alarm"); ps("(Get-Process ControlMe.Agent).CloseMainWindow()"); await wait(1500); console.log("copies after closing the window:", run("ControlMe.Agent"));
 await until("the alarm rings", () => p.ev("!!document.querySelector('.ring .q')"), 120000); await wait(1500); desk("w5-ring"); await until("solving the sums stops it", () => p.ev(solve), 3000); await wait(700); desk("w6-stopped"); await p.ev("document.querySelector('.ring [data-r=open]').click()"); await p.ev("CM.event('resume')"); await until("the one-time alarm is switched off", async () => (await state()).alarms?.[0]?.enabled === false, 30000);
 await p.ev("document.querySelector('nav [data-to=usage]').click()"); await wait(1200); desk("w7-usage"); await p.ev("document.querySelector('nav [data-to=home]').click()"); await wait(700); await p.shot(path.join(out, "w8-home.png"));
+// nobody touches anything for four minutes: the computer is open, so it counts
+{ await put("app_rules", []); await p.ev("CM.sync()"); ps("Start-Process msinfo32"); await wait(5000); look1(); const s0 = await secs(), h0 = await p.ev("CM.native('timeline',{days:1}).then(t=>t.segs.reduce((a,x)=>a+x[1]-x[0],0)/1000)"), t0 = performance.now(); await wait(240000); const got = await secs() - s0, real = (performance.now() - t0) / 1000, idle = look1(), seg = await p.ev("CM.native('timeline',{days:1}).then(t=>t.segs.reduce((a,x)=>a+x[1]-x[0],0)/1000)") - h0;
+  console.log("hands off:", got, "of", real, "| habits:", seg, "|", idle.split("\n")[0]); Math.abs(got - real) < 12 ? console.log("ok   hands off, still counted") : (fails.push("hands off"), console.log("FAIL hands off")); seg < 150 ? console.log("ok   habits do not take it for a person") : (fails.push("habits hands off"), console.log("FAIL habits hands off"));
+  await p.ev("document.querySelector('nav [data-to=home]').click()"); ps("Start-Process $env:LOCALAPPDATA\\ControlMe\\ControlMe.Agent.exe"); ps("Get-Process msinfo32 | Stop-Process -Force"); }
 // the computer's own clock is six hours behind, then six ahead, while it is on
 { const day = "CM.native('usage',{days:2}).then(u=>u.days.map(d=>[d.day,d.last_use,d.apps.reduce((a,x)=>a+x.seconds,0)]))", t0 = performance.now(), real = Date.now(), right = () => real + performance.now() - t0;
   await put("app_rules", []); await put("alarms", []); await p.ev("CM.sync()"); ps("Stop-Service w32time,vmictimesync -Force -ErrorAction SilentlyContinue");

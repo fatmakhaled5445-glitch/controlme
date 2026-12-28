@@ -157,6 +157,14 @@ object UsageTracker {
     fun todayApps(context: Context, forceFresh: Boolean = false): List<AppUsage> =
         appsOf(context, snapshot(context, forceFresh))
 
+    // This app is an app like any other, but not its ringing alarm, its
+    // "locked" card or its pause: those open by themselves.
+    private const val OWN_CARDS = "(own cards)"
+    private fun who(context: Context, ev: UsageEvents.Event): String {
+        val pkg = ev.packageName ?: ""
+        return if (pkg == context.packageName && ev.className?.endsWith(".MainActivity") == false) OWN_CARDS else pkg
+    }
+
     /** Launchers and system surfaces: being on them is not using an app. */
     private fun systemSurfaces(context: Context): Set<String> {
         val homes = runCatching {
@@ -167,7 +175,7 @@ object UsageTracker {
         // Settings also answers the HOME intent (its fallback screen), but
         // time spent in Settings is real use.
         return (homes - "com.android.settings").toSet() +
-            setOf("android", "com.android.systemui", context.packageName)
+            setOf("android", "com.android.systemui", OWN_CARDS)
     }
 
     /** Apps that can ring: the phone's clock, Alarmy and the like. */
@@ -203,7 +211,7 @@ object UsageTracker {
             val ev = UsageEvents.Event()
             while (events.hasNextEvent()) {
                 events.getNextEvent(ev)
-                yield(UsageMath.Ev(ev.timeStamp, ev.eventType, ev.packageName ?: "", ev.className ?: ""))
+                yield(UsageMath.Ev(ev.timeStamp, ev.eventType, who(context, ev), ev.className ?: ""))
             }
         }
         val r = UsageMath.compute(stream, start, end, { it in skip }, midnight, alarmApps(context)::contains)
@@ -223,7 +231,7 @@ object UsageTracker {
         val start = maxOf(dayBounds(days).first, prefs.getLong(PREF_SINCE, 0L)); val skip = systemSurfaces(context)
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val events = usm.queryEvents(start, now); val ev = UsageEvents.Event(); val list = ArrayList<UsageMath.Ev>()
-        while (events.hasNextEvent()) { events.getNextEvent(ev); list.add(UsageMath.Ev(ev.timeStamp, ev.eventType, ev.packageName ?: "", ev.className ?: "")) }
+        while (events.hasNextEvent()) { events.getNextEvent(ev); list.add(UsageMath.Ev(ev.timeStamp, ev.eventType, who(context, ev), ev.className ?: "")) }
         val segs = org.json.JSONArray(); val labels = org.json.JSONObject()
         fun name(p: String) { if (p.isNotEmpty() && !labels.has(p)) labels.put(p, labelOf(context, p)) }
         UsageMath.compute(list.asSequence(), start, now, { it in skip }, rings = alarmApps(context)::contains) { p, a, b -> if (b - a >= 1_000L) { segs.put(org.json.JSONArray().put(a).put(b).put(p)); name(p) } }

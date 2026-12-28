@@ -260,7 +260,7 @@ public sealed class CommandExecutor
             if (exe.Length == 0 || exe.StartsWith("unins") || exe.Contains("setup") || exe.Contains("install") || exe.Contains("update")) continue;
             all.TryAdd(exe, a.DisplayName);
         }
-        return all.Where(a => !AppBlocker.IsProtected(a.Key) && !UsageClock.IsSystemSurface(a.Key))
+        return all.Where(a => !AppBlocker.IsProtected(a.Key) && a.Key != UsageClock.Me && !UsageClock.IsSystemSurface(a.Key))
             .OrderBy(a => a.Value, StringComparer.CurrentCultureIgnoreCase).Take(500).Select(a => (a.Key, a.Value)).ToList();
     }
 
@@ -281,6 +281,9 @@ public sealed class CommandExecutor
 
 internal static class NativeMethods
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern bool IsIconic(IntPtr hWnd);
+
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     public static extern bool LockWorkStation();
 

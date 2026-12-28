@@ -4,7 +4,7 @@ Decisions made by the owner (December 2026). Do not undo them:
 - Screen sharing, remote control and "trusted controllers" (المسؤولين) were removed on purpose. Do not bring them back.
 - The phone and Windows apps have the same content. Both show the same files in `app-ui/`; change a screen there once.
 - Apps are locked by ONE other person, from `/lock` on the website. The owner cannot open them; cancelling that person takes effect after 24 hours. The database enforces it (`20261224_life_app.sql`).
-- Usage counts real use only (idle time and sleep are not counted) and must stay accurate.
+- Usage counts as long as an app or the computer is open, whether or not anything is touched (owner's decision, 28 December 2026). Only a dark screen, the lock screen and sleep stop it. «عاداتك» on Windows still uses real presence (`present`), so a computer left on at night is not a person awake.
 - Sites and window titles (`SiteLog`) stay on the device that saw them: never upload them, never show them to the person who locks.
 - The person who locks sees analytics only while the owner has «يشوف تحليلاتي» on (`share_stats`, off by default, checked by `lock_stats`). `dashboard/lock/stats.js` is a copy of `app-ui/stats.js`: keep them equal.
 - «عاداتك» (goal, week, sleep, quick looks, focus, locks) is computed in `app-ui/insights.js`; `day_insights` holds one small summary per device per day, owner only. Never show a conclusion before there are enough days for it.

@@ -22,8 +22,8 @@ namespace ControlMe.Agent.Core;
 /// What is uploaded is the program's name and times only. The sites and
 /// window titles in <see cref="SiteLog"/> stay on this computer.
 ///
-/// Time counts only while someone is really using the computer: see
-/// <see cref="UsageClock"/>.
+/// Time counts while the computer is open (screen on, not locked), touched
+/// or not: see <see cref="UsageClock"/>.
 /// </summary>
 public sealed class UsageTracker : IDisposable
 {
@@ -42,6 +42,7 @@ public sealed class UsageTracker : IDisposable
     public SiteLog Sites { get; } = new();
 
     private string? _lastKey;
+    private (string Key, string Label, string? Path) _front = ("explorer.exe", "Windows Explorer", null);
     private bool _locked;
 
     public UsageTracker(AgentLogger log)
@@ -94,57 +95,61 @@ public sealed class UsageTracker : IDisposable
     {
         bool locked;
         lock (_lock) locked = _locked;
-        // Always advance the clock, so time spent locked, away or on a
-        // system screen is dropped and not added to the next program.
-        var step = _clock.Advance(Environment.TickCount64, UserPresence.IdleMs(),
-            UserPresence.DisplayKeptOn(), locked);
+        // Always advance the clock, so time spent locked or with the screen
+        // off is dropped and not added to the next program.
+        var idle = UserPresence.IdleMs();
+        var step = _clock.Advance(Environment.TickCount64, ScreenState.On || idle < UsageClock.IdleLimitMs, locked);
         if (locked || step == 0) return;
+        // «عاداتك» asks when she was really there (sleep, last look), so a
+        // computer left on at night must not look like a person awake.
+        var present = idle < UsageClock.IdleLimitMs || UserPresence.DisplayKeptOn();
 
         var hwnd = NativeMethods.GetForegroundWindow();
-        if (hwnd == IntPtr.Zero) return;
-        NativeMethods.GetWindowThreadProcessId(hwnd, out var pid);
-        if (pid == 0) return;
-
-        string key, label;
-        string? exePath;
-        try
+        string key = "", label = ""; string? exePath = null;
+        if (hwnd != IntPtr.Zero && !NativeMethods.IsIconic(hwnd))
         {
-            using var p = Process.GetProcessById((int)pid);
-            var name = p.ProcessName;
-            if (string.IsNullOrEmpty(name)) return;
-            key = name.ToLowerInvariant() + ".exe";
-            // Our own window and Windows' own screens are not app use.
-            if (UsageClock.IsSystemSurface(key)) return;
-            label = FriendlyLabel(p, name);
-            // Full path, for extracting the program's real icon (best effort).
-            exePath = null;
-            try { exePath = p.MainModule?.FileName; } catch { /* elevated/system */ }
+            NativeMethods.GetWindowThreadProcessId(hwnd, out var pid);
+            try
+            {
+                using var p = Process.GetProcessById((int)pid);
+                key = p.ProcessName.ToLowerInvariant() + ".exe";
+                if (UsageClock.IsLockScreen(key)) return;
+                label = key == UsageClock.Me ? "محاميحو" : FriendlyLabel(p, p.ProcessName);
+                // Full path, for extracting the program's real icon (best effort).
+                try { exePath = p.MainModule?.FileName; } catch { /* elevated/system */ }
+            }
+            catch { key = ""; } // process vanished
         }
-        catch { return; } // process vanished / access denied
+        // The start menu, the search box, no window at all: the computer is
+        // still open, so it goes on under the program that was there before.
+        var program = key.Length > 0 && !UsageClock.IsSystemSurface(key);
+        if (!program) (key, label, exePath) = _front;
+        else _front = (key, label, exePath);
 
         lock (_lock)
         {
             // The clock is not checked yet: write it down when it is.
-            _held.Add((Environment.TickCount64, step, key, label, exePath));
+            _held.Add((Environment.TickCount64, step, key, label, exePath, present));
             if (Wall.Settled) WriteHeld();
             else if (_held.Count > 20_000) _held.RemoveAt(0);
         }
+        if (!program || key == UsageClock.Me) return;
         var title = new System.Text.StringBuilder(512);
         NativeMethods.GetWindowText(hwnd, title, title.Capacity);
         Sites.Look(hwnd, key, label, title.ToString(), step);
     }
 
-    private readonly List<(long Tick, int Step, string Key, string Label, string? Path)> _held = new();
+    private readonly List<(long Tick, int Step, string Key, string Label, string? Path, bool Present)> _held = new();
 
     /// <summary>Call inside the lock, with the clock settled.</summary>
     private void WriteHeld()
     {
         var zero = Wall.NowMs - Environment.TickCount64;
-        foreach (var h in _held) Write(zero + h.Tick, h.Step, h.Key, h.Label, h.Path);
+        foreach (var h in _held) Write(zero + h.Tick, h.Step, h.Key, h.Label, h.Path, h.Present);
         _held.Clear();
     }
 
-    private void Write(long now, int step, string key, string label, string? exePath)
+    private void Write(long now, int step, string key, string label, string? exePath, bool present)
     {
         var at = DateTimeOffset.FromUnixTimeMilliseconds(now).LocalDateTime;
         var d = Day(at.ToString("yyyy-MM-dd"));
@@ -168,6 +173,7 @@ public sealed class UsageTracker : IDisposable
             _lastKey = key;
         }
         // Stretches of use, for «عاداتك». Stay here; only a small summary leaves.
+        if (!present) return;
         var from = now - step * 1000L;
         if (d.Segs.Count > 0 && d.Segs[^1] is var g && g.K == key && from - g.E < 15_000) g.E = now;
         else if (d.Segs.Count < 4000) d.Segs.Add(new Seg { K = key, S = from, E = now });
@@ -516,5 +522,36 @@ internal static class UserPresence
                    (state & DisplayRequired) != 0;
         }
         catch { return false; }
+    }
+}
+
+/// <summary>Is the screen lit? Windows says so whenever it changes.</summary>
+internal static class ScreenState
+{
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate uint Changed(IntPtr context, uint type, IntPtr setting);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Subscribe { public Changed Callback; public IntPtr Context; }
+
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerSettingRegisterNotification(ref Guid setting, uint flags, ref Subscribe to, out IntPtr handle);
+
+    private static volatile bool _on = true; // not told: keep counting
+    private static Subscribe _me = new() { Callback = Heard };
+
+    static ScreenState()
+    {
+        // GUID_CONSOLE_DISPLAY_STATE: 0 off, 1 on, 2 dimmed. Told once at the start too.
+        var state = new Guid("6fe69556-704a-47a0-8f24-c28d936fda47");
+        try { PowerSettingRegisterNotification(ref state, 2 /* a function, not a window */, ref _me, out _); } catch { }
+    }
+
+    public static bool On => _on;
+
+    // POWERBROADCAST_SETTING: which setting (16 bytes), length (4), value.
+    private static uint Heard(IntPtr context, uint type, IntPtr setting)
+    {
+        try { if (setting != IntPtr.Zero) _on = Marshal.ReadInt32(setting, 20) != 0; } catch { }
+        return 0;
     }
 }
