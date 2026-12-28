@@ -90,7 +90,7 @@ nav .only-wide,nav .brand,nav .foot{display:none}
 .hours{display:flex;align-items:flex-end;gap:2px;height:110px;direction:ltr}.hours button{flex:1;height:100%;display:flex;align-items:flex-end}.hours i{width:100%;border-radius:4px 4px 0 0;background:var(--barbg);min-height:3px}.hours .on i{background:var(--teal)}
 .axis{display:flex;justify-content:space-between;direction:ltr;font-size:11px;color:var(--sub)}
 .line{display:flex;align-items:center;gap:12px;min-height:52px;width:100%}.line+.line{border-top:1px solid var(--soft)}.line .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
-button.app{width:100%}
+button.app{width:100%;align-items:stretch} /* older WebViews start buttons at one side */
 .app>.row>.grow{min-width:0}.app .n{text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fold{width:48px;height:48px;border-radius:14px;background:var(--soft);color:var(--teal);display:flex;align-items:center;justify-content:center;flex:none}.fold svg{transition:transform .15s}.fold[aria-expanded=true] svg{transform:rotate(180deg)}
 .under{border-inline-start:3px solid var(--soft);padding-inline-start:12px;margin-top:4px}
