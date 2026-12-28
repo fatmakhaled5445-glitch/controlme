@@ -885,7 +885,7 @@
   }
   const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   let updateFile = null;
-  async function checkUpdate() { try { const r = await fetch("https://api.github.com/repos/fatmakhaled5445-glitch/controlme/releases/latest"); const j = await r.json(), v = j.tag_name.replace(/^v/, ""); if (/^[\d.]+$/.test(v) && newer(v, info.version)) { updateTo = v; const f = (j.assets || []).find((x) => x.name === (isPc() ? "controlme-setup.exe" : "controlme.apk")); updateFile = f && /^sha256:[0-9a-f]{64}$/.test(f.digest || "") ? { url: f.browser_download_url, sha: f.digest.slice(7) } : null; if (!layer.firstChild) render(); } } catch { /* next time */ } }
+  async function checkUpdate() { try { const r = await fetch("https://api.github.com/repos/fatmakhaled5445-glitch/controlme/releases/latest", { cache: "no-store" }); const j = await r.json(), v = j.tag_name.replace(/^v/, ""); if (/^[\d.]+$/.test(v) && newer(v, info.version)) { updateTo = v; const f = (j.assets || []).find((x) => x.name === (isPc() ? "controlme-setup.exe" : "controlme.apk")); updateFile = f && /^sha256:[0-9a-f]{64}$/.test(f.digest || "") ? { url: f.browser_download_url, sha: f.digest.slice(7) } : null; if (!layer.firstChild) render(); } } catch { /* next time */ } }
   let sent = "", told = "";
   // What the phone and the computer need to remind by themselves.
   function pushDaily() {
