@@ -1,0 +1,66 @@
+ready
+Performing Streamed Install
+Success
+
+ok   the app opens
+ok   signing in links the phone
+{"id":"457e58d4-2705-49ae-bc29-24f5ce4fb729","status":"offline","last_seen_at":null,"fcm_token":null,"created_at":"2026-12-28T18:41:10.406Z","owner_id":"u1","platform":"android","name":"sdk_gphone64_x86_64","model":"Google sdk_gphone64_x86_64","os_version":"Android 14","hw":"78371395af0a4f3dc84f054c5034bd51b357cba4"}
+ok   the phone is linked in the app
+perms [{"key":"usage","title":"بيانات الاستخدام","why":"عشان نحسب وقت كل تطبيق","ok":true,"optional":false},{"key":"overlay","title":"الظهور فوق التطبيقات","why":"عشان القفل والمنبّه يظهروا","ok":true,"optional":false},{"key":"notify","title":"الإشعارات","why":"عشان المنبّه ينبّهك","ok":true,"optional":false},{"key":"battery","title":"الشغل في الخلفية","why":"عشان الموبايل ما يقفلوش","ok":true,"optional":false},{"key":"sites","title":"المواقع اللي بتفتحها","why":"عشان التحليلات تقولك فتحت إيه على كروم. لو مقفول: معلومات التطبيق، النقط فوق، «السماح بالإعدادات المقيّدة»","ok":false,"optional":true}]
+ok   program names reach the server
+com.google.android.calendar com.android.camera2 com.android.chrome com.google.android.deskclock com.google.android.contacts com.google.android.apps.docs com.google.android.documentsui com.google.android.gm com.google.android.googlequicksearchbox com.google.android.apps.maps com.google.android.apps.messaging com.google.android.apps.photos com.android.stk com.google.android.youtube com.google.android.apps.youtube.music
+ok   heartbeat
+ok   25 seconds in Settings counted as 25
+ok   the page knows sites can be read
+sites: {"on":true,"can":true,"days":[{"day":"2026-12-28","items":[{"app":"com.android.chrome","site":"example.com","seconds":27,"visits":1,"pages":[{"t":"Example Domain","s":27}]}]}]}
+ok   example.com in Chrome counted: 27s, with its page name
+ok   the arrow under Chrome shows its sites
+ok   every program has its bar
+light: rgb(243, 244, 251) light
+timeline: {"now":1798483381638,"segs":[[1798483262023,1798483275530,"com.controlme.agent"],[1798483275542,1798483300595,"com.android.settings"],[1798483300616,1798483337705,"com.controlme.agent"],[1798483337969,1798483370440,"com.android.chrome"],[1798483370440,1798483381638,"com.controlme.agent"]],"sessions":[],"labels":{"com.controlme.agent":"محاميحو للإنتاجية","com.android.settings":"Settings","com.android.chrome":"Chrome"},"stops":[],"pauses":[]}
+ok   stretches of use: Settings 25.053s
+ok   a small summary of the day is saved
+ok   the goal reminder comes
+ok   the evening reminder comes
+ok   a silent device is mentioned
+ok   a pause before Chrome
+ok   not now: Chrome is gone
+ok   it asks again
+ok   then it opens
+ok   and is left alone
+pauses: [[1798483438463,"com.android.chrome",0,""],[1798483453374,"com.android.chrome",1,""]]
+ok   both answers are remembered
+pin: {"ok":true}
+widget: {"can":true,"have":true}
+ok   a file that is not the published one is refused
+update: {"ok":true,"error":""}
+ok   the published file downloads, matches and goes to Android
+    topResumedActivity=ActivityRecord{9aa8e7e u0 com.controlme.agent/.MainActivity t8}   ResumedActivity: ActivityRecord{9aa8e7e u0 com.controlme.agent/.MainActivity t8}
+ok   the phone knows the task
+ok   the phone will wake for it
+ok   the reminder comes while it sleeps
+mWakefulness=Asleep
+before the reset: 204s
+left: 27 of 28.318
+ok   usage starts again from zero
+ok   and the site log is empty
+ok   Chrome is covered by the lock
+ok   other apps stay open
+alarm at 18:50
+ok   registered as an alarm clock
+awake? mWakefulness=Asleep
+ok   the alarm opens over the locked, dark phone
+ok   sound is playing as an alarm
+ok   pressing back and home does not escape it
+ok   alarm page answers
+ok   solving the sums stops it
+ok   sound stopped
+ok   the app opens after it
+ok   the one-time alarm is switched off everywhere
+ok   back in the app
+dictation: {"ok":true}
+looks: {"sessions":[[1798483822130,1798483831214,"com.android.settings"]],"stops":[1798483810267]}  5 type=SCREEN_INTERACTIVE 4 type=SCREEN_NON_INTERACTIVE 
+ok   the alarm's end is remembered
+ok   a quick look is noticed, with the app opened first
+ok   no crash
+ALL PASSED
