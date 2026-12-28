@@ -1,0 +1,77 @@
+ready
+ok   the app opens
+ok   signing in links the computer
+{"id":"79abcb20-7b33-4979-9bef-686fd9bf7f5c","status":"online","last_seen_at":"2026-12-28T18:10:54.102Z","fcm_token":null,"created_at":"2026-12-28T18:10:53.904Z","owner_id":"u1","platform":"windows","name":"الكمبيوتر","model":"runnervm8z2it","os_version":"Microsoft Windows NT 10.0.26100.0","hw":"b0d1fc56a9499b1e86231c870cb332df948a7881","agent_version":"windows-3.5.3"}
+ok   the computer knows it is linked
+ok   program names reach the server
+7zfm.exe compil32.exe microsoft.datatools.integrationservices.exe vcredist_x64.exe vc_redist.x64.exe vc_redist.x86.exe firefox.exe mingw64.exe devenv.exe windowsterminal.exe wix314.exe
+ok   opening it twice keeps one copy
+ok   the other program opened
+before: ok=True idleMs=242297 tick=314875 last=72578 front=charmap hwnd=197190
+after:  ok=True idleMs=312 tick=315187 last=314875 front=charmap hwnd=197190
+before: ok=True idleMs=4937 tick=319812 last=314875 front=charmap hwnd=197190
+after:  ok=True idleMs=313 tick=320125 last=319812 front=charmap hwnd=197190
+before: ok=True idleMs=4938 tick=324750 last=319812 front=charmap hwnd=197190
+after:  ok=True idleMs=313 tick=325078 last=324765 front=charmap hwnd=197190
+before: ok=True idleMs=4922 tick=329687 last=324765 front=charmap hwnd=197190
+after:  ok=True idleMs=312 tick=330015 last=329703 front=charmap hwnd=197190
+before: ok=True idleMs=4937 tick=334640 last=329703 front=charmap hwnd=197190
+after:  ok=True idleMs=312 tick=334968 last=334656 front=charmap hwnd=197190
+before: ok=True idleMs=4937 tick=339593 last=334656 front=charmap hwnd=197190
+after:  ok=True idleMs=328 tick=339921 last=339593 front=charmap hwnd=197190
+file: {"Days":{"2026-12-28":{"Apps":{"controlme.agent.exe":{"Label":"\u0645\u062D\u0627\u0645\u064A\u062D\u0648","Path":"D:\\a\\controlme\\controlme\\windows\\publish\\ControlMe.Agent.exe","Seconds":24,"Details":{}},"charmap.exe":{"Label":"Character Map","Path":"C:\\Windows\\System32\\charmap.exe","Seconds":27,"Details":{}}},"Unlocks":0,"FirstMs":1798481443365,"LastMs":1798481491365,"Hourly":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,51,0,0,0,0,0],"Opens":{"controlme.agent.exe":1,"charmap.exe":1},"Blocked":{},"Segs":[{"K":"charmap.exe","S":1798481467350,"E":1798481491365}]}},"Finalized":[]}
+usage: [{"key":"charmap.exe","label":"Character Map","opens":1,"seconds":30},{"key":"controlme.agent.exe","label":"محاميحو","opens":1,"seconds":24}]
+ok   use counted: 30s
+sites: {"can":true,"days":[{"day":"2026-12-28","items":[{"app":"chrome.exe","pages":[{"s":33,"t":"Example Domain"}],"seconds":33,"site":"example.com","visits":1}]}],"on":true}
+ok   example.com in Chrome counted: 33s, with its page name
+ok   still open before the lock arrives
+ok   the open program is closed
+ok   and does not stay open again
+timeline: {"labels":{"charmap.exe":"Character Map","chrome.exe":"Google Chrome","controlme.agent.exe":"محاميحو","windowsterminal.exe":"Windows Terminal Host"},"now":1798481628631,"pauses":[],"segs":[[1798481467350,1798481503350,"charmap.exe"],[1798481503350,1798481539350,"chrome.exe"],[1798481539365,1798481623365,"windowsterminal.exe"],[1798481623350,1798481626350,"charmap.exe"]],"sessions":[],"stops":[]}
+ok   stretches of use: 39s
+ok   the computer hears about it
+pauses: [[1798481641584,"msinfo32.exe",0,""]]
+ok   a pause came up, and 'not now' is remembered
+ok   the task reminder comes
+ok   usage starts again from zero (was 204s)
+alarm at 18:16
+copies after closing the window: 1
+ok   the alarm rings
+ok   solving the sums stops it
+ok   the one-time alarm is switched off
+hands off: 240 of 240.01611960000002 | habits: 119.98500000000001 | before: ok=True idleMs=240969 tick=871812 last=630843 front=ControlMe.Agent hwnd=524632
+ok   hands off, still counted
+ok   habits do not take it for a person
+Start-Process : This command cannot be run due to the error: The system cannot find the file specified.
+At line:1 char:1
++ Start-Process $env:LOCALAPPDATA\ControlMe\ControlMe.Agent.exe
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [Start-Process], InvalidOperationException
+    + FullyQualifiedErrorId : InvalidOperationException,Microsoft.PowerShell.Commands.StartProcessCommand
+ 
+before: ok=True idleMs=640 tick=892671 last=892031 front=WindowsTerminal hwnd=131420
+after:  ok=True idleMs=313 tick=893000 last=892687 front=WindowsTerminal hwnd=131420
+before: ok=True idleMs=657 tick=905953 last=905296 front=msinfo32 hwnd=459120
+after:  ok=True idleMs=313 tick=906281 last=905968 front=msinfo32 hwnd=459120
+before: ok=True idleMs=625 tick=919328 last=918703 front=msinfo32 hwnd=459120
+after:  ok=True idleMs=312 tick=919640 last=919328 front=msinfo32 hwnd=459120
+clock behind: {"b4":[["2026-12-28",1798482025350,333],["2026-12-27",0,0]],"af":[["2026-12-28",1798482073350,381],["2026-12-27",0,0]],"real":1798482076068.1611,"page":1798482076054,"pc":1798460476052}
+ok   clock behind: (it really was moved)
+ok   clock behind: use is still written under the right hour
+ok   clock behind: the screens know the time too
+ok   clock behind: starting from zero works (0s left)
+before: ok=True idleMs=1125 tick=965125 last=964000 front=msinfo32 hwnd=524688
+after:  ok=True idleMs=313 tick=965453 last=965140 front=msinfo32 hwnd=524688
+before: ok=True idleMs=1125 tick=980671 last=979546 front=msinfo32 hwnd=524688
+after:  ok=True idleMs=329 tick=981000 last=980671 front=msinfo32 hwnd=524688
+before: ok=True idleMs=922 tick=995328 last=994406 front=msinfo32 hwnd=524688
+after:  ok=True idleMs=312 tick=995640 last=995328 front=msinfo32 hwnd=524688
+clock ahead: {"b4":[["2026-12-28",0,0],["2026-12-27",0,0]],"af":[["2026-12-28",1798482151350,57],["2026-12-27",0,0]],"real":1798482152206.8289,"page":1798482152201,"pc":1798503752154}
+ok   clock ahead: (it really was moved)
+ok   clock ahead: use is still written under the right hour
+ok   clock ahead: the screens know the time too
+ok   clock ahead: starting from zero works (0s left)
+ok   a file that is not the published one is refused
+update: {"error":"","ok":true}
+ok   the installer closes this copy and puts the published one in place
+ALL PASSED
