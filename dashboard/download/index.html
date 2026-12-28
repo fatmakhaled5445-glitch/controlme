@@ -106,13 +106,18 @@
   }
 
   // Show which version the buttons will download (latest GitHub Release).
-  (async () => {
+  // Asked again whenever the page is looked at: a tab left open, or a
+  // computer with a wrong clock, went on showing an older version.
+  let askedAt = -1e9;
+  async function showVersion() {
+    if (document.hidden || performance.now() - askedAt < 60000) return;
+    askedAt = performance.now();
     const badge = document.getElementById("verBadge");
     const text = document.getElementById("verText");
     try {
       const r = await fetch(
         "https://api.github.com/repos/fatmakhaled5445-glitch/controlme/releases/latest",
-        { headers: { Accept: "application/vnd.github+json" } }
+        { cache: "no-store", headers: { Accept: "application/vnd.github+json" } }
       );
       if (!r.ok) return; // no release yet / offline → just hide the badge
       const rel = await r.json();
@@ -130,7 +135,11 @@
       text.textContent = line;
       badge.hidden = false;
     } catch (_) { /* leave the badge hidden on any error */ }
-  })();
+  }
+  showVersion();
+  document.addEventListener("visibilitychange", showVersion);
+  addEventListener("focus", showVersion);
+  addEventListener("pageshow", showVersion);
 </script>
 </body>
 </html>
