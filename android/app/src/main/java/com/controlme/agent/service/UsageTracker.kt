@@ -236,7 +236,7 @@ object UsageTracker {
         fun name(p: String) { if (p.isNotEmpty() && !labels.has(p)) labels.put(p, labelOf(context, p)) }
         UsageMath.compute(list.asSequence(), start, now, { it in skip }, rings = alarmApps(context)::contains) { p, a, b -> if (b - a >= 1_000L) { segs.put(org.json.JSONArray().put(a).put(b).put(p)); name(p) } }
         val looks = org.json.JSONArray()
-        UsageMath.looks(list.asSequence(), now) { it in skip }.forEach { looks.put(org.json.JSONArray().put(it.from).put(it.to).put(it.first)); name(it.first) }
+        UsageMath.looks(list.asSequence(), now) { it in skip || it == context.packageName }.forEach { looks.put(org.json.JSONArray().put(it.from).put(it.to).put(it.first)); name(it.first) }
         val stops = org.json.JSONArray(prefs.getString("alarm_stops", "[]") ?: "[]")
         return out.put("segs", segs).put("sessions", looks).put("labels", labels).put("stops", stops).put("pauses", Pauses.log(context))
     }
